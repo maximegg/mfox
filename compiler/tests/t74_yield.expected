@@ -1,0 +1,16 @@
+error: 'yield' is a reserved word (mfox doc ref-lexical)
+ --> tests/t74_yield.mfox:6:5
+  |
+6 |     yield: int = 0;
+  |     ^^^^^ it is kept for generators, in a later version: choose another name
+error: 'yield' is a reserved word (mfox doc ref-lexical)
+  --> tests/t74_yield.mfox:10:5
+   |
+10 | def yield(x: int) -> int { return x; }
+   |     ^^^^^ it is kept for generators, in a later version: choose another name
+error: 'yield' is a reserved word (mfox doc ref-lexical)
+  --> tests/t74_yield.mfox:14:16
+   |
+14 |     io.print(g.yield);
+   |                ^^^^^ it is kept for generators, in a later version: choose another name
+[exit code: 1]

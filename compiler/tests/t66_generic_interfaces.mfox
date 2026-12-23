@@ -1,0 +1,72 @@
+// Generic interfaces (§4.5, §9.8): an interface with type parameters, implemented by a class that
+// gives them (Source[int]) or passes its own (Box[T](Named[T])). Each instance is an interface of
+// its own, with its itable per class; defaults use T; an interface extends another one.
+import io;
+
+interface Source[T] {
+    def get(self) -> T;
+    def twice(self) -> T[] { return [self.get(), self.get()]; }    // a default, with T
+}
+
+interface Named[T](Source[T]) {
+    def name(self) -> str;
+}
+
+interface Mapper[A, B: Printable] {
+    def apply(self, a: A) -> B;
+}
+
+class Box[T](Named[T]) {
+    v: T;
+    def __init__(self, v: T) { self.v = v; }
+    def get(self) -> T { return self.v; }
+    def name(self) -> str { return "box"; }
+}
+
+class One(Source[int]) {
+    def get(self) -> int { return 1; }
+}
+
+class Length(Mapper[str, int]) {
+    def apply(self, a: str) -> int { return a.len; }
+}
+
+class Tall(One) {}                   // inherits Source[int] from its parent
+
+def total[C: Source[int]](c: C) -> int { return c.get() + c.twice().len; }
+
+def first[T](s: Source[T]) -> T { return s.get(); }
+
+def map_all[A, B: Printable](m: Mapper[A, B], xs: A[]) -> B[] {
+    out: B[] = [];
+    for (x in xs) out.push(m.apply(x));
+    return out;
+}
+
+def describe(s: Source[int]) -> str {
+    match (s) {
+        is Box[int] => return "a box of " + str(s.v);
+        is One => return "one";
+        else => return "another source";
+    }
+}
+
+def main() {
+    s: Source[int] = One();
+    io.print(str(s.get()) + " " + str(s.twice()));
+    b := Box[str]("hi");
+    n: Named[str] = b;
+    io.print(n.name() + " " + n.get() + " " + str(n.twice()));
+    up: Source[str] = n;                         // Named[str] -> Source[str], without a search
+    io.print(up.get());
+    io.print(str(total(One())) + " " + str(total(Box(5))) + " " + str(total(Tall())));
+    io.print(first(b) + " " + str(first(Box(3))) + " " + str(first(Tall())));
+    io.print(str(map_all(Length(), ["a", "abc"])));
+    sources: Source[int][] = [One(), Box(7), Tall()];
+    for (x in sources) io.print(describe(x));
+    o: Source[int] = Box(9);
+    if (o is Named[int]) io.print("named " + o.name());
+    if (o is Box[int]) io.print("box " + str(o.v));
+    t: Source[int] = One();
+    if (!(t is Named[int])) io.print("One is not Named[int]");
+}

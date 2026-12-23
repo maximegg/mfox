@@ -1,0 +1,3 @@
+slept
+tests/t42_panic_sleep_value.mfox:10:12: panic: time.sleep: the duration is NaN
+[exit code: 101]

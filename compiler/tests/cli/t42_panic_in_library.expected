@@ -1,0 +1,7 @@
+3
+main.mfox:6:18: panic: probe.inner: -4 is negative
+[exit 101]
+index.mfox:2:19: panic: index 7 out of bounds (length 3)
+[exit 101]
+value.mfox:3:10: panic: probe.inner: -1 is negative
+[exit 101]

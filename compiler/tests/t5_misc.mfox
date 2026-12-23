@@ -1,0 +1,75 @@
+// Slice 5: finer cases. Modified narrowed variables (=, op=), T! parameters, virtual
+// methods that return a T!, Error subclass without __init__, is on a T?, T? fields.
+extern def printf(format: cstr, ...) -> i32;
+
+class Introuvable(Error) {}           // inherits __init__(self, message: str)
+
+class Forme {
+    nom: str = "forme";
+    cote: int? = null;                // T? field of a base type
+    def aire(self) -> float! { return Error("aire inconnue pour " + self.nom); }
+}
+
+class Carre(Forme) {
+    def __init__(self, c: int) { self.nom = "carré"; self.cote = c; }
+    def aire(self) -> float! {
+        c := self.cote;
+        if (c == null) { return Introuvable("carré sans côté"); }
+        return float(c * c);
+    }
+}
+
+def valeur_ou_zero(r: int!) -> int {   // T! parameter (borrowed)
+    if (r is Error) { return 0; }
+    return r;
+}
+
+def total(formes: Forme[]) -> float! {
+    t := 0.0;
+    for (i := 0; i < formes.len; i += 1) { t += try formes[i].aire(); }
+    return t;
+}
+
+def main() {
+    // op= on a narrowed variable: the value is stored in the whole slot
+    x: int? = 1;
+    if (x != null) {
+        x += 2;
+        x *= 10;
+        printf("x = %lld\n", x);
+    }
+    s: str! = "mot";
+    if (s is Error) { return; }
+    s += "s";
+    printf("s = %s\n", s);
+    s = "autre";                      // = on a narrowed variable: of the narrowed type
+    printf("s = %s\n", s);
+
+    printf("%lld %lld\n", valeur_ou_zero(42), valeur_ou_zero(Error("non")));
+
+    formes: Forme[] = [Carre(2), Carre(3)];
+    printf("%.1f\n", total(formes) catch -1.0);
+    formes.push(Forme());
+    r := total(formes);
+    if (r is Introuvable) { printf("introuvable\n"); }
+    else if (r is Error) { printf("erreur : %s\n", r.message); }
+
+    k := Carre(4);
+    k.cote = null;
+    a := k.aire();
+    if (a is Introuvable) { printf("Introuvable : %s\n", a.message); }
+
+    // is on a T?: neither null, nor another class
+    f: Forme? = Carre(5);
+    if (f is Carre) {
+        c := f.cote;
+        if (c != null) { printf("carré de côté %lld\n", c); }
+    }
+    f = null;
+    if (!(f is Carre)) { printf("f n'est pas un carré\n"); }
+
+    // catch whose fallback itself holds a catch
+    n := valeur_ou_zero(Error("a")) + 1;
+    d := (k.aire() catch (Carre(n).aire() catch 0.0));
+    printf("%.1f\n", d);
+}

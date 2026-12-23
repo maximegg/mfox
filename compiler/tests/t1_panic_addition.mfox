@@ -1,0 +1,9 @@
+// Panic: integer overflow on + (§4.1). The text printed before stays visible.
+extern def printf(format: cstr, ...) -> i32;
+def main() -> int {
+    x := 9223372036854775800;
+    printf("avant\n");
+    x = x + 10;
+    printf("jamais affiché\n");
+    return 0;
+}

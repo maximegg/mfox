@@ -1,0 +1,4 @@
+a cycle through object keys: 6 -> 0
+a cycle through a tuple key: 4 -> 0
+held from outside: 3 -> 3
+0

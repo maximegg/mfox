@@ -1,0 +1,28 @@
+// t[a..b] -> T[]: a copy of a (included) to b (excluded), bounds as for s[a..b] (§7.6).
+import io;
+
+class Item {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+def names(t: Item[]) -> str {
+    parts: str[] = [];
+    for (x in t) parts.push(x.name);
+    return "[" + ", ".join(parts) + "]";
+}
+
+def main() {
+    t := [10, 20, 30, 40, 50];
+    u := t[1..4];
+    u[0] = 99;                                // a copy: t does not change
+    io.print(str(u.len) + " " + str(u[0]) + " " + str(t[1]));
+    io.print(str(t[..0].len) + " " + str(t[5..5].len) + " " + str(t[..5].len));
+    items := [Item("a"), Item("b"), Item("c")];
+    middle := items[1..3];
+    items.clear();                            // the copy keeps its objects
+    io.print(names(middle));
+    words := "x y z".split(" ")[1..3];
+    io.print(", ".join(words));
+    t[3..2];
+}

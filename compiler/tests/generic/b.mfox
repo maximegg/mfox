@@ -1,0 +1,3 @@
+class Item {
+    def label(self) -> str { return "b.Item"; }
+}

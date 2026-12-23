@@ -1,0 +1,5 @@
+// x * n with n < 0 panics (§7.2).
+def main() {
+    n := -2;
+    t := [1] * n;
+}

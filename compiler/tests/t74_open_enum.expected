@@ -1,0 +1,21 @@
+error: 'open enum' marks the enumerations of the standard library that will gain values (mfox doc enums)
+ --> tests/t74_open_enum.mfox:7:1
+  |
+7 | open enum Mine { A, B }
+  | ^^^^ a match on an enumeration of the program lists its values, or has 'else =>'
+error: match on io.FileProblem needs an else branch: it is an open enumeration (mfox doc enums)
+  --> tests/t74_open_enum.mfox:12:5
+   |
+12 |     match (p) {
+   |     ^^^^^ add 'else =>' after the cases handled: a later version may add values
+error: match on io.FileProblem needs an else branch: it is an open enumeration (mfox doc enums)
+  --> tests/t74_open_enum.mfox:20:5
+   |
+20 |     match (p) {
+   |     ^^^^^ add 'else =>' after the cases handled: a later version may add values
+warning: this else is never reached: every case is already handled (mfox doc enums)
+  --> tests/t74_open_enum.mfox:39:9
+   |
+39 |         else => io.print("never");
+   |         ^^^^ remove it
+[exit code: 1]

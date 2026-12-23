@@ -1,0 +1,26 @@
+// Slice 1: computations on int, float and bool, printed with printf.
+extern def printf(format: cstr, ...) -> i32;
+
+def main() -> int {
+    // Integers: precedence, integer division, remainder (as in C), shifts, bits
+    printf("%lld %lld %lld\n", 1 + 2 * 3, (1 + 2) * 3, 10 - 4 - 3);
+    printf("%lld %lld %lld %lld\n", 7 / 2, -7 / 2, 7 % 2, -7 % 2);
+    printf("%lld %lld %lld\n", 1 << 10, -8 >> 1, 1_000_000 * 1_000_000);
+    printf("%lld %lld %lld %lld\n", 12 & 10, 12 | 10, 12 ^ 10, ~0);
+    printf("%lld %lld\n", 9223372036854775807, -9223372036854775808);
+    printf("%lld %lld\n", 0xFF, -(-5));
+
+    // Floats
+    printf("%.3f %.3f %.3f\n", 1.5 + 2.25, 10.0 / 4.0, 2.5e-3 * 1000.0);
+    printf("%.1f %.1f\n", 7.5 % 2.0, -0.0);
+
+    // Explicit conversions (§4.6)
+    printf("%.2f %lld %lld\n", float(7) / 2.0, int(3.99), int(-3.99));
+
+    // Booleans and comparisons
+    a := 3 < 5;
+    b := 2.0 >= 3.0;
+    printf("%d %d %d %d %d\n", a, b, a && !b, a == b, 1 != 2);
+    printf("%d\n", 1 < 2 == 3 < 4);
+    return 0;
+}

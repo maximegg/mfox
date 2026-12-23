@@ -1,0 +1,196 @@
+error: in an extern declaration, only cstr? can be null (mfox doc ref-ffi)
+ --> tests/t5_errors.mfox:3:18
+  |
+3 | extern def f1(x: int?);
+  |                  ^^^^
+error: a C function does not return a T!
+ --> tests/t5_errors.mfox:4:20
+  |
+4 | extern def f2() -> int!;
+  |                    ^^^^ it is up to the mfox function wrapping it to return a T! (mfox doc ref-ffi)
+error: a global variable cannot be a T! (mfox doc errors)
+  --> tests/t5_errors.mfox:14:4
+   |
+14 | g: int! = 0;
+   |    ^^^^ handle the error, then store the value
+error: 'Error!' is ambiguous: an Error would be the error there, not the value
+  --> tests/t5_errors.mfox:18:21
+   |
+18 | def pas_ambigu() -> Error! { return Error("x"); }
+   |                     ^^^^^^ an error is returned in a T! whose T is the type of the value (mfox doc errors)
+error: 'int??': this type can already be null (mfox doc null)
+  --> tests/t5_errors.mfox:19:22
+   |
+19 | def double_option(x: int??) {}
+   |                      ^^^^^ a single '?' is enough
+error: 'Null?' makes no sense: a Null is already only null (mfox doc null)
+  --> tests/t5_errors.mfox:20:20
+   |
+20 | def option_null(x: Null?) {}
+   |                    ^^^^^
+error: a field cannot be a T! (mfox doc errors)
+ --> tests/t5_errors.mfox:9:8
+  |
+9 |     r: int!;
+  |        ^^^^ handle the error, then store the value (or the Error itself)
+error: the value is missing: 'sans_valeur' returns an int! (mfox doc ref-statements)
+  --> tests/t5_errors.mfox:21:29
+   |
+21 | def sans_valeur() -> int! { return; }
+   |                             ^^^^^^^
+error: a 'return' is missing at the end of 'sans_retour', which returns an int!
+  --> tests/t5_errors.mfox:24:1
+   |
+24 | }
+   | ^ every path must end with a return (mfox doc ref-statements)
+error: declaration: expected a Joueur, but this value has type Null
+  --> tests/t5_errors.mfox:30:17
+   |
+30 |     j: Joueur = null;
+   |                 ^^^^ only a T? can be null (mfox doc null)
+error: the type of 'x' cannot be guessed from null
+  --> tests/t5_errors.mfox:31:10
+   |
+31 |     x := null;
+   |          ^^^^ write its type: 'x: Joueur? = null;' (mfox doc null)
+error: '+' on an int?, which can be null
+  --> tests/t5_errors.mfox:34:12
+   |
+34 |     m := n + 1;
+   |            ^ check '!= null' first: then it is a T (mfox doc null)
+error: 'o' has type Joueur? and can be null
+  --> tests/t5_errors.mfox:35:10
+   |
+35 |     a := o.nom;
+   |          ^ check '!= null' first: then it is a T (mfox doc null)
+error: 'o' has type Joueur? and can be null
+  --> tests/t5_errors.mfox:36:5
+   |
+36 |     o.m();
+   |     ^ check '!= null' first: then it is a T (mfox doc null)
+error: 't' has type int[]? and can be null
+  --> tests/t5_errors.mfox:38:10
+   |
+38 |     v := t[0];
+   |          ^ check '!= null' first: then it is a T (mfox doc null)
+error: 'n' has type int? and can be null
+  --> tests/t5_errors.mfox:39:12
+   |
+39 |     entier(n);
+   |            ^ check '!= null' first: then it is a T (mfox doc null)
+error: an int is never null: only a T? is compared to null (mfox doc ref-operators)
+  --> tests/t5_errors.mfox:41:11
+   |
+41 |     if (k == null) {}
+   |           ^^
+error: '<' on an int?, which can be null
+  --> tests/t5_errors.mfox:42:11
+   |
+42 |     if (n < 3) {}                  // == is permitted on a T? (§7.3), but not <
+   |           ^ check '!= null' first: then it is a T (mfox doc null)
+error: 'n' has type int? and can be null
+  --> tests/t5_errors.mfox:43:22
+   |
+43 |     printf("%lld\n", n);
+   |                      ^ check '!= null' first: then it is a T (mfox doc null)
+error: 's' has type str? and can be null
+  --> tests/t5_errors.mfox:45:8
+   |
+45 |     f3(s);
+   |        ^ check '!= null' first: then it is a T (mfox doc null)
+error: 'n' has type int? and can be null
+  --> tests/t5_errors.mfox:46:14
+   |
+46 |     c := str(n);
+   |              ^ check '!= null' first: then it is a T (mfox doc null)
+error: 'is' applies to an object, not to an int (mfox doc classes)
+  --> tests/t5_errors.mfox:47:9
+   |
+47 |     if (n is Joueur) {}
+   |         ^
+error: 'o' has type Joueur? and can be null
+  --> tests/t5_errors.mfox:48:32
+   |
+48 |     if (o != null) { o = null; o.m(); }
+   |                                ^ check '!= null' first: then it is a T (mfox doc null)
+error: the type of this array cannot be guessed from null
+  --> tests/t5_errors.mfox:49:12
+   |
+49 |     tab := [null];
+   |            ^^^^^^ write its type, for example 't: Joueur?[] = [null, j];'
+error: '+' on an int!, which can hold an error
+  --> tests/t5_errors.mfox:52:12
+   |
+52 |     y := r + 1;
+   |            ^ handle the error first: try, catch or 'is Error' (mfox doc errors)
+error: 'r' has type int!; handle the error before using its value
+  --> tests/t5_errors.mfox:53:17
+   |
+53 |     z := entier(r);
+   |                 ^ handle it with try, catch or 'is Error' (mfox doc errors)
+error: 'is' on an int! tests its error: write 'is Error' or a subclass of Error
+  --> tests/t5_errors.mfox:54:14
+   |
+54 |     if (r is Joueur) {}
+   |              ^^^^^^ after a false 'is Error', the variable is the value (mfox doc classes)
+error: an int! is never null: only a T? is compared to null (mfox doc ref-operators)
+  --> tests/t5_errors.mfox:55:11
+   |
+55 |     if (r == null) {}
+   |           ^^ for a T!, test the error with 'is Error' (mfox doc errors)
+error: 'try' passes the error up: it is only allowed in a function that returns a T! (mfox doc errors)
+  --> tests/t5_errors.mfox:56:10
+   |
+56 |     w := try lire();
+   |          ^^^ otherwise, handle the error here: '… catch value' or 'is Error'
+error: 'try' applies to a T!, not to an int (mfox doc errors)
+  --> tests/t5_errors.mfox:57:10
+   |
+57 |     q := try 5;
+   |          ^^^
+error: 'catch' applies to a T!, not to an int (mfox doc errors)
+  --> tests/t5_errors.mfox:58:12
+   |
+58 |     u := 5 catch 0;
+   |            ^^^^^
+error: fallback value of catch: expected an int, but this value has type str
+  --> tests/t5_errors.mfox:59:23
+   |
+59 |     p := lire() catch "x";
+   |                       ^^^
+error: a Null! has no value: its fallback is null or a call that returns nothing
+  --> tests/t5_errors.mfox:60:20
+   |
+60 |     sauver() catch 5;
+   |                    ^ to ignore the error deliberately: '… catch null;' (mfox doc errors)
+error: 'catch' applies to a T!, not to a Joueur? (mfox doc errors)
+  --> tests/t5_errors.mfox:61:7
+   |
+61 |     o catch null;
+   |       ^^^^^ for a T?, give a default value with '??': x ?? 0 (mfox doc ref-operators)
+warning: the result (int!) is not used: if it is an error, the program will panic (mfox doc errors)
+  --> tests/t5_errors.mfox:62:5
+   |
+62 |     lire();
+   |     ^^^^^^ handle it (try, catch, 'is Error') or ignore it deliberately: '… catch null;'
+error: 'e' may have no value here
+  --> tests/t5_errors.mfox:64:10
+   |
+64 |     b := e catch 0;
+   |          ^ give it a value on every path before reading it (mfox doc basics)
+error: 'p' has type str? and can be null
+  --> tests/t5_errors.mfox:72:18
+   |
+72 |             x := p.len;
+   |                  ^ check '!= null' first: then it is a T (mfox doc null)
+error: '+' on a str?, which can be null
+  --> tests/t5_errors.mfox:79:16
+   |
+79 |         y := q + "!";
+   |                ^ check '!= null' first: then it is a T (mfox doc null)
+error: 'q' has type str? and can be null
+  --> tests/t5_errors.mfox:84:10
+   |
+84 |     z := q.len;
+   |          ^ check '!= null' first: then it is a T (mfox doc null)
+[exit code: 1]

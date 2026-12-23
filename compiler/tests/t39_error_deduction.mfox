@@ -1,0 +1,108 @@
+// The errors a function can return are deduced (§11.6): a series of "r is …" that covers them all
+// makes r a T in the final else, without "r is Error".
+import io;
+
+class SaveError(Error) {
+    line: int;
+    def __init__(self, message: str, line: int) {
+        super.__init__(message);
+        self.line = line;
+    }
+}
+class MissingError(Error) {}
+class NetError(Error) {}
+class TimeoutError(NetError) {}       // covered by "r is NetError"
+
+class Player {
+    name: str;
+    level: int;
+    def __init__(self, name: str, level: int) {
+        self.name = name;
+        self.level = level;
+    }
+}
+
+// SaveError, ParseError
+def parse_player(text: str) -> Player! {
+    parts := text.split(":");
+    if (parts.len != 2) return SaveError("expected name:level", 1);
+    level := try parts[1].to_int();
+    return Player(parts[0], level);
+}
+
+// MissingError, plus those of parse_player, through two levels of try
+def load(path: str) -> Player! {
+    if (path.len == 0) return MissingError("no path");
+    return try parse_player(path);
+}
+
+def load_twice(path: str) -> Player! {
+    p := try load(path);
+    return try load(p.name + ":" + str(p.level + 1));
+}
+
+// catch removes the errors: this function only returns NetError
+def fetch(path: str) -> Player! {
+    p := load(path) catch Player("guest", 0);
+    if (p.level > 99) return NetError("too far");
+    return p;
+}
+
+// A method and its override: a call counts the errors of both versions.
+class Source {
+    def read(self) -> int! { return MissingError("nothing"); }
+}
+class Remote(Source) {
+    def read(self) -> int! {
+        if (true) return TimeoutError("slow");
+        return 1;
+    }
+}
+
+// Mutual recursion: the lists are computed together.
+def even(n: int) -> bool! {
+    if (n < 0) return SaveError("negative", n);
+    if (n == 0) return true;
+    return try odd(n - 1);
+}
+def odd(n: int) -> bool! {
+    if (n > 1000) return NetError("too deep");
+    if (n == 0) return false;
+    return try even(n - 1);
+}
+
+def describe(path: str) -> str {
+    r := load_twice(path);
+    if (r is MissingError) return "missing";
+    else if (r is SaveError) return "bad save at line " + str(r.line);
+    else if (r is ParseError) return "bad number '" + r.text + "'";
+    else return r.name + " " + str(r.level);
+}
+
+def main() {
+    io.print(describe("ayla:3") + ", " + describe("") + ", " + describe("x") + ", " + describe("bo:z"));
+
+    f := fetch("x");
+    if (f is NetError) io.print("net");
+    else io.print("fetched " + f.name);
+
+    s: Source = Remote();
+    n := s.read();
+    if (n is MissingError) io.print("missing");
+    else if (n is NetError) io.print("net error: " + n.message);      // TimeoutError is a NetError
+    else io.print(str(n + 1));
+
+    e := even(10);
+    if (e is SaveError || e is NetError) {
+        io.print("error");
+    } else {
+        io.print("even: " + str(e));
+    }
+
+    // "r is …" one after the other, each leaving the function
+    t := load("kim:7");
+    if (t is MissingError) return;
+    if (t is SaveError) return;
+    if (t is ParseError) return;
+    io.print(t.name + " " + str(t.level));
+}

@@ -1,0 +1,22 @@
+// The ?? operator (§7.1): refused on a value that is never null (the note proposes catch for a T!),
+// on null itself, with a default of the wrong type; catch is weaker than ??, so its fallback can be
+// "null ?? x"; catch on a T? proposes ??.
+import io;
+
+def maybe() -> int? { return null; }
+def fails() -> int! { return 1; }
+
+def main() {
+    a := 3 ?? 4;
+    b := fails() ?? 0;
+    c := null ?? 1;
+    d := maybe() ?? "zero";
+    e := maybe() ?? maybe() ?? 1.5;
+    s: str? = null;
+    f := s ?? 'c';
+    g := fails() catch null ?? 9;
+    h := maybe() catch 0;
+    k := maybe() ?? 1;
+    m := k ?? 2;
+    io.print(str(k + m));
+}

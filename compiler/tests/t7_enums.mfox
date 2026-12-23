@@ -1,0 +1,57 @@
+// Slice 7: enumerations (§4.7).
+import io;
+
+enum TokenKind {
+    Ident,
+    Integer,
+    Plus,
+    Minus,                         // trailing comma allowed
+}
+
+enum ExitCode { Ok = 0, Failure = 1, Panic = 101, Negative = -5, After }
+
+class Token {
+    kind: TokenKind;
+    text: str;
+    def __init__(self, kind: TokenKind, text: str) {
+        self.kind = kind;
+        self.text = text;
+    }
+}
+
+def symbol(k: TokenKind) -> str {
+    if (k == TokenKind.Plus) return "+";
+    if (k == TokenKind.Minus) return "-";
+    return "?";
+}
+
+def main() {
+    s := TokenKind.Plus;
+    io.print(str(s) + " " + str(int(s)) + " " + symbol(s));
+    io.print(str(s == TokenKind.Plus) + " " + str(s != TokenKind.Minus));
+    io.print(str(ExitCode.Panic) + " " + str(int(ExitCode.Panic)) + " " + str(int(ExitCode.After)));
+    for (n := -6; n < 3; n += 1) {
+        c := ExitCode.from_int(n);
+        if (c != null) io.print(str(n) + " -> " + str(c));
+    }
+    if (ExitCode.from_int(42) == null) io.print("42 -> null");
+
+    tokens: Token[] = [Token(TokenKind.Ident, "x"), Token(TokenKind.Plus, "+"), Token(TokenKind.Integer, "1")];
+    for (i := 0; i < tokens.len; i += 1) io.print(str(tokens[i].kind) + " '" + tokens[i].text + "'");
+
+    kinds: TokenKind[] = [TokenKind.Minus] * 3;
+    kinds[1] = TokenKind.Ident;
+    io.print(str(kinds[0]) + " " + str(kinds[1]) + " " + str(kinds.len));
+
+    names: {TokenKind: str} = {TokenKind.Plus: "plus", TokenKind.Minus: "minus"};
+    names[TokenKind.Ident] = "identifier";
+    io.print(names[TokenKind.Ident] + " " + str(names.contains(TokenKind.Integer)));
+
+    k: TokenKind;
+    if (tokens.len > 2) k = TokenKind.Integer;
+    else k = TokenKind.Ident;
+    io.print(str(k));
+    o: TokenKind? = null;
+    if (o == null) o = TokenKind.Minus;
+    io.print(str(o));
+}

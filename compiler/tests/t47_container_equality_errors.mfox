@@ -1,0 +1,22 @@
+// == on arrays and dictionaries (§7.3): permitted exactly when == compares two cells; never a key
+// of a dictionary (§9.8); Equatable only when the elements are.
+class Plain {}
+
+def f(x: int) -> int { return x; }
+
+def same[T: Equatable](a: T, b: T) -> bool { return a == b; }
+
+def cells[T](a: T[], b: T[]) -> bool { return a == b; }
+
+def main() {
+    a := [StrBuilder()] == [StrBuilder()];
+    b := [f] != [f];
+    c := {"k": [StrBuilder()]} == {"k": []};
+    d := [1] == ["1"];
+    e := {[1]: "one"};
+    g: {{str: int}: int} = {};
+    h := same([1.5], [1.5]);
+    i := same([Plain()], [Plain()]);
+    j := [[f]].contains([f]);
+    k := {(x: 1, t: [1]): 1};
+}

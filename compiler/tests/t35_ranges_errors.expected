@@ -1,0 +1,26 @@
+error: the bounds of a range are int or char, not a float (mfox doc control-flow)
+ --> tests/t35_ranges_errors.mfox:6:15
+  |
+6 |     for (k in 0.5..2.5) {}
+  |               ^^^
+error: the bounds of a range are int or char, not a str (mfox doc control-flow)
+ --> tests/t35_ranges_errors.mfox:7:15
+  |
+7 |     for (k in "a".."c") {}
+  |               ^^^
+error: end of the range: expected an int, but this value has type char
+ --> tests/t35_ranges_errors.mfox:8:18
+  |
+8 |     for (k in 0..'c') {}
+  |                  ^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+error: 'for (k, x in a..b)' is refused: k would be the index, and it is already the value (mfox doc control-flow)
+ --> tests/t35_ranges_errors.mfox:9:13
+  |
+9 |     for (k, x in 0..3) {}
+  |             ^ write 'for (k in …)': the value is already the index
+error: 'k' is a variable of a for (… in …) loop: it cannot be reassigned (mfox doc control-flow)
+  --> tests/t35_ranges_errors.mfox:10:21
+   |
+10 |     for (k in 0..3) k = 5;
+   |                     ^ a range gives its values one by one: use a while loop to choose the next one
+[exit code: 1]

@@ -1,0 +1,10 @@
+// options: --dump-ast
+def main() {
+    f := def(x: int) -> bool { return x > 1; };
+    g: F = def(a, b) => a + b;
+    def aide(k: int) -> int {
+        h := def() => k;
+        return h();
+    }
+    run(def() { io.print("x"); });
+}

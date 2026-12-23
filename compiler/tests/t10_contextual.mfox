@@ -1,0 +1,38 @@
+// type, from and as are contextual keywords (§3.4): keywords only at their place, names elsewhere.
+import io as out;
+from io import print as show;
+from os import args;
+
+type Transform = (int) -> int;
+static type Pair = int[];
+
+class Field {
+    type: str;
+    from: int = 0;
+    def __init__(self, type: str) { self.type = type; }
+    def as(self, type: str) -> Field {
+        f := Field(type);
+        f.from = self.from + 1;
+        return f;
+    }
+}
+
+class Kind {
+    def type(self) -> str { return "kind"; }
+}
+
+def twice(x: int) -> int { return 2 * x; }
+
+def main() -> int {
+    from := 3;
+    as := from * 2;
+    type := "int";
+    f := Field(type).as("str");
+    t: Transform = twice;
+    p: Pair = [from, as];
+    show(f.type + " " + str(f.from) + " " + str(t(as)) + " " + str(p.len) + " " + Kind().type());
+    type = "float";
+    from += 1;
+    out.print(type + " " + str(from) + " " + str(args().len));
+    return 0;
+}

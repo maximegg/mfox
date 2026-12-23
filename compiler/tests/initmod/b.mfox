@@ -1,0 +1,8 @@
+// The other half of tests/initmod/a.mfox.
+import initmod.a;
+
+NAME := "world";
+SEPARATOR := " ";
+SUMMARY := str(a.WORDS.len) + " words";  // needs a.WORDS
+
+def words_of(s: str) -> str[] { return s.split(SEPARATOR); }

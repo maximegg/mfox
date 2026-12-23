@@ -1,0 +1,14 @@
+3:1     identifier    a
+3:2     operator      ?.
+3:4     identifier    b
+3:6     identifier    x
+3:8     operator      ?.
+3:11    identifier    y
+4:1     identifier    x
+4:2     operator      :
+4:4     base type     int
+4:7     operator      ?
+4:9     operator      =
+4:11    integer       1
+4:12    punctuation   ;
+5:1     end

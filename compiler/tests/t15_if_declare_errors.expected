@@ -1,0 +1,46 @@
+error: 'e' is not declared
+  --> tests/t15_if_declare_errors.mfox:19:19
+   |
+19 |     else io.print(e);
+   |                   ^
+error: 'e' is not declared
+  --> tests/t15_if_declare_errors.mfox:20:14
+   |
+20 |     io.print(e);
+   |              ^
+error: 'l' is not declared
+  --> tests/t15_if_declare_errors.mfox:22:14
+   |
+22 |     io.print(l);
+   |              ^
+error: 'if (x := …)' needs a T?, not a str?!: it would hide the error (mfox doc control-flow)
+  --> tests/t15_if_declare_errors.mfox:24:14
+   |
+24 |     if (x := load("a")) io.print(x);
+   |              ^^^^^^^^^ handle the error first: 'try …', or '… catch null' to get a T?
+error: 'if (b := …)' is refused on a bool?: it would be ambiguous (not null, or true?) (mfox doc control-flow)
+  --> tests/t15_if_declare_errors.mfox:25:14
+   |
+25 |     if (b := flag()) io.print("flag");
+   |              ^^^^^^ declare it before the if: 'b := …;', then test 'b == true' or 'b != null'
+error: 'if (n := …)' needs a T?, not an int: an int is never null (mfox doc control-flow)
+  --> tests/t15_if_declare_errors.mfox:26:14
+   |
+26 |     if (n := 3) io.print(str(n));
+   |              ^ declare it before the if: 'n := …;'
+error: 'if (s := …)' needs a T?, not a str: a str is never null (mfox doc control-flow)
+  --> tests/t15_if_declare_errors.mfox:27:14
+   |
+27 |     if (s := "text") io.print(s);
+   |              ^^^^^^ declare it before the if: 's := …;'
+error: 'name' would shadow the variable declared on line 29 (mfox doc basics)
+  --> tests/t15_if_declare_errors.mfox:30:9
+   |
+30 |     if (name := find("c")) io.print(name);
+   |         ^^^^ choose another name
+error: 'e' would shadow the variable declared on line 31 (mfox doc basics)
+  --> tests/t15_if_declare_errors.mfox:32:9
+   |
+32 |         e := 2;
+   |         ^ choose another name
+[exit code: 1]

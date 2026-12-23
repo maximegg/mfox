@@ -1,0 +1,6 @@
+error: module 'jeu.inexistant' not found
+ --> tests/t6_imports.mfox:3:8
+  |
+3 | import jeu.inexistant;
+  |        ^^^^^^^^^^^^^^ searched in the directory of the main file, then in the standard library (mfox doc modules)
+[exit code: 1]

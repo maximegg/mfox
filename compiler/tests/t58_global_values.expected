@@ -1,0 +1,4 @@
+order: shapes, scale, prefix, tag, limit, count
+area 130, shown [#31!4, #32!4], size 1, parsed 42, double 12
+buffer 10 6
+3

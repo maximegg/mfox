@@ -1,0 +1,37 @@
+// The bits of a float (§4.6): f.to_bits() -> int and float.from_bits(n) -> float.
+import io;
+
+def hex(n: int) -> str {
+    digits := "0123456789abcdef";
+    out := StrBuilder();
+    out.add("0x");
+    for (k := 15; k >= 0; k -= 1) {
+        d := (n >> (4 * k)) & 15;
+        out.add(digits[d..d + 1]);
+    }
+    return str(out);
+}
+
+def show(f: float) { io.print(str(f) + " " + hex(f.to_bits())); }
+
+def main() {
+    show(0.0);
+    show(-0.0);
+    show(1.0);
+    show(-2.5);
+    show(5e-324);
+    show(1.7976931348623157e308);
+    show(1.0 / 0.0);
+    show(-1.0 / 0.0);
+    nan := 0.0 / 0.0;
+    io.print(str(nan.to_bits() == (-nan).to_bits()) + " " + str((nan.to_bits() ^ (-nan).to_bits()) == 1 << 63));
+    io.print(str(float.from_bits(0x3FF8000000000000)));
+    io.print(str(float.from_bits(1)));
+    io.print(str(float.from_bits(-9223372036854775807 - 1)));
+    q := float.from_bits(0x7FF0000000000001);
+    io.print(str(q) + " " + str(q != q) + " " + hex(q.to_bits()));
+    x := 0.1;
+    io.print(str(float.from_bits(x.to_bits()) == x) + " " + str(float.from_bits(x.to_bits() + 1) - x));
+    t := [1.5, 2.5];
+    io.print(hex(t[1].to_bits()));
+}

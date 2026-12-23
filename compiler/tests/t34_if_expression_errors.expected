@@ -1,0 +1,31 @@
+error: branch else of the if: expected a Mage, like the first branch, but this value has type Joueur
+  --> tests/t34_if_expression_errors.mfox:13:29
+   |
+13 |     a := if (c) Mage() else Joueur();
+   |                             ^^^^^^^^ the first branch fixes the type; to have a Joueur, declare it: 'x: Joueur = if …' (mfox doc ref-operators)
+error: branch else of the if: expected an int, like the first branch, but this value has type str
+  --> tests/t34_if_expression_errors.mfox:14:24
+   |
+14 |     b := if (c) 1 else "one";
+   |                        ^^^^^
+error: both branches are null: the type of this if is unknown
+  --> tests/t34_if_expression_errors.mfox:15:10
+   |
+15 |     d := if (c) null else null;
+   |          ^^^^^^^^^^^^^^^^^^^^^ declare its type: 'x: Joueur? = if …' (mfox doc ref-operators)
+error: the condition of an if must be a bool, not an int (mfox doc control-flow)
+  --> tests/t34_if_expression_errors.mfox:16:14
+   |
+16 |     e := if (1) 2 else 3;
+   |              ^ write 'n != 0'
+error: this expression produces no value (it has type Null)
+  --> tests/t34_if_expression_errors.mfox:17:17
+   |
+17 |     f := if (c) nothing() else nothing();
+   |                 ^^^^^^^^^
+error: branch else of the if: expected a str, but this value has type int
+  --> tests/t34_if_expression_errors.mfox:18:30
+   |
+18 |     g: str = if (c) "a" else 2;
+   |                              ^ no implicit conversion: write str(…) (mfox doc ref-types)
+[exit code: 1]

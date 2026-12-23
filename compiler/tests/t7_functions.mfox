@@ -1,0 +1,100 @@
+// Slice 7: function values {function, environment} (§8.2, §8.3 level A) and type aliases (§4.4).
+import io;
+
+type Transfo = (int) -> int;
+type Grid = int[][];
+type Callback = (str) -> Null;
+type Check = (int) -> bool;
+type Maker = () -> Transfo;
+
+def double(x: int) -> int { return x * 2; }
+def square(x: int) -> int { return x * x; }
+def is_even(x: int) -> bool { return x % 2 == 0; }
+def say(s: str) { io.print("say: " + s); }
+def make() -> Transfo { return square; }
+
+def apply_all(t: int[], f: Transfo) -> int[] {
+    r: int[] = [];
+    for (i := 0; i < t.len; i += 1) r.push(f(t[i]));
+    return r;
+}
+
+def count(t: int[], keep: Check) -> int {
+    n := 0;
+    for (i := 0; i < t.len; i += 1) {
+        if (keep(t[i])) n += 1;
+    }
+    return n;
+}
+
+def show(t: int[]) -> str {
+    s := StrBuilder();
+    for (i := 0; i < t.len; i += 1) {
+        if (i > 0) s.add(", ");
+        s.add(i);
+        s.add(":");
+        s.add(t[i]);
+    }
+    return str(s);
+}
+
+class Button {
+    label: str;
+    on_click: Callback;
+    _on_hover: Callback? = null;
+    def __init__(self, label: str, on_click: Callback) {
+        self.label = label;
+        self.on_click = on_click;
+    }
+    def click(self) { self.on_click(self.label); }
+    def hover(self) {
+        h := self._on_hover;
+        if (h != null) h(self.label + " (hover)");
+        else io.print("no hover for " + self.label);
+    }
+    def set_hover(self, h: Callback) { self._on_hover = h; }
+}
+
+current: Transfo = double;
+pipeline: Transfo[] = [double, square, double];
+maybe: Callback? = null;
+
+def main() {
+    f: Transfo = double;
+    io.print(str(f(21)));
+    io.print(show(apply_all([1, 2, 3], square)));
+    io.print(str(count([1, 2, 3, 4, 5, 6], is_even)));
+
+    // the callee is evaluated before the arguments (§7.1)
+    io.print(str(make()(7)));
+    fs: Transfo[] = [double, square];
+    io.print(str(fs[1](9)));
+
+    x := 3;
+    for (i := 0; i < pipeline.len; i += 1) x = pipeline[i](x);
+    io.print("pipeline: " + str(x));
+
+    current = square;
+    io.print(str(current(5)));
+
+    b := Button("ok", say);
+    b.click();
+    b.hover();
+    b.set_hover(say);
+    b.hover();
+    b.on_click = say;
+    b.on_click("direct");
+
+    if (maybe == null) io.print("maybe is null");
+    maybe = say;
+    m := maybe;
+    if (m != null) m("now set");
+
+    g: Grid = [[1, 2], [3]];
+    g[1].push(4);
+    io.print(str(g[1][1]));
+    cb: Callback;
+    if (x > 0) cb = say;
+    else cb = say;
+    cb("declared without a value");
+}

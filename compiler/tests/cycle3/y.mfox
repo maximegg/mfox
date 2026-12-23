@@ -1,0 +1,4 @@
+import cycle3.z;
+class B(z.C) { def who(self) -> str { return "B<" + super.who() + ">"; } }
+const Y0: int = z.Z0 * 2;
+type Number = z.Int;

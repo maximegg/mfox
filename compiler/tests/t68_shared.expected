@@ -1,0 +1,17 @@
+count: 4000
+k3: 400, total: 4000
+k0, k1, k2, k3, k4, k5, k6, k7, k8, k9
+still 10 keys
+400
+not found: nope
+4010
+parse error: "ten" is not an int
+count: 4010
+cache: 10000 entries, 9999 -> 99980001
+received: a, b, c
+nodes kept: 3
+through a channel: 100
+client: hi 1
+client: hi 2
+client: hi 3
+served: 3

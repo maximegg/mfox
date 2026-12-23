@@ -1,0 +1,146 @@
+// Generic classes (§4.5): an instance per list of type arguments (its fields, vtable and
+// description), inference from __init__ and from the expected type, Pile[int?] (T? flattened),
+// constraints on a class, interfaces implemented for every T, inheritance between generics, a
+// static method of an instance, is and match on an instance, instances from another module
+// (Pile[a.Item] and Pile[b.Item] are two classes).
+import io;
+import generic.a;
+import generic.b;
+import generic.pile;
+from generic.pile import Pile, top;
+
+interface Sized {
+    def size(self) -> int;
+    def describe(self) -> str { return "size " + str(self.size()); }
+}
+
+class Box[T](Sized) {
+    value: T;
+    def __init__(self, v: T) { self.value = v; }
+    def get(self) -> T { return self.value; }
+    def size(self) -> int { return 1; }
+}
+
+// A constraint on the class: every method may use it.
+class Shown[T: Printable](Printable) {
+    items: T[] = [];
+    def add(self, x: T) -> Shown[T] {
+        self.items.push(x);
+        return self;
+    }
+    def __str__(readonly self) -> str {
+        parts: str[] = [];
+        for (x in self.items) parts.push(str(x));
+        return "<" + ", ".join(parts) + ">";
+    }
+}
+
+class Table[K: Hashable, V] {
+    cells: {K: V} = {};
+    def put(self, k: K, v: V) { self.cells[k] = v; }
+    def get(self, k: K) -> V? { return self.cells.get(k); }
+}
+
+class Pair[A, B] {
+    a: A;
+    b: B;
+    def __init__(self, x: A, y: B) {
+        self.a = x;
+        self.b = y;
+    }
+    def swap(self) -> Pair[B, A] { return Pair(self.b, self.a); }
+}
+
+// Inheritance between generics: Counted[T] is a Pile[T].
+class Counted[T](Pile[T]) {
+    pushes: int = 0;
+    def push(self, x: T) {
+        self.pushes += 1;
+        super.push(x);
+    }
+}
+
+class Cell[T] {
+    value: T? = null;
+}
+
+def opt(x: int?) -> str {
+    if (x == null) return "null";
+    return str(x);
+}
+
+
+def total(p: Pile[int]) -> int {
+    n := 0;
+    for (x in p.cells) n += x;
+    return n;
+}
+
+def size_or(p: Pile[int]?) -> int? { return p?.size(); }
+
+def main() {
+    bi := Box(7);
+    bs := Box("seven");
+    io.print(str(bi.get()) + " " + bs.get() + " " + bi.describe());
+    sized: Sized[] = [bi, bs, Box(true)];
+    io.print(str(sized.len));
+    for (x in sized) {
+        if (x is Box[str]) io.print("a Box[str]: " + x.get());
+    }
+    match (sized[0]) {
+        is Box[int] => io.print("first: a Box[int]");
+        else => io.print("other");
+    }
+
+    p := Pile[int]();
+    p.push(1);
+    p.push(2);
+    io.print(str(total(p)) + " " + opt(top(p)) + " " + opt(p.pop()) + " " + str(p.size()));
+    q: Pile[str] = Pile();
+    q.push("x");
+    io.print(str(q.size()));
+    e := Pile[int].empty();
+    io.print(str(e.size()));
+    ee: Pile[str] = Pile.empty();         // the instance from the expected type
+    ee.push("y");
+    eo: Pile[int]? = Pile.empty();
+    io.print(str(ee.size()) + " " + opt(size_or(eo)));
+    mp: pile.Pile[str] = pile.Pile[str]();
+    mp.push("m");
+    io.print((pile.top[str](mp) ?? "none") + " " + (pile.top(mp) ?? "none") + " " + str(pile.Pile[int].empty().size()));
+
+    // T = int?: T? stays int?.
+    po := Pile[int?]();
+    po.push(null);
+    po.push(4);
+    io.print(opt(po.pop()) + " " + opt(po.pop()) + " " + str(po.size()));
+    c := Cell[int?]();
+    io.print(opt(c.value));
+
+    sh := Shown[int]().add(1).add(2);
+    io.print(str(sh));
+    io.print(str(Shown[str]().add("a")));
+
+    t := Table[str, int]();
+    t.put("one", 1);
+    io.print(opt(t.get("one")) + " " + opt(t.get("two")));
+    tt := Table[(x: int, y: int), str]();
+    tt.put((x: 1, y: 2), "here");
+    io.print(tt.cells[(x: 1, y: 2)]);
+
+    pr := Pair(1, "one").swap();
+    io.print(pr.a + " " + str(pr.b));
+
+    cp := Counted[str]();
+    cp.push("a");
+    cp.push("b");
+    base: Pile[str] = cp;
+    base.push("c");
+    io.print(str(cp.pushes) + " " + str(cp.size()));
+
+    ia := Pile[a.Item]();
+    ia.push(a.Item());
+    ib := Pile[b.Item]();
+    ib.push(b.Item());
+    io.print(ia.cells[0].label() + " " + ib.cells[0].label());
+}

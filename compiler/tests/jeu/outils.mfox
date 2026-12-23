@@ -1,0 +1,4 @@
+// Test module (slice 6): imported directly and by jeu.joueur (loaded only once).
+def encadrer(s: str) -> str {
+    return "[" + s + "]";
+}

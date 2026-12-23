@@ -1,0 +1,44 @@
+// Name and structure errors (§5.1, §6.6, §8).
+extern def printf(format: cstr, ...) -> i32;
+
+def double(x: int) -> int { return x * 2; }
+def double(y: int) -> int { return y; }
+
+def sans_return(x: int) -> int {
+    if (x > 0) return 1;
+}
+
+def rien() {
+    return 5;
+}
+
+def manque_valeur() -> int {
+    return;
+}
+
+def parametre(x: int) {
+    x = 2;
+    x += 1;
+}
+
+def _aide() {}
+
+def main(argc: int) -> float {
+    inconnu(1);
+    y := z + 1;
+    a := 1;
+    a := 2;
+    if (true) {
+        a := 3;
+    }
+    for (i := 0; i < 3; i += 1) {
+        i := 5;
+    }
+    break;
+    continue;
+    double = 3;
+    v := rien();
+    w := double;
+    _cache := 1;
+    return 0.0;
+}

@@ -1,0 +1,19 @@
+// Polymorphic recursion (§4.5): f[T] that needs f[T[]] would need an instance for every depth;
+// it is stopped at 64 nested instances, with an error at the call (or the type) that goes beyond.
+import io;
+
+def deep[T](x: T, n: int) -> int {
+    if (n == 0) return 0;
+    return 1 + deep([x], n - 1);
+}
+
+class Nest[T] {
+    value: T;
+    inner: Nest[T[]]? = null;
+    def __init__(self, v: T) { self.value = v; }
+}
+
+def main() {
+    io.print(str(deep(1, 3)));
+    n := Nest(1);
+}

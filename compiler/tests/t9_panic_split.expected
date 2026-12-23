@@ -1,0 +1,3 @@
+before
+tests/t9_panic_split.mfox:7:18: panic: split: the separator is empty
+[exit code: 101]

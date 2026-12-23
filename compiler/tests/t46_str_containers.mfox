@@ -1,0 +1,86 @@
+// str(t) of an array, a dictionary or a tuple (§4.6): the form of a literal of mfox; str, char and
+// StrBuilder between quotes inside a container, with escapes; null for an absent T?; the name of an
+// enumeration value; the __str__ of an object. Printable when the elements are: f"{t}", b.add(t)
+// and generics [T: Printable] take them.
+import io;
+import math;
+
+enum Suit { Hearts, Spades }
+
+class Card(Printable) {
+    rank: int;
+    def __init__(self, rank: int) { self.rank = rank; }
+    def __str__(readonly self) -> str { return f"card {self.rank}"; }
+}
+
+spoiled: Spoiler[] = [];       // the array being shown or compared
+
+// a __str__ that empties the array being shown: the array is read again at each cell
+class Spoiler(Printable) {
+    def __str__(readonly self) -> str {
+        spoiled.clear();
+        return "spoiled";
+    }
+}
+
+def show[T: Printable](x: T) -> str { return f"<{x}>"; }
+
+def main() {
+    // each form, nested and empty
+    io.print(str([1, 2, 3]));
+    io.print(str({"a": 1, "b": 2}));
+    io.print(str((q: 3, r: 1)));
+    io.print(str([[1, 2], []]));
+    empty: int[] = [];
+    no_keys: {str: int} = {};
+    io.print(str(empty) + " " + str(no_keys));
+    io.print(str({1: [(x: 1.5, name: "p")], 2: []}));
+    order := {"z": 1, "a": 2};
+    order["m"] = 3;
+    order.remove("z");
+    order["z"] = 4;
+    io.print(str(order));
+
+    // quotes and escapes; [""] against []
+    io.print(str(["a", "b, c", ""]));
+    io.print(str([""]) + " " + str(empty));
+    io.print(str(['x', '\n', '\'', '"', '\\']));
+    io.print(str(["say \"hi\"", "back\\slash", "two\nlines", "tab\tend", "nul\0", "esc" + str(char(27)) + "[0m", "del" + str(char(127))]));
+    io.print(str([str.from_bytes([byte(104), byte(105)]) catch "?", "é ü 😀"]));
+    raw := str.from_bytes([byte(97), byte(255), byte(98)]);
+    if (raw is ParseError) io.print(str([raw.text]));
+    b := StrBuilder();
+    b.add("built \"x\"");
+    builders := [b];
+    io.print(str(builders));
+
+    // null, enumerations, objects, floats, bytes, bools
+    maybe: int?[] = [1, null, 3];
+    io.print(str(maybe));
+    names: str?[] = ["a", null];
+    io.print(str(names));
+    io.print(str([Suit.Hearts, Suit.Spades]) + " " + str([Card(1), Card(12)]));
+    cards: Card?[] = [Card(5), null];
+    io.print(str(cards));
+    io.print(str([0.1, 2.0, math.NAN, -math.INF]) + " " + str([byte(0), byte(255)]) + " " + str([true, false]));
+    io.print(str((name: "Zoé", age: 3, tags: ["x"], best: (rank: 1, suit: Suit.Spades))));
+
+    // f"{t}", f"{t:>20}", b.add(t), a generic
+    t := [1, 2, 3];
+    io.print(f"t = {t}, d = {order}");
+    io.print(f"[{t:>20}] [{t:<12}] [{(a: 1, b: 2):^16}]");
+    out := StrBuilder();
+    out.add(t);
+    out.add(" ");
+    out.add({"k": ['v']});
+    out.add_line((x: 1, y: 2));
+    io.write(str(out));
+    io.print(show(t) + " " + show({"a": [1]}) + " " + show((p: "q", r: 's')));
+
+    // a __str__ that changes the array: no crash, the array is read again
+    s := Spoiler();
+    victims := [s, Spoiler(), Spoiler()];
+    spoiled = victims;
+    io.print(str(victims));
+    spoiled = [];
+}

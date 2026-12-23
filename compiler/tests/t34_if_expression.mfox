@@ -1,0 +1,71 @@
+// if used as a value (§7.1): a chain of else if, the weakest precedence (if (c) a else b + 1), the
+// expected type, null in a branch (a T?), only one branch evaluated (visible side effect), the
+// narrowing of the condition in both branches, in a return, an argument and a lambda; objects,
+// str and owned values (clean under ASan and in stress mode).
+import io;
+
+class Joueur {
+    nom: str;
+    def __init__(self, nom: str) { self.nom = nom; }
+}
+class Mage(Joueur) {}
+
+calls: int = 0;
+
+def noisy(s: str) -> str {
+    calls += 1;
+    return s;
+}
+
+def sign(x: int) -> int { return if (x < 0) -1 else if (x == 0) 0 else 1; }
+
+def label(j: Joueur?) -> str { return if (j == null) "?" else j.nom; }
+
+def show(s: str) -> str { return "[" + s + "]"; }
+
+def main() {
+    // A chain of else if, in a return.
+    io.print(str(sign(-5)) + " " + str(sign(0)) + " " + str(sign(7)));
+
+    // The weakest precedence: the else branch takes b + 1.
+    c := false;
+    io.print(str(if (c) 10 else 20 + 1));
+    io.print(str((if (c) 10 else 20) + 1));
+
+    // The expected type: both branches converted to it.
+    j: Joueur = if (c) Mage("merlin") else Joueur("arthur");
+    io.print(j.nom);
+    o: int? = if (c) 1 else 2;
+    io.print(str(o ?? 0));
+    k := if (!c) Joueur("lancelot") else Mage("viviane");      // a Mage fits the first branch
+    io.print(k.nom);
+
+    // null in a branch: a T?.
+    m := if (c) "x" else null;
+    io.print(str(m == null));
+    n := if (!c) null else 5;
+    io.print(str(n ?? -1));
+
+    // Only one branch is evaluated.
+    s := if (calls == 0) noisy("first") else noisy("second");
+    io.print(s + " " + str(calls));
+
+    // The narrowing of the condition in both branches.
+    io.print(label(null) + " " + label(Joueur("gauvain")));
+    p: Joueur? = Joueur("perceval");
+    io.print(if (p != null) p.nom else "none");
+    q: Joueur? = null;
+    io.print(if (q == null) "none" else q.nom);
+
+    // As an argument and in a lambda.
+    io.print(show(if (c) "a" else "b"));
+    f := def(x: int) => if (x > 2) "big" else "small";
+    io.print(f(1) + " " + f(3));
+    g: (int) -> str = def(x) => if (x % 2 == 0) "even" + "!" else str(x);
+    io.print(g(4) + " " + g(5));
+
+    // Owned values built in a branch.
+    words: str[] = [];
+    for (i := 0; i < 4; i += 1) words.push(if (i % 2 == 0) "w" + str(i) else str(i) + "w");
+    io.print(", ".join(words));
+}

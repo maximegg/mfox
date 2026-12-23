@@ -1,0 +1,23 @@
+// == and != on tuples (§4.8): field by field, permitted exactly when == compares two fields (the rule of
+// arrays, §7.3): a float field (NaN equals nothing), a T? field, an object without __eq__ (the same
+// object), an interface, an array field. A literal tuple takes the type of the other side.
+import io;
+import math;
+class Box { v: int; def __init__(self, v: int) { self.v = v; } }
+interface Named { def name(self) -> str; }
+class Cat(Named) { def name(self) -> str { return "cat"; } }
+def main() {
+    io.print(str((x: 1.5, y: 0) == (x: 1.5, y: 0)) + " " + str((x: math.NAN, y: 0) == (x: math.NAN, y: 0)) + " " + str((x: 1.5, y: 2) != (x: 1.5, y: 3)));
+    a: (n: int?, s: str) = (n: null, s: "a");
+    b: (n: int?, s: str) = (n: null, s: "a");
+    c: (n: int?, s: str) = (n: 1, s: "a");
+    io.print(str(a == b) + " " + str(a == c) + " " + str(c == (n: 1, s: "a")));
+    bx := Box(1);
+    io.print(str((b: bx, n: 0) == (b: bx, n: 0)) + " " + str((b: Box(1), n: 0) == (b: Box(1), n: 0)));
+    k := Cat();
+    n1: (p: Named, t: float[]) = (p: k, t: [1.0]);
+    n2: (p: Named, t: float[]) = (p: k, t: [1.0]);
+    io.print(str(n1 == n2) + " " + str([(x: 0.5, y: 0)] == [(x: 0.5, y: 0)]) + " " + str([(x: 0.5, y: 0)].contains((x: 0.5, y: 0))));
+    o: (x: float, y: int)? = (x: 2.0, y: 0);
+    io.print(str(o == (x: 2.0, y: 0)));
+}

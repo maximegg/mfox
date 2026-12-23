@@ -1,0 +1,38 @@
+// s.chars() (§4.2, §6.4): the characters of a str, a char[]; for (c in s.chars()) decodes them in
+// place, and s.chars().len counts them, both without the array. With two variables, the first is
+// the position among the characters, not in bytes.
+import io;
+
+def count_vowels(s: str) -> int {
+    n := 0;
+    for (c in s.chars()) {
+        if ("aeiouyéèêàù".contains(str(c))) n += 1;
+    }
+    return n;
+}
+
+def main() {
+    s := "été 🎉!";
+    io.print(f"{s.len} bytes, {s.chars().len} characters: {s.chars()}");
+    for (k, c in s.chars()) {
+        if (c == ' ') continue;
+        if (c == '!') break;
+        io.print(f"{k}: {c}");
+    }
+    cs := s.chars();
+    cs.reverse();
+    b := StrBuilder();
+    for (c in cs) b.add(c);
+    io.print(str(b));
+    io.print(f"{"".chars().len} {"".chars()} {count_vowels("Ça déménage")}");
+    for (c in (s + "x").chars()) {
+        if (c == 'x') io.print("x at the end");
+    }
+    words := ["naïve", "ok"];
+    for (w in words) io.print(f"{w}: {w.chars().len}");
+
+    // the message of a ParseError cuts a long text after 60 bytes, never inside a character
+    long := "a" + "é" * 40;
+    r := long.to_float();
+    if (r is Error) io.print(f"{r.message.chars().len} characters: {r.message}");
+}

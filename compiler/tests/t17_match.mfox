@@ -1,0 +1,193 @@
+// match (§6.9): patterns "is", constants (int, char, byte, str, enumeration, named constant, bool,
+// null), several per branch, else; exhaustiveness; sealed classes (§9.5) on two levels.
+import io;
+
+enum Kind { Plus, Minus, Star, Slash }
+
+const LIMIT: int = 100;
+
+sealed class Shape {
+    def name(self) -> str { return "shape"; }
+}
+class Circle(Shape) {
+    r: int;
+    def __init__(self, r: int) { self.r = r; }
+}
+sealed class Polygon(Shape) {
+    sides: int = 0;
+}
+class Square(Polygon) {
+    side: int;
+    def __init__(self, side: int) {
+        self.side = side;
+        self.sides = 4;
+    }
+}
+class Triangle(Polygon) {}
+class Equilateral(Triangle) {}
+
+class Player {
+    name: str;
+    target: Player? = null;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+// Exhaustive without else, every branch returns: counts as a return (§6.6).
+def symbol(k: Kind) -> str {
+    match (k) {
+        Kind.Plus => return "+";
+        Kind.Minus => return "-";
+        Kind.Star, Kind.Slash => { return "*/"; }
+    }
+}
+
+// Two levels: Polygon covered by its own subclasses.
+def area(s: Shape) -> int {
+    match (s) {
+        is Circle => return 3 * s.r * s.r;           // s is a Circle here
+        is Square => return s.side * s.side;
+        is Triangle => return -1;                    // Equilateral included
+    }
+}
+
+// Polygon covered as a whole.
+def family(s: Shape) -> str {
+    match (s) {
+        is Polygon => return "polygon with " + str(s.sides) + " sides";
+        is Circle => return "circle";
+    }
+}
+
+def describe(n: int) -> str {
+    match (n) {
+        0 => return "zero";
+        1, 2, 3 => return "small";
+        -1 => return "minus one";
+        LIMIT => return "the limit";
+        else => return "other";
+    }
+}
+
+def answer(b: bool?) -> str {
+    match (b) {
+        true => return "yes";
+        false => return "no";
+        null => return "unknown";
+    }
+}
+
+def main() {
+    io.print(symbol(Kind.Plus) + symbol(Kind.Minus) + symbol(Kind.Slash));
+    shapes: Shape[] = [Circle(2), Square(3), Triangle(), Equilateral()];
+    for (s in shapes) io.print(str(area(s)) + " " + family(s));
+    for (n in [0, 2, -1, 100, 7]) io.print(describe(n));
+    io.print(answer(true) + " " + answer(false) + " " + answer(null));
+
+    // char, byte, str.
+    for (c in ['a', 'é', 'z']) {
+        match (c) {
+            'a' => io.print("letter a");
+            'é' => io.print("e acute");
+            else => io.print("another char");
+        }
+    }
+    for (b in "A\n".bytes()) {
+        match (b) {
+            65 => io.print("byte A");
+            10 => io.print("newline");
+            else => {}
+        }
+    }
+    for (w in ["if", "while", "x"]) {
+        match (w) {
+            "if", "while" => io.print(w + " is a keyword");
+            else => io.print(w + " is a name");
+        }
+    }
+
+    // A field: match (e := …); null, then the subject narrowed by the patterns before.
+    a := Player("Ayla");
+    for (k := 0; k < 2; k += 1) {
+        match (t := a.target) {
+            null => io.print("no target");
+            else => io.print("target: " + t.name);       // t is a Player: null was handled
+        }
+        a.target = Player("Bruno");
+    }
+
+    // A computed subject is evaluated once.
+    match (next_kind()) {
+        Kind.Plus => io.print("plus");
+        else => io.print("not plus");
+    }
+
+    // break and continue go to the enclosing loop.
+    for (k in [Kind.Plus, Kind.Star, Kind.Minus, Kind.Slash]) {
+        match (k) {
+            Kind.Star => continue;
+            Kind.Slash => {
+                io.print("stop");
+                if (k == Kind.Slash) break;      // not the last statement: no warning
+            }
+            else => {}
+        }
+        io.print("seen " + symbol(k));
+    }
+
+    // Nested matches.
+    match (Kind.Minus) {
+        Kind.Minus => {
+            match (shapes[1]) {
+                is Square => io.print("nested square");
+                else => io.print("nested other");
+            }
+        }
+        else => {}
+    }
+
+    // A computed object: kept in a hidden variable, released after the match (ASan).
+    for (k := 0; k < 3; k += 1) {
+        match (make_shape(k)) {
+            is Circle => io.print("made a circle");
+            is Polygon => io.print("made a polygon");
+        }
+        match (w := maybe_shape(k)) {
+            null => io.print("nothing");
+            is Square => io.print("a square of " + str(w.side));
+            else => io.print("another shape");
+        }
+    }
+
+    // An int? and a computed str.
+    for (v in ["12", "x", "7"]) {
+        match (v.to_int() catch null) {
+            null => io.print(v + ": not a number");
+            12 => io.print(v + ": twelve");
+            else => io.print(v + ": a number");
+        }
+        match (v + "!") {
+            "x!" => io.print("x with a bang");
+            else => {}
+        }
+    }
+
+    // A name 'sealed' elsewhere.
+    sealed := "still a name";
+    io.print(sealed);
+}
+
+def make_shape(k: int) -> Shape {
+    if (k == 0) return Circle(1);
+    return Square(k);
+}
+
+def maybe_shape(k: int) -> Shape? {
+    if (k == 0) return null;
+    if (k == 1) return Square(5);
+    return Circle(k);
+}
+
+def next_kind() -> Kind {
+    io.print("next_kind() evaluated");
+    return Kind.Plus;
+}

@@ -1,0 +1,62 @@
+// Slice 6: checking errors of modules (§12) and of the ptr type (§14).
+import jeu.joueur;
+import jeu.outils as joueur;
+import jeu.inventaire;
+from jeu.joueur import secret_interne, Interne, aide, rien, Joueur as J;
+
+extern def printf(format: cstr) -> i32;
+
+def J() {}
+def inventaire() {}
+class Elfe(joueur.Interne) {}
+class Nain(inexistant.Joueur) {}
+
+def main() {
+    a := joueur.secret_interne;
+    b := joueur.aide();
+    c := joueur.inconnu();
+    d := joueur;
+    joueur = 3;
+    joueur.compteur = "trois";
+    e: joueur.Interne = joueur.Interne();
+    f: joueur.Inconnu;
+    g: jeu.joueur.Joueur = joueur.Joueur("g");
+    h: inexistant.Joueur;
+    io.print("x");
+    k := inconnu.x;
+    inconnu.y = 1;
+    joueur();
+    p: ptr? = null;
+    q: ptr = null;
+    r := q + 1;
+    s: ptr = 5;
+    if (q == q) {}
+    t := inventaire.Objet(3);
+}
+
+// A static type cannot appear in a public declaration (§12.3).
+static class Cache {
+    n: int = 0;
+}
+
+def empty(c: Cache) {}                                   // parameter of a public function
+def create() -> Cache[] { return []; }                   // return type, through T[]
+static def internal(c: Cache) -> Cache? { return null; } // allowed: static function
+shared: Cache? = null;                                   // public global
+static kept: Cache? = null;                              // allowed: static global
+
+class Shop {
+    stock: Cache?;                                       // public field
+    _reserve: Cache?;                                    // allowed: protected field
+    def __init__(self, c: Cache) {}                      // the constructor is public
+    def sell(self) -> Cache! { return Cache(); }         // public method
+    def _count(self, c: Cache) {}                        // allowed: protected method
+}
+
+static class Workshop {
+    tool: Cache?;                                        // allowed: static class
+    def make(self) -> Cache { return Cache(); }
+}
+
+class Vault(Cache) { }                                   // a public class cannot inherit from a static class
+static class Locker(Cache) { }                           // allowed: static subclass

@@ -1,0 +1,3 @@
+empty
+tests/t49_panic_closed_reader.mfox:9:5: panic: for (line in r): /dev/null is closed
+[exit code: 101]

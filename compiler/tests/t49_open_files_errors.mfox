@@ -1,0 +1,32 @@
+// io.Reader and io.Writer (§13.3): made only by io.open_read and its kin, never extended;
+// write and print take what b.add(x) takes; a Reader has no write; for gives one variable, a str!
+// to handle, which must be read; a Reader is not an Iterable (its lines can be errors).
+import io;
+
+class Plain {}
+
+class Mine(io.Writer) {}
+
+def f() {}
+
+def names(src: Iterable[str]) -> int { return 0; }
+
+def main() -> Null! {
+    w := io.Writer(null);
+    r := try io.open_read("x");
+    r.write("x");
+    w.print();
+    w.print(Plain());
+    w.write([f]);
+    maybe: str? = null;
+    w.print(maybe);
+    for (k, line in r) {}
+    for (line in r) line = "changed";
+    w.print(1, 2);
+    for (line in r) io.print(line);
+    for (l in r) io.print(l);
+    n := names(r);
+    count := 0;
+    for (line in r) count += 1;
+    for (_ in r) count += 1;
+}

@@ -1,0 +1,43 @@
+// An open enumeration of the standard library (§4.7), io.FileProblem: a later version may add
+// values, so a match on it needs an else branch, even when it lists every value of today. A
+// program cannot declare one; its own enumerations stay exhaustive.
+import io;
+from io import FileProblem;
+
+open enum Mine { A, B }
+
+enum Closed { X, Y }
+
+def all_listed(p: io.FileProblem) -> str {
+    match (p) {
+        FileProblem.NotFound => return "not found";
+        FileProblem.PermissionDenied, FileProblem.AlreadyExists, FileProblem.NotADirectory => return "access";
+        FileProblem.IsADirectory, FileProblem.NotEmpty, FileProblem.InvalidUtf8, FileProblem.Other => return "other";
+    }
+}
+
+def without_else(p: io.FileProblem?) {
+    match (p) {
+        io.FileProblem.NotFound => io.print("nf");
+        null => io.print("none");
+    }
+}
+
+def fine(p: FileProblem) -> str {
+    match (p) {
+        FileProblem.NotFound => return "not found";
+        FileProblem.PermissionDenied, FileProblem.AlreadyExists, FileProblem.NotADirectory => return "access";
+        FileProblem.IsADirectory, FileProblem.NotEmpty, FileProblem.InvalidUtf8, FileProblem.Other => return "other";
+        else => return "a later problem";      // no warning: it can be reached by a later version
+    }
+}
+
+def closed(c: Closed) {
+    match (c) {
+        Closed.X => io.print("x");
+        Closed.Y => io.print("y");
+        else => io.print("never");
+    }
+}
+
+def main() {}

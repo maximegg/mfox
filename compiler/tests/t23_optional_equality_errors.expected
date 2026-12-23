@@ -1,0 +1,21 @@
+error: '==' compares two values of the same type, not an int and a str
+ --> tests/t23_optional_equality_errors.mfox:9:11
+  |
+9 |     if (a == s) {}                 // int and str
+  |           ^^
+error: '==' between an int and a float: no implicit conversion (mfox doc ref-types)
+  --> tests/t23_optional_equality_errors.mfox:10:11
+   |
+10 |     if (a == 1.5) {}               // no implicit conversion
+   |           ^^ write float(n) or int(x) to convert
+error: '<' on an int?, which can be null
+  --> tests/t23_optional_equality_errors.mfox:11:11
+   |
+11 |     if (a < 3) {}                  // < needs a T
+   |           ^ check '!= null' first: then it is a T (mfox doc null)
+error: '==' on an int!, which can hold an error
+  --> tests/t23_optional_equality_errors.mfox:13:13
+   |
+13 |     if (f() == a) {}               // a T! is not a T?
+   |             ^^ handle the error first: try, catch or 'is Error' (mfox doc errors)
+[exit code: 1]

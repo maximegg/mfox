@@ -1,0 +1,4 @@
+// options: --dump-tokens
+// "?." is one token (§3, §7.6); "?" alone stays the mark of a T?.
+a?.b x ?. y
+x: int? = 1;

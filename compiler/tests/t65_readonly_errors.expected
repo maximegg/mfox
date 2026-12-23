@@ -1,0 +1,191 @@
+error: a.log() is a readonly str[]: push would change it
+  --> tests/t65_readonly_errors.mfox:21:5
+   |
+21 |     a.log().push("x");                                          // each method that changes
+   |     ^^^^^^^^^^^^^^^^^ change a copy: 'a.log().copy()' (mfox doc collections)
+error: v is a readonly str[]: pop would change it
+  --> tests/t65_readonly_errors.mfox:23:5
+   |
+23 |     v.pop();
+   |     ^^^^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: insert would change it
+  --> tests/t65_readonly_errors.mfox:24:5
+   |
+24 |     v.insert(0, "y");
+   |     ^^^^^^^^^^^^^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: remove would change it
+  --> tests/t65_readonly_errors.mfox:25:5
+   |
+25 |     v.remove(0);
+   |     ^^^^^^^^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: clear would change it
+  --> tests/t65_readonly_errors.mfox:26:5
+   |
+26 |     v.clear();
+   |     ^^^^^^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: extend would change it
+  --> tests/t65_readonly_errors.mfox:27:5
+   |
+27 |     v.extend(["z"]);
+   |     ^^^^^^^^^^^^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: sort would change it
+  --> tests/t65_readonly_errors.mfox:28:5
+   |
+28 |     v.sort();
+   |     ^^^^^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: reverse would change it
+  --> tests/t65_readonly_errors.mfox:29:5
+   |
+29 |     v.reverse();
+   |     ^^^^^^^^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: assigning a cell would change it
+  --> tests/t65_readonly_errors.mfox:30:5
+   |
+30 |     v[0] = "w";                                                 // a cell
+   |     ^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: assigning a cell would change it
+  --> tests/t65_readonly_errors.mfox:31:5
+   |
+31 |     v[0] += "!";
+   |     ^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: assigning a cell would change it
+  --> tests/t65_readonly_errors.mfox:32:5
+   |
+32 |     v[0], v[1] = (v[1], v[0]);
+   |     ^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: v is a readonly str[]: assigning a cell would change it
+  --> tests/t65_readonly_errors.mfox:32:11
+   |
+32 |     v[0], v[1] = (v[1], v[0]);
+   |           ^^^^ change a copy: 'v.copy()' (mfox doc collections)
+error: d is a readonly {str: int[]}: assigning a key would change it
+  --> tests/t65_readonly_errors.mfox:34:5
+   |
+34 |     d["k"] = [1];                                               // a key
+   |     ^^^^^^ change a copy: 'd.copy()' (mfox doc collections)
+error: d is a readonly {str: int[]}: remove would change it
+  --> tests/t65_readonly_errors.mfox:35:5
+   |
+35 |     d.remove("k");
+   |     ^^^^^^^^^^^^^ change a copy: 'd.copy()' (mfox doc collections)
+error: d["k"] is a readonly int[]: push would change it
+  --> tests/t65_readonly_errors.mfox:36:5
+   |
+36 |     d["k"].push(2);                                             // through the dictionary
+   |     ^^^^^^^^^^^^^^ change a copy: 'd["k"].copy()' (mfox doc collections)
+error: g[0] is a readonly int[]: assigning a cell would change it
+  --> tests/t65_readonly_errors.mfox:38:5
+   |
+38 |     g[0][0] = 2;                                                // through the array
+   |     ^^^^^^^ change a copy: 'g[0].copy()' (mfox doc collections)
+error: g[0] is a readonly int[]: push would change it
+  --> tests/t65_readonly_errors.mfox:39:5
+   |
+39 |     g[0].push(3);
+   |     ^^^^^^^^^^^^ change a copy: 'g[0].copy()' (mfox doc collections)
+error: argument 1 of 'fill': expected an int[], but this value has type readonly int[]
+  --> tests/t65_readonly_errors.mfox:41:10
+   |
+41 |     fill(nums);                                                 // an argument that can change
+   |          ^^^^ a readonly view does not become a value that can change: pass a copy, 'nums.copy()' (mfox doc collections)
+error: declaration: expected an int[], but this value has type readonly int[]
+  --> tests/t65_readonly_errors.mfox:42:19
+   |
+42 |     mine: int[] = nums;                                         // a variable
+   |                   ^^^^ a readonly view does not become a value that can change: pass a copy, 'nums.copy()' (mfox doc collections)
+error: argument 1 of 'shuffle': expected an int[], but this value has type readonly int[]
+  --> tests/t65_readonly_errors.mfox:43:20
+   |
+43 |     random.shuffle(nums);                                       // a generic that changes its argument
+   |                    ^^^^ a readonly view does not become a value that can change: pass a copy, 'nums.copy()' (mfox doc collections)
+error: argument of push: expected an int[], but this value has type readonly int[]
+  --> tests/t65_readonly_errors.mfox:45:15
+   |
+45 |     rows.push(g[0]);                                            // a view in an array that can change
+   |               ^^^^ a readonly view does not become a value that can change: pass a copy, 'g[0].copy()' (mfox doc collections)
+error: argument of extend: expected an int[][], but this value has type readonly int[][]
+  --> tests/t65_readonly_errors.mfox:46:17
+   |
+46 |     rows.extend(g);
+   |                 ^ a readonly view does not become a value that can change: pass a copy, 'g.copy()' (mfox doc collections)
+error: declaration: expected an Animal[], but this value has type Dog[]
+  --> tests/t65_readonly_errors.mfox:49:22
+   |
+49 |     more: Animal[] = dogs;
+   |                      ^^^^
+error: declaration: expected a {str: Animal}, but this value has type {str: Dog}
+  --> tests/t65_readonly_errors.mfox:52:26
+   |
+52 |     zoo: {str: Animal} = mine_pets;
+   |                          ^^^^^^^^^
+error: type readonly str[] has no method 'map'
+  --> tests/t65_readonly_errors.mfox:53:7
+   |
+53 |     v.map(1);                                                   // the note lists only what reads
+   |       ^^^ a readonly array is only read: .len, t[i], t[a..b], .contains(x), .find(x), and .copy() for a copy that can change (mfox doc collections)
+error: type readonly {str: int[]} has no method 'values'
+  --> tests/t65_readonly_errors.mfox:54:7
+   |
+54 |     d.values();
+   |       ^^^^^^ a readonly dictionary is only read: .len, d[k], .get(k), .contains(k), .keys(), and .copy() for a copy that can change (mfox doc collections)
+error: readonly applies to an array, a dictionary, an object or a StrBuilder, not to an int (mfox doc collections)
+  --> tests/t65_readonly_errors.mfox:58:8
+   |
+58 |     a: readonly int = 1;                                        // nothing to protect
+   |        ^^^^^^^^^^^^ an int is never changed in place
+error: 'readonly' before a readonly int[], which is already readonly (mfox doc collections)
+  --> tests/t65_readonly_errors.mfox:60:8
+   |
+60 |     c: readonly readonly int[] = [];                            // once is enough
+   |        ^^^^^^^^^^^^^^^^^^^^^^^ a single 'readonly' is enough: it applies to everything inside
+error: v.copy()[0] is a readonly Point: assigning its field 'x' would change it (mfox doc collections)
+  --> tests/t65_readonly_errors.mfox:65:5
+   |
+65 |     v.copy()[0].x = 1;
+   |     ^^^^^^^^^^^^^
+error: (v + w)[0] is a readonly Point: assigning its field 'x' would change it (mfox doc collections)
+  --> tests/t65_readonly_errors.mfox:66:6
+   |
+66 |     (v + w)[0].x = 1;
+   |      ^^^^^^^^^^^
+error: (w + v)[0] is a readonly Point: assigning its field 'x' would change it (mfox doc collections)
+  --> tests/t65_readonly_errors.mfox:67:6
+   |
+67 |     (w + v)[0].x = 1;
+   |      ^^^^^^^^^^^
+error: d.copy()["k"] is a readonly Point: assigning its field 'x' would change it (mfox doc collections)
+  --> tests/t65_readonly_errors.mfox:68:5
+   |
+68 |     d.copy()["k"].x = 1;
+   |     ^^^^^^^^^^^^^^^
+error: r is a readonly int[]: push would change it
+  --> tests/t65_readonly_errors.mfox:82:24
+   |
+82 |     if (r := first(g)) r.push(2);                               // T = readonly int[]
+   |                        ^^^^^^^^^ change a copy: 'r.copy()' (mfox doc collections)
+error: declaration: expected an Iterable[int[]], but this value has type readonly int[][]
+  --> tests/t65_readonly_errors.mfox:83:26
+   |
+83 |     s: Iterable[int[]] = g;
+   |                          ^ a readonly view does not become a value that can change: pass a copy, 'g.copy()' (mfox doc collections)
+error: argument 1 of 'walk': expected an Iterable[int[]], but this value has type readonly int[][]
+  --> tests/t65_readonly_errors.mfox:84:10
+   |
+84 |     walk(g);
+   |          ^ a readonly view does not become a value that can change: pass a copy, 'g.copy()' (mfox doc collections)
+error: row is a readonly int[]: push would change it
+  --> tests/t65_readonly_errors.mfox:86:24
+   |
+86 |     for (row in views) row.push(3);
+   |                        ^^^^^^^^^^^ change a copy: 'row.copy()' (mfox doc collections)
+error: row is a readonly int[]: clear would change it
+  --> tests/t65_readonly_errors.mfox:88:34
+   |
+88 |     while (row := it.__next__()) row.clear();
+   |                                  ^^^^^^^^^^^ change a copy: 'row.copy()' (mfox doc collections)
+error: returned value: expected a str[], but this value has type readonly str[]
+  --> tests/t65_readonly_errors.mfox:14:38
+   |
+14 |     def leak(self) -> str[] { return self.log(); }               // a view does not become an array
+   |                                      ^^^^^^^^^^ a readonly view does not become a value that can change: pass a copy, 'self.log().copy()' (mfox doc collections)
+[exit code: 1]

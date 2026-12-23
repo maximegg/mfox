@@ -1,0 +1,58 @@
+// The refusals of thread.Shared (§13.5): a T that s.with could not change; what with takes
+// and returns; a capture changed inside the lambda of with, thread.start or l.serve (a copy, read
+// only); a nested function that captures something.
+import io;
+import net;
+import thread;
+
+class Stats(Sendable) {
+    hits: {str: int};
+    def __init__(self) { self.hits = {}; }
+}
+
+class Point(Sendable) {
+    x: int = 0;
+}
+
+class Holder {
+    w: io.Writer;
+    def __init__(self, w: io.Writer) { self.w = w; }
+}
+
+interface Named(Sendable) {
+    def name(self) -> str;
+}
+
+def fill(t: str[]) { t.push("x"); }
+
+def main() {
+    n := thread.Shared(5);
+    view: readonly str[] = [];
+    ro := thread.Shared(view);
+    named: thread.Shared[Named]? = null;
+    stats := thread.Shared(Stats());
+
+    // what with takes and returns
+    stats.with(5);
+    stats.with(def(s: Point) { });
+    out := io.stdout();
+    stats.with(def(s: Stats) { out.print("x"); });
+    h := stats.with(def(s: Stats) => Holder(io.stderr()));
+
+    // a capture is a read-only copy
+    found: str[] = [];
+    stats.with(def(s: Stats) { for (k in s.hits) found.push(k); });
+    p := Point();
+    stats.with(def(s: Stats) { p.x = s.hits.len; });
+    stats.with(def(s: Stats) { fill(found); });
+    list: int[] = [];
+    t := thread.start(def() { list.push(5); });
+    t.join();
+    server := net.listen("localhost", 0) catch panic;
+    seen: {str: bool} = {};
+    server.serve(def(c: net.Conn) { seen[c.remote()] = true; });
+
+    // a nested function that captures something
+    def gather(s: Stats) { io.print(str(found.len)); }
+    stats.with(gather);
+}

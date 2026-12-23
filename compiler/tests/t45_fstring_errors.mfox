@@ -1,0 +1,34 @@
+// f"…" (§7.7): what an f-string does not show, and the formats that do not go with the type; all
+// refused at compile time.
+import io;
+
+class Plain {}
+
+def maybe() -> int? { return null; }
+def parse() -> int! { return 1; }
+
+def show[T](x: T) -> str { return f"{x}"; }
+
+def main() {
+    n := maybe();
+    r := parse();
+    io.print(f"{n}");
+    io.print(f"{r}");
+    io.print(f"{Plain()}");
+    io.print(f"{main}");
+
+    io.print(f"{1.5:.2f}");
+    io.print(f"{1.5:.0f}");
+    io.print(f"{1.5:.1f}");
+    io.print(f"{3:.2}");
+    io.print(f"{"s":.2}");
+    io.print(f"{1.5:x}");
+    io.print(f"{3:e}");
+    io.print(f"{"s":+}");
+    io.print(f"{"s":05}");
+    io.print(f"{5:<05}");
+    io.print(f"{5:z}");
+    io.print(f"{5:12345}");
+    io.print(f"{1.5:.}");
+    io.print(f"{5:>>5}");
+}

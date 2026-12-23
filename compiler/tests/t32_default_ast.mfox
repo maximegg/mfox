@@ -1,0 +1,10 @@
+// options: --dump-ast
+// The tree of ?? (§7.1): right associative, below || and above catch, after a chain ?.; T?? in a
+// type is two suffixes.
+def f(a: int?, b: int?, c: bool?, x: int??) {
+    v := a ?? b ?? 3;
+    w := c ?? false || true;
+    y := g() catch null ?? 1;
+    z := (g() catch null) ?? 1;
+    n := h()?.k?.m ?? 0;
+}

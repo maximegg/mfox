@@ -1,0 +1,15 @@
+// A recursion too deep for the stack panics (§11.4): "panic: stack overflow", code 101, without a
+// place. What was printed before is kept. (The local text, released after the call, keeps the
+// optimizer from turning the recursion into a loop.)
+import io;
+
+def depth(n: int) -> int {
+    if (n == 0) return 0;
+    s := str(n);
+    return depth(n - 1) + s.len;
+}
+
+def main() {
+    io.print("before");
+    io.print(str(depth(100_000_000)));
+}

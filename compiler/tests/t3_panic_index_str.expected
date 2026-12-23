@@ -1,0 +1,5 @@
+a
+b
+c
+tests/t3_panic_index_str.mfox:6:24: panic: index 3 out of bounds (length 3)
+[exit code: 101]

@@ -1,0 +1,5 @@
+// Panic: integer overflow on *= (§4.1).
+def main() {
+    x := 3037000500;
+    x *= x;
+}

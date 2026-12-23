@@ -1,0 +1,16 @@
+error: a branch without braces holds only a simple statement, not an if, a while, a for or a match (mfox doc enums)
+ --> tests/t17_match_syntax.mfox:6:14
+  |
+6 |         1 => if (true) io.print("no");
+  |              ^^ add braces { … }
+error: a branch without braces holds only a simple statement, not a declaration (mfox doc enums)
+  --> tests/t17_match_syntax.mfox:10:14
+   |
+10 |         1 => x := 2;
+   |              ^ add braces { … }
+error: '=>' only follows the patterns of a match branch (mfox doc enums)
+  --> tests/t17_match_syntax.mfox:13:12
+   |
+13 |     f := x => x;
+   |            ^^
+[exit code: 1]

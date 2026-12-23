@@ -1,0 +1,36 @@
+mfox installed: PREFIX/bin/mfox
+note: add PREFIX/bin to PATH (in ~/.bashrc)
+--version: the same as the compiler
+hello from 2 directories down
+hello from 2 directories down
+file://PREFIX/share/mfox/doc/index.html#std-json
+file://PREFIX/share/mfox/doc/fr.html#std-json
+.
+./bin
+./bin/mfox
+./lib
+./lib/mfox
+./lib/mfox/bin
+./lib/mfox/bin/mfox
+./lib/mfox/bin/mfox_rt.o
+./lib/mfox/lib
+./lib/mfox/lib/io.mfox
+./lib/mfox/lib/json.mfox
+./lib/mfox/lib/math.mfox
+./lib/mfox/lib/net.mfox
+./lib/mfox/lib/os.mfox
+./lib/mfox/lib/random.mfox
+./lib/mfox/lib/thread.mfox
+./lib/mfox/lib/time.mfox
+./share
+./share/mfox
+./share/mfox/doc
+./share/mfox/doc/fr.html
+./share/mfox/doc/index.html
+./share/mfox/doc/pages.fr.tsv
+./share/mfox/doc/pages.tsv
+mfox removed from PREFIX
+.
+./bin
+./lib
+./share

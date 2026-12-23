@@ -1,0 +1,23 @@
+// The other half of the cycle of tests/cycle/a.mfox.
+import cycle.a;
+from cycle.a import Animal, BASE;
+
+const STEP: int = BASE * 2;
+const TWICE: int = a.BASE + BASE;
+type Words = str[];
+limit: int = a.TOTAL + 1;
+
+class Dog(Animal) {
+    def speak(self) -> str { return self.name + " barks"; }
+}
+
+def is_even(n: int) -> bool {
+    if (n == 0) return true;
+    return a.is_odd(n - 1);
+}
+
+def names(animals: a.Animal[]) -> a.Names {
+    r: Words = [];
+    for (k := 0; k < animals.len; k += 1) r.push(animals[k].name);
+    return r;
+}

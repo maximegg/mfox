@@ -1,0 +1,105 @@
+// The kinds of objects that can never be on a cycle (§15.2, cycles.mfox): their objects never enter
+// the candidate list, nor are visited by a pass. A cycle held only by such an object is freed once
+// the object is: its counter goes down, and the cycle becomes a candidate.
+// no stress
+import io;
+
+extern def mfox_collect();
+extern def mfox_collect_passes() -> i64;
+extern def mfox_live_objects() -> i64;
+
+class Leaf {                               // nothing in it leads back to a Leaf
+    name: str;
+    tags: str[] = [];
+    def __init__(self, name: str) { self.name = name; }
+}
+
+class Node {                               // a Node can point to a Node: cyclic
+    next: Node? = null;
+    def __init__(self) {}
+}
+
+class Box {                                // holds a cyclic kind, but nothing leads back to a Box
+    node: Node;
+    leaves: Leaf[] = [];
+    def __init__(self, node: Node) { self.node = node; }
+}
+
+class Base {
+    other: Base? = null;
+    def __init__(self) {}
+}
+
+class Derived(Base) {                      // cyclic through the field of its parent
+    def __init__(self) { super.__init__(); }
+}
+
+// Each object read into a local goes from 2 to 1 at the end of the iteration.
+def touch_leaves(t: Leaf[]) -> int {
+    n := 0;
+    for (x in t) n += x.name.len;
+    return n;
+}
+
+def touch_nodes(t: Node[]) -> int {
+    n := 0;
+    for (x in t) {
+        if (x.next == null) n += 1;
+    }
+    return n;
+}
+
+def boxed_cycle() -> Box {
+    a := Node();
+    b := Node();
+    a.next = b;
+    b.next = a;
+    return Box(a);
+}
+
+def main() {
+    leaves: Leaf[] = [];
+    words: str[][] = [];
+    for (k := 0; k < 30000; k += 1) {
+        leaves.push(Leaf("l"));
+        words.push(["a", "b"]);
+    }
+    passes := mfox_collect_passes();
+    touch_leaves(leaves);
+    for (w in words) touch_leaves([]);
+    io.print("acyclic kinds, passes: " + str(mfox_collect_passes() - passes));
+
+    nodes: Node[] = [];
+    for (k := 0; k < 30000; k += 1) nodes.push(Node());
+    passes = mfox_collect_passes();
+    touch_nodes(nodes);
+    io.print("cyclic kind, passes: " + str(mfox_collect_passes() > passes));
+    leaves.clear();
+    words.clear();
+    nodes.clear();
+
+    // A cycle held only by an acyclic object
+    start := mfox_live_objects();
+    box := boxed_cycle();
+    box.leaves.push(Leaf("in the box"));
+    mfox_collect();
+    held := mfox_live_objects() - start;
+    box = Box(Node());
+    mfox_collect();
+    after := mfox_live_objects() - start;
+    io.print("held by the box: " + str(held) + ", after: " + str(after));      // a new box: 3
+
+    // A subclass is cyclic through the field of its parent
+    d := Derived();
+    d.other = d;
+    d = Derived();
+    mfox_collect();
+    after = mfox_live_objects() - start;
+    io.print("subclass: " + str(after));      // the box and the new Derived
+
+    // Lambda environments: capturing only values that cannot lead back is acyclic
+    n := 5;
+    f := def(x: int) => x + n;
+    g := def() => f(1);                    // captures a function: its environment may be on a cycle
+    io.print(str(f(1)) + " " + str(g()));
+}

@@ -1,0 +1,5 @@
+// Panic: remainder of a division by zero (§7.2).
+def main() -> int {
+    zero := 0;
+    return 5 % zero;
+}

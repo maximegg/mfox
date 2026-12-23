@@ -1,0 +1,29 @@
+// Parentheses group only a function type (§4.3): around anything else they are refused, once,
+// wherever the type is written; ((int)) -> int is a function whose parameter lacks its arrow.
+class Box[T] {
+    value: T;
+    def __init__(self, value: T) { self.value = value; }
+}
+
+type A = (int)?;                                // an alias
+type B = ((int));                               // grouping a type that is not a function
+type C = ((int)) -> int;                        // the arrow decides: a function, whose parameter has no arrow
+type D = (((str)));                             // one error, however deep
+type E = ((str, int))[];                        // one error: the tuple
+
+class Holder {
+    a: (Box[int])?;                             // a field
+}
+
+def take(x: (int)[]) {}                         // a parameter
+
+def give() -> (str)! {                          // a return type
+    return "x";
+}
+
+def main() {
+    v: (float)? = null;                         // a variable
+    d: {str: (int)[]} = {};                     // a dictionary value
+    b: Box[(int)?]? = null;                     // a type argument
+    c := Box[(bool)?](true);                    // a type argument read in an expression
+}

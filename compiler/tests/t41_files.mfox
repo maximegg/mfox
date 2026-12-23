@@ -1,0 +1,90 @@
+// Whole files (§13.1, §13.3): io.append_file, os.make_dir (parents, an
+// existing directory), os.list_dir (sorted), os.rename (which replaces the destination), os.remove
+// (NotEmpty), paths holding a NUL byte.
+import io;
+import os;
+
+def main() -> Null! {
+    root := try os.make_temp_dir();
+    def seen(s: str) -> str { return s.replace(root, "<tmp>").replace("\0", "\\0"); }
+    // what a Null! gives, with the temporary directory written as <tmp> and a NUL byte as \0
+    def done(r: Null!) -> str {
+        if (r is io.FileError) return str(r.kind) + ": " + seen(r.message) + " [" + seen(r.path) + "]";
+        if (r is Error) return "error " + r.message;
+        return "ok";
+    }
+
+    // append_file creates the file, then adds at its end
+    log := root + "/log.txt";
+    try io.append_file(log, "one\n");
+    try io.append_file(log, "two\r\nthree\n");
+    try io.append_file(log, "");
+    io.print(show((try io.read_file(log)).lines()));
+    try io.write_file(log, "");
+    io.print((try io.read_file(log)).lines().len);
+    try io.write_file(log, "no newline at the end");
+    io.print(show((try io.read_file(log)).lines()));
+    missing := io.read_file(root + "/missing.txt");
+    if (missing is io.FileError) io.print(str(missing.kind) + " " + missing.path.replace(root, "<tmp>"));
+
+    // make_dir: parents created, an existing directory is not an error
+    io.print(done(os.make_dir(root + "/a/b/c")));
+    io.print(done(os.make_dir(root + "/a/b/c")));
+    io.print(done(os.make_dir(root + "/a/b/")));
+    io.print(done(os.make_dir(root + "/log.txt")));             // a file is there
+    io.print(done(os.make_dir(root + "/log.txt/d/e")));         // a parent is a file
+
+    // list_dir: sorted byte by byte (upper case first), without . and ..
+    for (name in ["b.txt", "B.txt", "a.txt", "é.txt", "10", "9"]) try io.write_file(root + "/a/" + name, name);
+    io.print(show(try os.list_dir(root + "/a")));
+    io.print(show(try os.list_dir(root + "/a/b/c")));
+    empty := os.list_dir(root + "/nothing");
+    if (empty is io.FileError) io.print(str(empty.kind) + " " + empty.message.replace(root, "<tmp>"));
+    file := os.list_dir(log);
+    if (file is io.FileError) io.print(str(file.kind));
+
+    // rename: moves, replaces a file at the destination; the error names both paths
+    io.print(done(os.rename(root + "/a/9", root + "/a/b/nine")));
+    io.print(done(os.rename(root + "/a/10", root + "/a/b.txt")));
+    io.print(try io.read_file(root + "/a/b.txt"));
+    io.print(done(os.rename(root + "/a/none", root + "/a/other")));
+    io.print(show(try os.list_dir(root + "/a")) + " " + show(try os.list_dir(root + "/a/b")));
+
+    // the safe way to save a file: write config.tmp, then rename it over config, in one operation
+    config := root + "/config";
+    try io.write_file(config, "version = 1\n");
+    try io.write_file(config + ".tmp", "version = 2\n");
+    try os.rename(config + ".tmp", config);
+    io.print((try io.read_file(config)).trim() + " " + str(os.exists(config + ".tmp")));
+    try os.remove(config);
+
+    // NotEmpty: the usual error of remove on a directory, handled on its own
+    full := os.remove(root + "/a");
+    if (full is io.FileError && full.kind == io.FileProblem.NotEmpty) io.print("not empty: " + seen(full.path));
+    else if (full is Error) io.print("other error");
+
+    // remove: a file, an empty directory; not a full directory, not a missing file
+    io.print(done(os.remove(root + "/a/b")));
+    io.print(done(os.remove(root + "/a/b/c")));
+    io.print(done(os.remove(root + "/a/b/c")));
+
+    // a path holding a NUL byte names no file, never a shorter one
+    io.print(done(io.write_file(root + "/x\0y", "?")));
+    io.print(done(io.append_file(root + "/x\0y", "?")));
+    r := io.read_file(log + "\0.bak");
+    if (r is io.FileError) io.print(str(r.kind));
+    io.print(done(os.rename(log, root + "/x\0y")));
+    io.print(done(os.make_dir(root + "/x\0y")));
+    io.print(str(os.exists(root + "/x")));
+
+    // clean up
+    try os.remove(root + "/a/b/nine");
+    try os.remove(root + "/a/b");
+    for (name in try os.list_dir(root + "/a")) try os.remove(root + "/a/" + name);
+    try os.remove(root + "/a");
+    try os.remove(log);
+    try os.remove(root);
+    io.print(str(os.exists(root)));
+}
+
+def show(t: str[]) -> str { return "[" + ", ".join(t) + "]"; }

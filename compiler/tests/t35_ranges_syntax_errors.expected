@@ -1,0 +1,16 @@
+error: a range is only written in the head of a for or between brackets: it is not a value (mfox doc control-flow, mfox doc collections)
+ --> tests/t35_ranges_syntax_errors.mfox:3:11
+  |
+3 |     x := 0..10;
+  |           ^^ for example 'for (k in 0..n)' or 't[a..b]'
+error: a range is only written in the head of a for or between brackets: it is not a value (mfox doc control-flow, mfox doc collections)
+ --> tests/t35_ranges_syntax_errors.mfox:4:8
+  |
+4 |     f(1..=2);
+  |        ^^^ for example 'for (k in 0..n)' or 't[a..b]'
+error: expected an expression, found ')'
+ --> tests/t35_ranges_syntax_errors.mfox:5:18
+  |
+5 |     for (k in 0..) {}
+  |                  ^
+[exit code: 1]

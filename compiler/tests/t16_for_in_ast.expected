@@ -1,0 +1,7 @@
+def main()
+  for x in t
+    (call f x)
+  for k, v in (call g d)
+    (call f k)
+  for b in (call (. s bytes))
+    (call f b)

@@ -1,0 +1,41 @@
+error: 'catch' applies to a T!, not to an int (mfox doc errors)
+  --> tests/t55_catch_panic_errors.mfox:12:12
+   |
+12 |     a := n catch panic;
+   |            ^^^^^
+error: 'catch' applies to a T!, not to an int? (mfox doc errors)
+  --> tests/t55_catch_panic_errors.mfox:13:12
+   |
+13 |     b := m catch panic;
+   |            ^^^^^ for a T?, give a default value with '??': x ?? 0 (mfox doc ref-operators)
+error: a message given to panic would hide the error
+  --> tests/t55_catch_panic_errors.mfox:14:26
+   |
+14 |     c := find("x") catch panic("lost");
+   |                          ^^^^^^^^^^^^^ write '… catch panic': the panic names the error and its message (mfox doc errors)
+error: a message given to panic would hide the error
+  --> tests/t55_catch_panic_errors.mfox:15:18
+   |
+15 |     save() catch panic("cannot save");
+   |                  ^^^^^^^^^^^^^^^^^^^^ write '… catch panic': the panic names the error and its message (mfox doc errors)
+error: panic is a function, not a value
+  --> tests/t55_catch_panic_errors.mfox:16:15
+   |
+16 |     d := m ?? panic;
+   |               ^^^^^ call it, panic("…"), or write 'x catch panic' after a T! (mfox doc errors)
+error: 'catch' takes the whole expression after it: here 'panic == find("y")', where panic is not a value
+  --> tests/t55_catch_panic_errors.mfox:19:26
+   |
+19 |     e := find("x") catch panic == find("y") catch panic;
+   |                          ^^^^^^^^^^^^^^^^^^ add parentheses: '(find("x") catch panic) == (find("y") catch panic)' (mfox doc errors)
+error: 'catch' takes the whole expression after it: here 'panic + 1', where panic is not a value
+  --> tests/t55_catch_panic_errors.mfox:20:26
+   |
+20 |     f := find("x") catch panic + 1;
+   |                          ^^^^^^^^^ add parentheses: '(find("x") catch panic) + 1' (mfox doc errors)
+error: 'catch' takes the whole expression after it: here 'panic.to_bits()', where panic is not a value
+  --> tests/t55_catch_panic_errors.mfox:21:26
+   |
+21 |     g := find("x") catch panic.to_bits();
+   |                          ^^^^^^^^^^^^^^^ add parentheses: '(find("x") catch panic).to_bits()' (mfox doc errors)
+[exit code: 1]

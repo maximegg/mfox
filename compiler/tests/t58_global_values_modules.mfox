@@ -1,0 +1,4 @@
+// Global values across two modules that import each other (§12.4): tests/initmod/a and b.
+import io;
+import initmod.a;
+def main() { io.print(a.show()); }

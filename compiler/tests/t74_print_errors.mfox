@@ -1,0 +1,21 @@
+// What io.print, io.write and io.eprint refuse (§13.3): what str(x) refuses, a T? (?? gives
+// the text for null), a T! (handle the error first), and one argument only.
+import io;
+
+class Plain {
+    def __init__(self) {}
+}
+
+def f(x: int?, r: int!, plain: Plain, t: Plain[]) {
+    io.print(x);
+    io.write(r);
+    io.eprint(plain);
+    io.print(t);
+    io.print(def() {});
+    io.print(1, 2);
+    io.print();
+}
+
+def g[T](x: T) { io.print(x); }
+
+def main() {}

@@ -1,0 +1,13 @@
+sans retour
+avec print
+programme : tests/t6_io.mfox
+argument : un
+argument : deux
+première ligne
+seconde ligne
+30 octets
+FileError : tests/donnees/absent.txt: file not found
+tests/donnees: is a directory
+tests/donnees: is a directory
+écrit, puis relu
+fin

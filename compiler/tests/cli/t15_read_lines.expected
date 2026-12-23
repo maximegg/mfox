@@ -1,0 +1,10 @@
+1: one (3)
+2: two (3)
+3:  (0)
+4: last (4)
+lines: 4
+lines: 0
+read: one
+error: stdin:2: invalid UTF-8 at byte 1 (line 2, InvalidUtf8)
+error: stdin:3: invalid UTF-8 at byte 0 (line 3, InvalidUtf8)
+read: four

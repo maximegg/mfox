@@ -1,0 +1,13 @@
+// time.sleep(NaN): a panic, which shows the call here, not the line of lib/time.mfox (§11.4).
+import io;
+import math;
+import time;
+
+def main() {
+    time.sleep(0.001);
+    io.print("slept");
+    nap := time.sleep;                   // named as a value: the place where it is named
+    nap(0.001);
+    io.print("slept again");
+    time.sleep(math.NAN);
+}

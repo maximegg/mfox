@@ -1,0 +1,91 @@
+error: '+' between an int and a float: no implicit conversion (mfox doc ref-types)
+ --> tests/t1_type_errors.mfox:7:12
+  |
+7 |     a := 1 + 2.5;
+  |            ^ write float(n) or int(x) to convert
+error: declaration: expected an int, but this value has type float
+ --> tests/t1_type_errors.mfox:8:14
+  |
+8 |     b: int = 3.0;
+  |              ^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+error: declaration: expected a float, but this value has type int
+ --> tests/t1_type_errors.mfox:9:16
+  |
+9 |     c: float = 2;
+  |                ^ no implicit conversion: write float(…) (mfox doc ref-types)
+error: '+' applies to numbers (int, float, byte) or to two str, not to a bool
+  --> tests/t1_type_errors.mfox:10:15
+   |
+10 |     d := true + 1;
+   |               ^
+error: '<' between an int and a float: no implicit conversion (mfox doc ref-types)
+  --> tests/t1_type_errors.mfox:11:12
+   |
+11 |     e := 1 < 2.0;
+   |            ^ write float(n) or int(x) to convert
+error: '&&' applies to two bools, not to an int
+  --> tests/t1_type_errors.mfox:12:12
+   |
+12 |     g := 1 && true;
+   |            ^^
+error: '!' applies to a bool, not to an int
+  --> tests/t1_type_errors.mfox:13:10
+   |
+13 |     h := !5;
+   |          ^ write 'n == 0'
+error: '-' applies to an int or a float, not to a bool
+  --> tests/t1_type_errors.mfox:14:10
+   |
+14 |     i := -true;
+   |          ^
+error: '&' between an int and a float: no implicit conversion (mfox doc ref-types)
+  --> tests/t1_type_errors.mfox:15:12
+   |
+15 |     j := 5 & 1.0;
+   |            ^ write float(n) or int(x) to convert
+error: the condition of a while must be a bool, not a float (mfox doc control-flow)
+  --> tests/t1_type_errors.mfox:17:12
+   |
+17 |     while (1.5) {}
+   |            ^^^
+error: argument 1 of 'f': expected an int, but this value has type float
+  --> tests/t1_type_errors.mfox:18:12
+   |
+18 |     k := f(1.5);
+   |            ^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+error: 'f' expects 1 argument, but receives 2
+  --> tests/t1_type_errors.mfox:19:10
+   |
+19 |     l := f(1, 2);
+   |          ^^^^^^^
+error: 'f' expects 1 argument, but receives 0
+  --> tests/t1_type_errors.mfox:20:10
+   |
+20 |     m := f();
+   |          ^^^
+error: there is no conversion to bool (mfox doc control-flow)
+  --> tests/t1_type_errors.mfox:21:10
+   |
+21 |     n := bool(1);
+   |          ^^^^^^^ write 'x != 0'
+error: float(…) converts an int, not a bool
+  --> tests/t1_type_errors.mfox:22:16
+   |
+22 |     o := float(true);
+   |                ^^^^
+error: argument 1 of 'printf': expected a string (cstr), but this value has type int
+  --> tests/t1_type_errors.mfox:23:17
+   |
+23 |     p := printf(42);
+   |                 ^^
+error: '==' compares two values of the same type, not a bool and an int
+  --> tests/t1_type_errors.mfox:24:12
+   |
+24 |     q := g == 1;
+   |            ^^
+error: returned value: expected an int, but this value has type float
+  --> tests/t1_type_errors.mfox:25:12
+   |
+25 |     return 1.0;
+   |            ^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+[exit code: 1]

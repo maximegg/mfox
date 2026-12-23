@@ -1,0 +1,23 @@
+// The module math (§13.2): the refusals of max, min, abs, floor, ceil and round.
+import math;
+
+class Plain {}
+
+def maybe() -> int? { return null; }
+
+def any[T](a: T, b: T) -> T { return math.max(a, b); }
+
+def main() {
+    a := math.max(1);
+    b := math.min(1, 2, 3);
+    c := math.max(1, 2.5);
+    d := math.max(Plain(), Plain());
+    e := math.max([1], [2]);
+    f := math.min(maybe(), maybe());
+    g := math.abs("x");
+    h := math.floor(3);
+    i := math.round("2.5");
+    j := math.max;
+    k := math.abs;
+    l := math.max(true, false);
+}

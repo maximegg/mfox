@@ -1,0 +1,3 @@
+1
+tests/t55_panic_catch_panic.mfox:14:10: panic: unexpected error, caught by 'catch panic' (NotFound): no key y
+[exit code: 101]

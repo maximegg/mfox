@@ -1,0 +1,100 @@
+// The random module (§13.3): seed replays the same draws, int_between includes both bounds,
+// float_between never reaches b, chance, choice, shuffle. With a seed, the draws are fixed: they
+// are printed (xoshiro256**, its state filled by splitmix64 from the seed).
+import io;
+import random;
+
+class Card {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+def draws() -> str {
+    t: str[] = [];
+    for (i := 0; i < 8; i += 1) t.push(str(random.int_between(1, 6)));
+    t.push(str(random.float_between(0.0, 10.0)));
+    t.push(str(random.chance(0.5)));
+    return " ".join(t);
+}
+
+def main() {
+    // seed replays exactly the same draws
+    random.seed(42);
+    first := draws();
+    random.seed(42);
+    second := draws();
+    random.seed(7);
+    other := draws();
+    io.print(first);
+    io.print(str(first == second) + " " + str(first == other));
+    random.seed(-1);
+    io.print(str(random.int_between(0, 1000000)));
+
+    // int_between: both bounds included, every value reached, nothing outside
+    counts := [0, 0, 0, 0, 0, 0, 0];
+    outside := 0;
+    for (i := 0; i < 70000; i += 1) {
+        v := random.int_between(-3, 3);
+        if (v < -3 || v > 3) outside += 1;
+        else counts[v + 3] += 1;
+    }
+    fair := true;
+    for (c in counts) {
+        if (c < 9000 || c > 11000) fair = false;
+    }
+    io.print("int_between(-3, 3): " + str(outside) + " outside, fair: " + str(fair));
+    io.print(str(random.int_between(5, 5)) + " " + str(random.int_between(-9223372036854775807 - 1, -9223372036854775807 - 1)));
+    full := random.int_between(-9223372036854775807 - 1, 9223372036854775807);
+    io.print("the whole range: " + str(full == full));
+
+    // float_between: a <= x < b
+    ok := true;
+    for (i := 0; i < 10000; i += 1) {
+        x := random.float_between(-2.5, 2.5);
+        if (x < -2.5 || x >= 2.5) ok = false;
+        y := random.float_between(1.0, 1.0000000000000002);         // two floats apart: always a
+        if (y != 1.0) ok = false;
+    }
+    io.print("float_between in [a, b): " + str(ok) + " " + str(random.float_between(2.0, 2.0)));
+    wide := random.float_between(-1e308, 1e308);
+    io.print("wide: " + str(wide >= -1e308 && wide < 1e308));
+
+    // chance: 0 never, 1 always, 0.25 about once in four
+    never := 0;
+    always := 0;
+    quarter := 0;
+    for (i := 0; i < 10000; i += 1) {
+        if (random.chance(0.0)) never += 1;
+        if (random.chance(1.0)) always += 1;
+        if (random.chance(0.25)) quarter += 1;
+    }
+    io.print("chance: " + str(never) + " " + str(always) + " " + str(quarter > 2300 && quarter < 2700));
+
+    // choice: any type; each cell reached
+    io.print(random.choice(["only"]) + " " + str(random.choice([7])));
+    seen := [false, false, false];
+    for (i := 0; i < 100; i += 1) seen[random.choice([0, 1, 2])] = true;
+    io.print("choice reaches every cell: " + str(seen[0] && seen[1] && seen[2]));
+    cards := [Card("ace"), Card("king")];
+    c := random.choice(cards);
+    io.print(str(c.name == "ace" || c.name == "king"));
+
+    // shuffle: the same cells, in another order
+    t := [1, 2, 3, 4, 5, 6, 7, 8];
+    orders: {str: bool} = {};
+    same_cells := true;
+    for (i := 0; i < 50; i += 1) {
+        random.shuffle(t);
+        orders[str(t)] = true;
+        u := t[0..];
+        u.sort();
+        if (u != [1, 2, 3, 4, 5, 6, 7, 8]) same_cells = false;
+    }
+    io.print("shuffle: same cells " + str(same_cells) + ", many orders " + str(orders.len > 40));
+    empty: int[] = [];
+    random.shuffle(empty);
+    one := ["x"];
+    random.shuffle(one);
+    random.shuffle(cards);
+    io.print(str(empty.len) + " " + one[0] + " " + str(cards.len));
+}

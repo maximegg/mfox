@@ -1,0 +1,2 @@
+import cyclebad.const_b;
+const A: int = const_b.B + 1;

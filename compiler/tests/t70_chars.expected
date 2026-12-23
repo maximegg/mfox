@@ -1,0 +1,11 @@
+11 bytes, 6 characters: ['é', 't', 'é', ' ', '🎉', '!']
+0: é
+1: t
+2: é
+4: 🎉
+!🎉 été
+0 [] 5
+x at the end
+naïve: 5
+ok: 2
+48 characters: "aééééééééééééééééééééééééééééé"… is not a float

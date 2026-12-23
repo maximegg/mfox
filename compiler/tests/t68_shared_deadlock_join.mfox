@@ -1,0 +1,18 @@
+// A thread started inside a with, and joined there, waits for the lock that its parent holds: every
+// thread waits, the detector sees it (§13.5). The deadlock is reported where the main
+// thread waits.
+import io;
+import thread;
+
+class Counter(Sendable) {
+    n: int = 0;
+}
+
+def main() {
+    c := thread.Shared(Counter());
+    c.with(def(x: Counter) {
+        t := thread.start(def() { c.with(def(y: Counter) { y.n += 1; }); });
+        io.print("joining");
+        t.join();
+    });
+}

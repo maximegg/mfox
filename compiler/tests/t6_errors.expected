@@ -1,0 +1,186 @@
+error: 'joueur' is already imported on line 2
+ --> tests/t6_errors.mfox:3:22
+  |
+3 | import jeu.outils as joueur;
+  |                      ^^^^^^ rename the import with 'as' (mfox doc modules)
+error: 'secret_interne' is static in module jeu.joueur
+ --> tests/t6_errors.mfox:5:24
+  |
+5 | from jeu.joueur import secret_interne, Interne, aide, rien, Joueur as J;
+  |                        ^^^^^^^^^^^^^^ static makes a name private to its file (mfox doc modules)
+error: 'Interne' is static in module jeu.joueur
+ --> tests/t6_errors.mfox:5:40
+  |
+5 | from jeu.joueur import secret_interne, Interne, aide, rien, Joueur as J;
+  |                                        ^^^^^^^ static makes a name private to its file (mfox doc modules)
+error: 'aide' is static in module jeu.joueur
+ --> tests/t6_errors.mfox:5:49
+  |
+5 | from jeu.joueur import secret_interne, Interne, aide, rien, Joueur as J;
+  |                                                 ^^^^ static makes a name private to its file (mfox doc modules)
+error: module jeu.joueur has no 'rien'
+ --> tests/t6_errors.mfox:5:55
+  |
+5 | from jeu.joueur import secret_interne, Interne, aide, rien, Joueur as J;
+  |                                                       ^^^^
+error: C function 'printf' is already declared with another signature
+ --> tests/t6_errors.mfox:7:12
+  |
+7 | extern def printf(format: cstr) -> i32;
+  |            ^^^^^^ a C function has only one signature: use the one of tests/jeu/joueur.mfox, line 4 (mfox doc ref-ffi)
+error: 'J' is already imported on line 5
+ --> tests/t6_errors.mfox:9:5
+  |
+9 | def J() {}
+  |     ^ rename the import with 'as' (mfox doc modules)
+error: 'inventaire' is already imported on line 4
+  --> tests/t6_errors.mfox:10:5
+   |
+10 | def inventaire() {}
+   |     ^^^^^^^^^^ rename the import with 'as' (mfox doc modules)
+error: 'Cache' is static: it cannot appear in a parameter of a public function (mfox doc modules)
+  --> tests/t6_errors.mfox:42:14
+   |
+42 | def empty(c: Cache) {}                                   // parameter of a public function
+   |              ^^^^^ make this declaration static too
+error: 'Cache' is static: it cannot appear in the return type of a public function (mfox doc modules)
+  --> tests/t6_errors.mfox:43:17
+   |
+43 | def create() -> Cache[] { return []; }                   // return type, through T[]
+   |                 ^^^^^^^ make this declaration static too
+error: 'Interne' is static in module jeu.joueur
+  --> tests/t6_errors.mfox:11:12
+   |
+11 | class Elfe(joueur.Interne) {}
+   |            ^^^^^^^^^^^^^^ static makes a name private to its file (mfox doc modules)
+error: a class can only inherit from a declared class
+  --> tests/t6_errors.mfox:12:12
+   |
+12 | class Nain(inexistant.Joueur) {}
+   |            ^^^^^^^^^^^^^^^^^
+error: 'Cache' is static: it cannot appear in a public field (mfox doc modules)
+  --> tests/t6_errors.mfox:49:12
+   |
+49 |     stock: Cache?;                                       // public field
+   |            ^^^^^^ make the member protected ('_…'), or make Shop static too
+error: 'Cache' is static: it cannot appear in a parameter of a public method (mfox doc modules)
+  --> tests/t6_errors.mfox:51:27
+   |
+51 |     def __init__(self, c: Cache) {}                      // the constructor is public
+   |                           ^^^^^ the constructor of a public class is public: make Shop static too
+error: 'Cache' is static: it cannot appear in the return type of a public method (mfox doc modules)
+  --> tests/t6_errors.mfox:52:23
+   |
+52 |     def sell(self) -> Cache! { return Cache(); }         // public method
+   |                       ^^^^^^ make the member protected ('_…'), or make Shop static too
+error: 'Cache' is static: a public class cannot inherit from it (mfox doc modules)
+  --> tests/t6_errors.mfox:61:13
+   |
+61 | class Vault(Cache) { }                                   // a public class cannot inherit from a static class
+   |             ^^^^^ make the subclass static too, or the parent public
+error: 'Cache' is static: it cannot appear in the type of a public global (mfox doc modules)
+  --> tests/t6_errors.mfox:45:9
+   |
+45 | shared: Cache? = null;                                   // public global
+   |         ^^^^^^ make this declaration static too
+error: 'secret_interne' is static in module jeu.joueur
+  --> tests/t6_errors.mfox:15:17
+   |
+15 |     a := joueur.secret_interne;
+   |                 ^^^^^^^^^^^^^^ static makes a name private to its file (mfox doc modules)
+error: 'aide' is static in module jeu.joueur
+  --> tests/t6_errors.mfox:16:17
+   |
+16 |     b := joueur.aide();
+   |                 ^^^^ static makes a name private to its file (mfox doc modules)
+error: module jeu.joueur has no 'inconnu'
+  --> tests/t6_errors.mfox:17:17
+   |
+17 |     c := joueur.inconnu();
+   |                 ^^^^^^^
+error: 'joueur' is a module: write joueur.name to use what it declares
+  --> tests/t6_errors.mfox:18:10
+   |
+18 |     d := joueur;
+   |          ^^^^^^
+error: 'joueur' is a module: it cannot be assigned a value
+  --> tests/t6_errors.mfox:19:5
+   |
+19 |     joueur = 3;
+   |     ^^^^^^
+error: assignment: expected an int, but this value has type str
+  --> tests/t6_errors.mfox:20:23
+   |
+20 |     joueur.compteur = "trois";
+   |                       ^^^^^^^
+error: 'Interne' is static in module jeu.joueur
+  --> tests/t6_errors.mfox:21:8
+   |
+21 |     e: joueur.Interne = joueur.Interne();
+   |        ^^^^^^^^^^^^^^ static makes a name private to its file (mfox doc modules)
+error: 'Interne' is static in module jeu.joueur
+  --> tests/t6_errors.mfox:21:32
+   |
+21 |     e: joueur.Interne = joueur.Interne();
+   |                                ^^^^^^^ static makes a name private to its file (mfox doc modules)
+error: module jeu.joueur has no 'Inconnu'
+  --> tests/t6_errors.mfox:22:8
+   |
+22 |     f: joueur.Inconnu;
+   |        ^^^^^^^^^^^^^^
+error: unknown type 'jeu.joueur.Joueur'
+  --> tests/t6_errors.mfox:23:8
+   |
+23 |     g: jeu.joueur.Joueur = joueur.Joueur("g");
+   |        ^^^^^^^^^^^^^^^^^ write module.Class, with the last piece of the import path (mfox doc modules)
+error: unknown type 'inexistant.Joueur'
+  --> tests/t6_errors.mfox:24:8
+   |
+24 |     h: inexistant.Joueur;
+   |        ^^^^^^^^^^^^^^^^^ for a module, add its import at the top of the file (mfox doc modules)
+error: 'io' is not declared
+  --> tests/t6_errors.mfox:25:5
+   |
+25 |     io.print("x");
+   |     ^^ for a module, add 'import io;' at the top of the file (mfox doc modules)
+error: 'inconnu' is not declared
+  --> tests/t6_errors.mfox:26:10
+   |
+26 |     k := inconnu.x;
+   |          ^^^^^^^ for a module, add 'import inconnu;' at the top of the file (mfox doc modules)
+error: 'inconnu' is not declared
+  --> tests/t6_errors.mfox:27:5
+   |
+27 |     inconnu.y = 1;
+   |     ^^^^^^^ for a module, add 'import inconnu;' at the top of the file (mfox doc modules)
+error: 'joueur' is a module, not a function
+  --> tests/t6_errors.mfox:28:5
+   |
+28 |     joueur();
+   |     ^^^^^^
+error: 'ptr?': a ptr comes from C and can already be null (mfox doc ref-ffi)
+  --> tests/t6_errors.mfox:29:8
+   |
+29 |     p: ptr? = null;
+   |        ^^^^ write ptr, and compare it to null when needed
+error: '+' applies to numbers (int, float, byte) or to two str, not to a ptr
+  --> tests/t6_errors.mfox:31:12
+   |
+31 |     r := q + 1;
+   |            ^
+error: declaration: expected a ptr, but this value has type int
+  --> tests/t6_errors.mfox:32:14
+   |
+32 |     s: ptr = 5;
+   |              ^
+error: a ptr is only compared to null
+  --> tests/t6_errors.mfox:33:11
+   |
+33 |     if (q == q) {}
+   |           ^^ a ptr is opaque: it is kept and passed back to C (mfox doc ref-ffi)
+error: argument 1 of '__init__': expected a str, but this value has type int
+  --> tests/t6_errors.mfox:34:27
+   |
+34 |     t := inventaire.Objet(3);
+   |                           ^ no implicit conversion: write str(…) (mfox doc ref-types)
+[exit code: 1]

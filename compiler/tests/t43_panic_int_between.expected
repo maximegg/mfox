@@ -1,0 +1,3 @@
+3
+tests/t43_panic_int_between.mfox:7:18: panic: random.int_between: 3 is greater than 1
+[exit code: 101]

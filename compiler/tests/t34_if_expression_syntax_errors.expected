@@ -1,0 +1,16 @@
+error: the branches of an if used as a value are expressions, not blocks
+ --> tests/t34_if_expression_syntax_errors.mfox:3:20
+  |
+3 |     x := if (true) { 1 } else { 2 };
+  |                    ^ write an expression: 'x := if (c) 1 else 2;' (mfox doc ref-operators)
+error: the branches of an if used as a value are expressions, not blocks
+ --> tests/t34_if_expression_syntax_errors.mfox:3:31
+  |
+3 |     x := if (true) { 1 } else { 2 };
+  |                               ^ write an expression: 'x := if (c) 1 else 2;' (mfox doc ref-operators)
+error: an if used as a value needs an else
+ --> tests/t34_if_expression_syntax_errors.mfox:4:21
+  |
+4 |     y := if (true) 1;
+  |                     ^ add 'else …': the if must give a value on both paths (mfox doc ref-operators)
+[exit code: 1]

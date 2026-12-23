@@ -1,0 +1,316 @@
+error: 'hearts': the values of an enumeration are written in PascalCase (mfox doc enums)
+  --> tests/t7_errors.mfox:36:13
+   |
+36 | enum Suit { hearts, Spades, Spades, Clubs = 1, Diamonds = 9223372036854775807, Joker }
+   |             ^^^^^^ for example Plus, or EndOfFile
+error: 'Spades' is already a value of Suit (line 36)
+  --> tests/t7_errors.mfox:36:29
+   |
+36 | enum Suit { hearts, Spades, Spades, Clubs = 1, Diamonds = 9223372036854775807, Joker }
+   |                             ^^^^^^
+error: 'Clubs' has the same number as 'Spades' (1)
+  --> tests/t7_errors.mfox:36:37
+   |
+36 | enum Suit { hearts, Spades, Spades, Clubs = 1, Diamonds = 9223372036854775807, Joker }
+   |                                     ^^^^^ each value has its own number: from_int must find a single one
+error: 'Joker' would follow 9223372036854775807, the limit of an int
+  --> tests/t7_errors.mfox:36:80
+   |
+36 | enum Suit { hearts, Spades, Spades, Clubs = 1, Diamonds = 9223372036854775807, Joker }
+   |                                                                                ^^^^^ choose its value with '= n'
+error: type alias 'Loop' refers to itself: t7_errors.Loop -> t7_errors.Again -> t7_errors.Loop
+ --> tests/t7_errors.mfox:5:6
+  |
+5 | type Loop = Again[];
+  |      ^^^^ an alias gives another name to an existing type
+error: 'Secret' is static: it cannot appear in a public type alias (mfox doc modules)
+ --> tests/t7_errors.mfox:9:16
+  |
+9 | type Exposed = Secret[];
+  |                ^^^^^^^^ make this declaration static too
+error: a parameter cannot have type Null
+  --> tests/t7_errors.mfox:11:17
+   |
+11 | type Nothing = (Null) -> int;
+   |                 ^^^^ (A) is a function that takes an A and returns Null (mfox doc ref-types)
+error: a type alias is not used in an extern declaration (mfox doc ref-ffi)
+  --> tests/t7_errors.mfox:10:19
+   |
+10 | extern def abs(x: Transfo) -> int;
+   |                   ^^^^^^^ write the raw type itself
+error: 'Hidden' is static: it cannot appear in the return type of a public function (mfox doc modules)
+  --> tests/t7_errors.mfox:39:17
+   |
+39 | def reveal() -> Hidden { return Hidden.One; }
+   |                 ^^^^^^ make this declaration static too
+error: an enumeration cannot be passed to a C function (mfox doc ref-ffi)
+  --> tests/t7_errors.mfox:40:19
+   |
+40 | extern def put(s: Suit) -> i32;
+   |                   ^^^^ declare an int parameter, and pass int(value)
+error: constant 'A' depends on itself: t7_errors.A -> t7_errors.B -> t7_errors.A
+  --> tests/t7_errors.mfox:14:7
+   |
+14 | const A: int = B + 1;
+   |       ^
+error: in a constant expression: division by zero
+  --> tests/t7_errors.mfox:16:18
+   |
+16 | const C: int = 1 / 0;
+   |                  ^ a constant is computed at compile time
+error: a constant is a base type, a str or an enumeration, not an int[] (mfox doc basics)
+  --> tests/t7_errors.mfox:17:10
+   |
+17 | const D: int[] = [1];
+   |          ^^^^^ for an array or an object, use a variable
+error: the value of a constant must be computed at compile time (mfox doc basics)
+  --> tests/t7_errors.mfox:18:16
+   |
+18 | const E: int = twice(1);
+   |                ^^^^^^^^ a call is made at run time; only the conversions int(…), str(…)… are computed
+error: in a constant expression: integer overflow (+)
+  --> tests/t7_errors.mfox:19:36
+   |
+19 | const F: int = 9223372036854775807 + 1;
+   |                                    ^ a constant is computed at compile time
+error: in a constant expression: shift out of range (it must be between 0 and 63)
+  --> tests/t7_errors.mfox:20:18
+   |
+20 | const G: int = 1 << 64;
+   |                  ^^ a constant is computed at compile time
+error: 55296 is not a Unicode character
+  --> tests/t7_errors.mfox:21:22
+   |
+21 | const H: char = char(55296);
+   |                      ^^^^^ a char goes from 0 to 0x10FFFF, without 0xD800 to 0xDFFF
+error: constant: expected a byte, but this value has type int
+  --> tests/t7_errors.mfox:22:17
+   |
+22 | const I: byte = 250 + 10;
+   |                 ^^^^^^^^ no implicit conversion: write byte(…) (mfox doc ref-types)
+error: in a constant expression: a str cannot be repeated a negative number of times
+  --> tests/t7_errors.mfox:23:20
+   |
+23 | const J: str = "x" * -1;
+   |                    ^ a constant is computed at compile time
+error: in a constant expression: this string would be too long (more than 1 MiB)
+  --> tests/t7_errors.mfox:24:27
+   |
+24 | const K: str = "abcdefgh" * 1000000;
+   |                           ^ a constant is computed at compile time
+error: a constant is a base type, a str or an enumeration, not a (int) -> int (mfox doc basics)
+  --> tests/t7_errors.mfox:25:10
+   |
+25 | const L: Transfo = twice;
+   |          ^^^^^^^ for an array or an object, use a variable
+error: in a constant expression: impossible conversion: this float does not fit in an int
+  --> tests/t7_errors.mfox:26:16
+   |
+26 | const M: int = int(1e300);
+   |                ^^^^^^^^^^ a constant is computed at compile time
+error: in a constant expression: an array cannot be repeated a negative number of times
+  --> tests/t7_errors.mfox:31:23
+   |
+31 | negative: int[] = [0] * -2;
+   |                       ^ a constant is computed at compile time
+error: 'A' is a constant: it cannot be reassigned (mfox doc basics)
+  --> tests/t7_errors.mfox:45:5
+   |
+45 |     A = 3;
+   |     ^ declare a variable if the value must change
+error: 'LOCAL' is not declared
+  --> tests/t7_errors.mfox:46:24
+   |
+46 |     const LOCAL: int = LOCAL;
+   |                        ^^^^^
+error: '*' between an int and a str
+  --> tests/t7_errors.mfox:47:12
+   |
+47 |     q := 3 * "a";
+   |            ^ write the repeated value first: "ab" * 3, [0] * n (mfox doc ref-operators)
+error: '*' applies to numbers (int, float, byte), not to a str
+  --> tests/t7_errors.mfox:48:14
+   |
+48 |     r := "a" * "b";
+   |              ^
+error: '*' applies to numbers (int, float, byte), not to an int[]
+  --> tests/t7_errors.mfox:49:14
+   |
+49 |     s := [1] * 2.0;
+   |              ^
+error: 'Suit' is a type, not a value
+  --> tests/t7_errors.mfox:50:10
+   |
+50 |     w := Suit;
+   |          ^^^^ name one of its values: Type.Value
+error: enumeration Suit has no value 'Nope'
+  --> tests/t7_errors.mfox:51:15
+   |
+51 |     z := Suit.Nope;
+   |               ^^^^
+error: enumeration Suit has no method 'values'
+  --> tests/t7_errors.mfox:52:15
+   |
+52 |     y := Suit.values();
+   |               ^^^^^^ an enumeration has from_int(n); its values are written E.Value
+error: argument of from_int: expected an int, but this value has type str
+  --> tests/t7_errors.mfox:53:24
+   |
+53 |     v := Suit.from_int("1");
+   |                        ^^^
+error: '==' compares two values of the same type, not a Suit and an int
+  --> tests/t7_errors.mfox:54:21
+   |
+54 |     if (Suit.Spades == 1) {}
+   |                     ^^
+error: '==' compares two values of the same type, not a Suit and an Other
+  --> tests/t7_errors.mfox:55:21
+   |
+55 |     if (Suit.Spades == Other.First) {}
+   |                     ^^
+error: '<' compares numbers, chars or strs, not a Suit
+  --> tests/t7_errors.mfox:56:21
+   |
+56 |     if (Suit.Spades < Suit.Clubs) {}
+   |                     ^
+error: '+' applies to numbers (int, float, byte) or to two str, not to a Suit
+  --> tests/t7_errors.mfox:57:22
+   |
+57 |     n := Suit.Spades + 1;
+   |                      ^
+error: 'Suit' is a type, not a function
+  --> tests/t7_errors.mfox:58:10
+   |
+58 |     k := Suit(1);
+   |          ^^^^
+error: 'Transfo' is a type, not a value
+  --> tests/t7_errors.mfox:59:18
+   |
+59 |     io.print(str(Transfo));
+   |                  ^^^^^^^
+error: declaration: expected a (int) -> bool, but this value has type (int) -> int
+  --> tests/t7_errors.mfox:63:24
+   |
+63 |     g: (int) -> bool = twice;
+   |                        ^^^^^
+error: a C function cannot be used as a value (mfox doc ref-ffi)
+  --> tests/t7_errors.mfox:64:10
+   |
+64 |     h := abs;
+   |          ^^^ wrap it in an mfox function, and use that one
+error: '==' does not compare two functions
+  --> tests/t7_errors.mfox:65:11
+   |
+65 |     if (f == twice) {}
+   |           ^^
+error: 'f' expects 1 argument, but receives 2
+  --> tests/t7_errors.mfox:66:5
+   |
+66 |     f(1, 2);
+   |     ^^^^^^^
+error: argument 1 of 'f': expected an int, but this value has type str
+  --> tests/t7_errors.mfox:67:7
+   |
+67 |     f("a");
+   |       ^^^
+error: 'counter' is not a function (it is an int)
+  --> tests/t7_errors.mfox:68:5
+   |
+68 |     counter(3);
+   |     ^^^^^^^
+error: 'o' has type ((int) -> int)? and can be null
+  --> tests/t7_errors.mfox:70:5
+   |
+70 |     o(4);
+   |     ^ check '!= null' first: then it is a T (mfox doc null)
+error: this expression produces no value (it has type Null)
+  --> tests/t7_errors.mfox:71:10
+   |
+71 |     t := main();
+   |          ^^^^^^
+error: 'Transfo' is a type: it cannot be assigned a value
+  --> tests/t7_errors.mfox:72:5
+   |
+72 |     Transfo = twice;
+   |     ^^^^^^^
+warning: all the cells hold the same object: repeating copies the reference, not the object
+  --> tests/t7_errors.mfox:75:13
+   |
+75 |     same := [Hero()] * 2;
+   |             ^^^^^^^^^^^^ for distinct cells, fill the array in a loop with push (mfox doc ref-operators)
+warning: all the cells hold the same array: repeating copies the reference, not the array
+  --> tests/t7_errors.mfox:76:13
+   |
+76 |     rows := [[0]] * 2;
+   |             ^^^^^^^^^ for distinct cells, fill the array in a loop with push (mfox doc ref-operators)
+warning: all the cells hold the same array: repeating copies the reference, not the array
+  --> tests/t7_errors.mfox:78:5
+   |
+78 |     rows *= 2;
+   |     ^^^^^^^^^ for distinct cells, fill the array in a loop with push (mfox doc ref-operators)
+error: the type of an empty dictionary cannot be guessed
+  --> tests/t7_errors.mfox:81:10
+   |
+81 |     e := {};
+   |          ^^ write its type, for example 'd: {str: int} = {};'
+error: a float cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t7_errors.mfox:82:11
+   |
+82 |     bad: {float: int} = {};
+   |           ^^^^^ a float is not Hashable: NaN equals nothing, a dictionary would lose it (mfox doc interfaces)
+error: an int[] cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t7_errors.mfox:83:15
+   |
+83 |     worse := {[1]: 2};
+   |               ^^^ an array or a dictionary is never Hashable: changed after serving as a key, it would break the dictionary (mfox doc interfaces)
+error: the type of this dictionary cannot be guessed from null
+  --> tests/t7_errors.mfox:84:13
+   |
+84 |     none := {"a": null};
+   |             ^^^^^^^^^^^ write its type, for example 'd: {str: Joueur?} = {"a": null};'
+error: dictionary key: expected a str, but this value has type int
+  --> tests/t7_errors.mfox:86:7
+   |
+86 |     d[1] = 2;
+   |       ^ no implicit conversion: write str(…) (mfox doc ref-types)
+error: 'get' takes a single argument, a key
+  --> tests/t7_errors.mfox:87:5
+   |
+87 |     d.get();
+   |     ^^^^^^^
+error: type {str: int} has no method 'pop'
+  --> tests/t7_errors.mfox:88:7
+   |
+88 |     d.pop("a");
+   |       ^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+error: '==' compares two {str: StrBuilder[]} cell by cell, and does not compare two StrBuilder
+  --> tests/t7_errors.mfox:89:31
+   |
+89 |     if ({"a": [StrBuilder()]} == {"a": [StrBuilder()]}) {}
+   |                               ^^ compare their texts: 'str(a) == str(b)' (mfox doc ref-types)
+error: len is not a method
+  --> tests/t7_errors.mfox:90:10
+   |
+90 |     x := d.len();
+   |          ^^^^^^^ write 'x.len', without parentheses
+error: 'len' cannot be modified
+  --> tests/t7_errors.mfox:91:5
+   |
+91 |     d.len = 3;
+   |     ^^^^^
+error: '+' between an int and a str
+  --> tests/t7_errors.mfox:92:17
+   |
+92 |     u := d["a"] + "x";
+   |                 ^ convert first with str(…): "a" + str(5) (mfox doc ref-operators)
+error: a dictionary cannot hold a T! (mfox doc errors)
+  --> tests/t7_errors.mfox:93:16
+   |
+93 |     res: {str: int!} = {};
+   |                ^^^^ handle the error, then store the value
+error: a dictionary cannot hold Null values
+  --> tests/t7_errors.mfox:94:16
+   |
+94 |     nul: {str: Null} = {};
+   |                ^^^^
+[exit code: 1]

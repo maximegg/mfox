@@ -1,0 +1,5 @@
+// Panic: int(x) with a float outside the limits of an int (§4.6).
+def main() -> int {
+    grand := 1e19;
+    return int(grand);
+}

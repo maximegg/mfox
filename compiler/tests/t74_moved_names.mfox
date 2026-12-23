@@ -1,0 +1,16 @@
+// The names of the standard library renamed, moved or removed in 0.18 (§12.2): refused for a
+// version, with their replacement, for m.X and for from m import X.
+import io;
+import os;
+import math;
+from os import getenv, realpath;
+from io import read_lines, args;
+from math import close;
+
+def main() {
+    a := os.getenv("HOME");
+    b := os.realpath(".");
+    c := io.args();
+    d := math.close(1.0, 1.0);
+    e := io.read_lines("x");
+}

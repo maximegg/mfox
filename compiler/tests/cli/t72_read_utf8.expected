@@ -1,0 +1,27 @@
+read_file: bad.txt:2: invalid UTF-8 at byte 1 (line 2, InvalidUtf8, bad.txt)
+read_file crlf: crlf.txt:2: invalid UTF-8 at byte 1 (line 2, InvalidUtf8, crlf.txt)
+missing: line 0, NotFound
+line: one
+read_line: bad.txt:2: invalid UTF-8 at byte 1 (line 2, InvalidUtf8, bad.txt)
+line: three
+read_all: bad.txt:5: invalid UTF-8 at byte 0 (line 5, InvalidUtf8, bad.txt)
+for: one
+skipped: bad.txt:2: invalid UTF-8 at byte 1
+for: three
+for: four
+skipped: bad.txt:5: invalid UTF-8 at byte 0
+1: a
+2: ?
+small: abcdefg
+[111, 110, 101, 10, 116, 195, 119, 111, 10, 116, 104, 114, 101, 101, 10, 102, 111, 117, 114, 10, 195, 10]
+[97, 98, 99]
+[100, 101, 102]
+[103]
+true
+15 of 15 agree with str.from_bytes
+io.read_line: a
+stdin: stdin:2: invalid UTF-8 at byte 0 (line 2, InvalidUtf8, stdin)
+io.read_line: b
+stdin: stdin:4: invalid UTF-8 at byte 0 (line 4, InvalidUtf8, stdin)
+io.read_line: end
+stdin: end

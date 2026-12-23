@@ -1,0 +1,7 @@
+vide : 1, dernier : 1
+ouvert : 1, dernier : 1
+premier octet : p
+ouvert : 0
+impossible d'ouvrir tests/donnees/absent.txt
+flux[0] : 0
+flux[1] : 1

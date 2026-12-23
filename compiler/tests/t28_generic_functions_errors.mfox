@@ -1,0 +1,77 @@
+// Generic functions (§4.5): what a T without the right constraint cannot do (checked once, in the
+// generic), failed inference, f[…] with a value, the wrong number of type arguments, unmet
+// constraints (the error points at the call), a generic used as a value, nested generics, the
+// first argument fixes T (the note proposes writing it), T: Printable is not a Printable value.
+import io;
+
+class Joueur {
+    nom: str = "x";
+}
+
+class Mage(Joueur) {}
+
+interface Named {
+    def name(self) -> str;
+}
+
+def first[T](xs: T[]) -> T? {
+    if (xs.len == 0) return null;
+    return xs[0];
+}
+
+def same[T: Equatable](a: T, b: T) -> bool { return a == b; }
+def pair[T](a: T, b: T) -> T { return a; }
+
+// A T: Printable may be an int: it does not convert to a Printable value.
+def boxed[T: Printable](x: T) { p: Printable = x; }
+def show[T: Printable](x: T) -> str { return str(x); }
+def keyed[K: Hashable, V](k: K, v: V) -> {K: V} { return {k: v}; }
+def make[T]() -> T[] { return []; }
+
+// A T without constraint: stored, passed and returned, nothing else.
+def bad[T](a: T, b: T) -> bool {
+    io.print(str(a));
+    x := a + b;
+    a.foo();
+    if (a is Joueur) io.print("j");
+    d: {T: int} = {};
+    n: Named = a;
+    return a == b;
+}
+
+def bad_bound[T: Joueur, U: Missing, V: Named + Named](x: T) {}
+
+def twice[T, T](x: T) {}
+
+def Joueur2[Joueur](x: Joueur) {}
+
+// An error in a generic is reported once, not for each instance.
+def broken[T](x: T) -> T {
+    io.print(undeclared);
+    return x;
+}
+
+def twice_int(x: int) -> int { return 2 * x; }
+
+def main() {
+    fs := [twice_int];
+    k := 0;
+    io.print(str(fs[k](3)));
+    a := first([]);
+    n := 3;
+    io.print(str(first[n]([1])));
+    io.print(str(first[k + 1]([1])));
+    io.print(str(same(1.5, 2.5)));
+    io.print(show(Joueur()));
+    keyed(1.5, 2);
+    g := first;
+    m := make();
+    io.print(str(first[int, str]([1])));
+    io.print(str(fs[int](3)));
+    def inner[U](x: U) -> U { return x; }
+    o: int = first(["a"]);
+    pair(Mage(), Joueur());
+    pair(1, "a");
+    broken(1);
+    broken("a");
+}

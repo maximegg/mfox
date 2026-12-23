@@ -1,0 +1,151 @@
+// Lambdas and nested functions (§8.3): each form, types from the expected type, captures (variables,
+// narrowing, self, parameters), the loop variables, shared state, recursion, and lambdas stored in
+// arrays, dictionaries, fields and tuples.
+import io;
+
+type Filter = (int) -> bool;
+type Thunk = () -> int;
+type Action = () -> Null;
+type Op = (int, int) -> int;
+
+class Counter {
+    n: int = 0;
+    step: int;
+    on_change: Action? = null;
+    def __init__(self, step: int) { self.step = step; }
+
+    def incrementer(self) -> Action {
+        return def() { self.n += self.step; };          // self captured: its fields stay modifiable
+    }
+
+    def reader(self) -> Thunk { return def() => self.n; }
+}
+
+class Player {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+    def greet(self, other: str) -> str { return self.name + " greets " + other; }
+}
+
+def apply(f: Filter, x: int) -> bool { return f(x); }
+
+def make_adder(k: int) -> (int) -> int {
+    return def(x: int) => x + k;                         // a parameter captured
+}
+
+def twice(f: Op, a: int) -> int { return f(f(a, a), a); }
+
+def parse(s: str) -> int! {
+    convert := def(t: str) -> int! => try t.to_int();    // try leaves the lambda, which returns an int!
+    v := try convert(s);
+    return v * 2;
+}
+
+def count(t: int[], keep: Filter) -> int {
+    n := 0;
+    for (x in t) {
+        if (keep(x)) n += 1;
+    }
+    return n;
+}
+
+def main() {
+    // The forms
+    threshold := 10;
+    big := def(x: int) -> bool { return x > threshold; };
+    double := def(x: int) => x * 2;
+    small: Filter = def(x) => x < threshold;
+    noisy: Action = def() { io.print("noisy"); };
+    io.print(str(big(11)) + " " + str(double(21)) + " " + str(small(3)));
+    noisy();
+    io.print(str(apply(def(x) => x % 2 == 0, 4)) + " " + str(count([1, 20, 30, 4], big)));
+    io.print(str(twice(def(a, b) => a + b, 3)));
+    io.print(str(make_adder(5)(1)) + " " + str(make_adder(100)(1)));
+    log := def(m: str) { io.print("log: " + m); };      // block without -> returns Null
+    log("hello");
+    shout := def(s: str) => io.print(s + "!");          // => with a Null expression
+    shout("hey");
+
+    // Narrowing captured: p is a Player in the lambda
+    maybe: Player? = Player("Ana");
+    if (maybe != null) {
+        hello := def(other: str) => maybe.greet(other);     // a method through a lambda
+        io.print(hello("Bo"));
+    }
+
+    // self captured
+    c := Counter(3);
+    inc := c.incrementer();
+    inc();
+    inc();
+    io.print(str(c.reader()()));
+    c.on_change = def() { io.print("changed"); };
+    if (h := c.on_change) h();
+
+    // Shared state through an array
+    n := [0];
+    bump := def() { n[0] += 1; };
+    bump();
+    bump();
+    io.print("n = " + str(n[0]));
+
+    // Loop variables: a new variable per iteration
+    fs: Thunk[] = [];
+    for (x in [1, 2, 3]) fs.push(def() => x * 10);
+    for (k, v in {"a": 4, "b": 5}) fs.push(def() => v + k.len * 100);
+    lines := ["l1", "l2"];
+    def next_line() -> str? {
+        if (lines.len == 0) return null;
+        return lines.pop();
+    }
+    while (line := next_line()) {
+        if (line == "") break;
+        fs.push(def() => line.len);
+    }
+    for (i := 0; i < 2; i += 1) {
+        j := i;
+        fs.push(def() => j + 1000);
+    }
+    parts: str[] = [];
+    for (f in fs) parts.push(str(f()));
+    io.print(", ".join(parts));
+
+    // Nested functions, recursion
+    base := 1;
+    def fact(k: int) -> int {
+        if (k <= 1) return base;
+        return k * fact(k - 1);
+    }
+    def fib(k: int) -> int {
+        if (k < 2) return k;
+        later := def() => fib(k - 1) + fib(k - 2);       // the nested function captured by a lambda
+        return later();
+    }
+    io.print(str(fact(10)) + " " + str(fib(15)));
+
+    // Nested lambdas: capture through two levels
+    outer := "outer";
+    make := def(suffix: str) => def() => outer + suffix;
+    io.print(make("!")());
+
+    // try in a lambda
+    io.print(str(parse("21") catch -1) + " " + str(parse("x") catch -1));
+
+    // Lambdas stored everywhere (references inside the environments)
+    who := Player("Cy");
+    names := ["n1", "n2"];
+    d: {str: Thunk} = {};
+    d["len"] = def() => names.len + who.name.len;
+    pair := (run: def() => who.name.len, label: "pair");
+    holder: (f: Filter, k: int)[] = [(def(x) => x > 1, 1), (f: big, k: 2)];
+    names.clear();
+    io.print(str(d["len"]()) + " " + str(pair.run()) + " " + pair.label + " " + str(holder[0].f(2)) + " " + str(holder[1].f(2)));
+    fs.clear();
+    d.remove("len");
+    copy := holder[..1];
+    holder.clear();
+    io.print(str(copy[0].f(5)));
+    ops: Op? = null;
+    ops = def(a, b) => a - b;
+    if (ops != null) io.print(str(ops(10, 4)));
+}

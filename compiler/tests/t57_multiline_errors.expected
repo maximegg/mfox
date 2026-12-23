@@ -1,0 +1,51 @@
+error: a multiline string on a single line
+ --> tests/t57_multiline_errors.mfox:5:10
+  |
+5 |     a := """abc""";
+  |          ^^^^^^^^^ write "…": a string on one line needs no """ (mfox doc ref-lexical)
+error: text after the opening """ of a multiline string
+ --> tests/t57_multiline_errors.mfox:6:14
+  |
+6 |     b := """ abc
+  |              ^^^ start the text on the line after the opening """ (mfox doc ref-lexical)
+error: an empty multiline string
+ --> tests/t57_multiline_errors.mfox:8:10
+  |
+8 |     c := """
+  |          ^^^ write "" (mfox doc ref-lexical)
+error: this line is indented less than the closing """
+  --> tests/t57_multiline_errors.mfox:12:1
+   |
+12 |       less
+   | ^^^^^^^ the closing """ sets the indentation removed from every line (mfox doc ref-lexical)
+error: the indentation of the closing """ mixes spaces and tabs
+  --> tests/t57_multiline_errors.mfox:16:1
+   |
+16 | 	  """;
+   | ^^^ indent with spaces only, or with tabs only (mfox doc ref-lexical)
+error: the indentation of this line and of the closing """ mix spaces and tabs differently
+  --> tests/t57_multiline_errors.mfox:19:1
+   |
+19 | 	y
+   | ^^ indent the lines and the closing """ with the same characters (mfox doc ref-lexical)
+error: the closing """ must be alone on its line
+  --> tests/t57_multiline_errors.mfox:23:12
+   |
+23 |         two""";
+   |            ^^^ put the closing """ on a line of its own, or write \""" for three quotes in the text (mfox doc ref-lexical)
+error: '{' not closed on its line
+  --> tests/t57_multiline_errors.mfox:25:9
+   |
+25 |         {1 +
+   |         ^^^^ an expression {…} of an f"""…""" stays on its line (mfox doc strings)
+error: the closing """ must be alone on its line
+  --> tests/t57_multiline_errors.mfox:29:18
+   |
+29 |         value {1}""";
+   |                  ^^^ put the closing """ on a line of its own, or write \""" for three quotes in the text (mfox doc ref-lexical)
+error: expected an expression, found ';'
+  --> tests/t57_multiline_errors.mfox:30:10
+   |
+30 |     j := ;   // no cascade: this line is still read
+   |          ^
+[exit code: 1]

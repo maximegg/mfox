@@ -1,0 +1,2 @@
+tests/t58_panic_global_value.mfox:7:11: panic: index 3 out of bounds (length 3)
+[exit code: 101]

@@ -1,0 +1,12 @@
+sealed class A
+class B(A)
+def main()
+  match x
+    is B, is C =>
+      (call f)
+    1, (- 2), (. K Plus), "s", 'c', null =>
+      (call g)
+    else =>
+  match e := (. self c)
+    null =>
+      (call h e)

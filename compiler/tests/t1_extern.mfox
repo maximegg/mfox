@@ -1,0 +1,20 @@
+// Slice 1: calling C functions with conversions at the boundary (§14).
+extern def printf(format: cstr, ...) -> i32;
+extern def puts(texte: cstr) -> i32;
+extern def abs(x: i32) -> i32;
+extern def labs(x: i64) -> i64;
+extern def sqrt(x: f64) -> f64;
+extern def sqrtf(x: f32) -> f32;
+extern def putchar(c: i32) -> i32;
+
+def main() -> int {
+    n := printf("%s et %lld\n", "une chaîne", 42);
+    printf("printf a écrit %lld octets\n", n);
+    puts("puts ajoute un retour à la ligne");
+    printf("%lld %lld\n", abs(-7), labs(-9000000000));
+    printf("%.4f %.4f\n", sqrt(2.0), sqrtf(2.0));
+    putchar(77);
+    putchar(10);
+    printf("%d %d\n", true, false);
+    return 0;
+}

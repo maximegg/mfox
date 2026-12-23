@@ -1,0 +1,18 @@
+sword true ann
+null false null
+null false null
+false true evaluated: 1
+shout loud 1
+the sword true
+damage 3
+true false
+true false evaluated: 0
+null false
+false true
+false true evaluated: 1
+shout loud 1
+null false
+damage 3
+false true
+true true true
+false false false

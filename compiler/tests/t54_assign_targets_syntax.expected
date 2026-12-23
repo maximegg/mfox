@@ -1,0 +1,16 @@
+error: a destructuring assigns with '=' only (mfox doc collections)
+ --> tests/t54_assign_targets_syntax.mfox:6:16
+  |
+6 |     t[0], t[1] += (1, 2);                   // '=' only
+  |                ^^ write 'a, b = (a + 1, b + 1);'
+error: cannot assign a value to this expression
+ --> tests/t54_assign_targets_syntax.mfox:7:11
+  |
+7 |     t[0], f() = (1, 2);                     // not assignable
+  |           ^^^ assign to a variable, a field (a.b) or a cell (t[i])
+error: cannot assign a value to this expression
+ --> tests/t54_assign_targets_syntax.mfox:8:11
+  |
+8 |     t[0], null = (1, 2);
+  |           ^^^^ assign to a variable, a field (a.b) or a cell (t[i])
+[exit code: 1]

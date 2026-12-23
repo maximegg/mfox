@@ -1,0 +1,131 @@
+error: 'Same' mentions Self: it is not the type of a value (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:84:13
+   |
+84 | def take(s: Same) {}
+   |             ^^^^ it constrains the type of a generic: [T: Same] (mfox doc interfaces)
+error: Square does not implement Shape: missing area(self) -> int, perimeter(self) -> int
+  --> tests/t26_interfaces_errors.mfox:21:7
+   |
+21 | class Square(Shape) {
+   |       ^^^^^^ write them in Square (mfox doc interfaces)
+error: 'area' of Circle does not match Shape.area(self) -> int
+  --> tests/t26_interfaces_errors.mfox:27:9
+   |
+27 |     def area(self) -> float { return 3.0; }
+   |         ^^^^ an implementation keeps exactly the parameters and the return type (mfox doc interfaces)
+error: 'label' has a default in Shape and in Labelled: Tag must define it (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:32:7
+   |
+32 | class Tag(Shape, Labelled) {
+   |       ^^^ it can reuse one of them: Shape.label(self)
+error: the parent class comes first, then the interfaces (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:38:20
+   |
+38 | class Wrong(Shape, Base) {
+   |                    ^^^^ write 'class Wrong(Base, …)'
+error: a class has a single parent class (mfox doc ref-classes)
+  --> tests/t26_interfaces_errors.mfox:43:19
+   |
+43 | class Twice(Base, Base) {}
+   |                   ^^^^
+error: an interface can only extend interfaces, not a class (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:45:21
+   |
+45 | interface FromClass(Base) {}
+   |                     ^^^^
+error: an interface has no fields (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:48:5
+   |
+48 |     size: int;
+   |     ^^^^ the classes that implement it declare their fields
+error: an interface has no __init__: it creates no object (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:49:9
+   |
+49 |     def __init__(self) {}
+   |         ^^^^^^^^
+error: a method of an interface takes self: an interface has no static methods (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:50:9
+   |
+50 |     def make() -> int;
+   |         ^^^^ write 'def make(self, …)'
+error: '_hidden': the methods of an interface are public (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:51:9
+   |
+51 |     def _hidden(self);
+   |         ^^^^^^^
+error: '__str__': the special methods are declared by the standard interfaces only (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:52:9
+   |
+52 |     def __str__(readonly self) -> str;
+   |         ^^^^^^^ implement the standard interface that declares it (mfox doc classes)
+error: circular inheritance: Loop2 inherits from itself: t26_interfaces_errors.Loop2 -> t26_interfaces_errors.Loop1 -> t26_interfaces_errors.Loop2
+  --> tests/t26_interfaces_errors.mfox:56:17
+   |
+56 | interface Loop2(Loop1) {}
+   |                 ^^^^^
+error: 'Secret' is static: a public class cannot implement it (mfox doc modules)
+  --> tests/t26_interfaces_errors.mfox:62:12
+   |
+62 | class Leak(Secret) {
+   |            ^^^^^^ make the class static too, or the interface public
+error: 'Self' is only written in an interface (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:81:20
+   |
+81 |     def f(self) -> Self { return self; }
+   |                    ^^^^ in a class, write the name of the class
+error: interface Shape has no field 'side': an interface has no fields (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:87:20
+   |
+87 |     io.print(str(s.side));
+   |                    ^^^^
+error: interface Shape has no method 'volume'
+  --> tests/t26_interfaces_errors.mfox:88:14
+   |
+88 |     return s.volume();
+   |              ^^^^^^
+error: 'Shape' is an interface: it cannot be instantiated (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:92:10
+   |
+92 |     s := Shape();
+   |          ^^^^^ create an object of a class that implements it
+error: declaration: expected a Shape, but this value has type Base
+  --> tests/t26_interfaces_errors.mfox:93:16
+   |
+93 |     b: Shape = Base();
+   |                ^^^^^^
+error: '==' compares two values of the same type, not a Base and a Labelled
+  --> tests/t26_interfaces_errors.mfox:96:25
+   |
+96 |     io.print(str(Base() == l));     // a class and an unrelated interface: refused
+   |                         ^^
+error: match on a Shape? needs an else branch: its cases cannot all be listed (mfox doc enums)
+  --> tests/t26_interfaces_errors.mfox:97:5
+   |
+97 |     match (c) {
+   |     ^^^^^ add 'else =>': another class may always implement Shape (mfox doc interfaces)
+error: interface Peek has no field 'value': an interface has no fields (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:67:38
+   |
+67 |     def x(self) -> int { return self.value; }
+   |                                      ^^^^^ a default method only sees self and the methods of its interface (mfox doc interfaces)
+error: 'Labelled.label(self)' is only written in a method of a class that implements Labelled (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:71:37
+   |
+71 |     def label(self) -> str { return Labelled.label(self); }
+   |                                     ^^^^^^^^^^^^^^ it reuses a default in a class that implements Labelled
+error: 'Shape.area' has no default: there is nothing to call (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:72:37
+   |
+72 |     def other(self) -> str { return Shape.area(self); }
+   |                                     ^^^^^^^^^^ a class provides it itself
+error: the first argument of 'Labelled.label(…)' is self (mfox doc interfaces)
+  --> tests/t26_interfaces_errors.mfox:76:37
+   |
+76 |     def label(self) -> str { return Labelled.label(); }
+   |                                     ^^^^^^^^^^^^^^^^
+error: interface Labelled has no method 'missing'
+  --> tests/t26_interfaces_errors.mfox:77:47
+   |
+77 |     def label2(self) -> str { return Labelled.missing(self); }
+   |                                               ^^^^^^^
+[exit code: 1]

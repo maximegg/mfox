@@ -1,0 +1,36 @@
+error: a tuple field is read by its name, not its position: the tuple (q: int, r: int) has no field '0' (mfox doc collections)
+  --> tests/t53_tuple_position_errors.mfox:12:20
+   |
+12 |     io.print(str(t.0));
+   |                    ^ write .q for its field 0 (its fields: q, r)
+error: a tuple field is read by its name, not its position: the tuple (q: int, r: int) has no field '1' (mfox doc collections)
+  --> tests/t53_tuple_position_errors.mfox:13:20
+   |
+13 |     io.print(str(t.1 + 1));
+   |                    ^ write .r for its field 1 (its fields: q, r)
+error: a tuple field is read by its name, not its position: the tuple (q: int, r: int) has no field '0' (mfox doc collections)
+  --> tests/t53_tuple_position_errors.mfox:14:7
+   |
+14 |     t.0 = 4;
+   |       ^ write .q for its field 0 (its fields: q, r)
+error: the fields of a tuple cannot be modified: a tuple is a value (mfox doc collections)
+  --> tests/t53_tuple_position_errors.mfox:15:5
+   |
+15 |     t.r = 2;
+   |     ^^^ build a new tuple: 't = (q: t.q, r: …);'
+error: a tuple field is read by its name, not its position: the tuple (q: int, r: int) has no field '2' (mfox doc collections)
+  --> tests/t53_tuple_position_errors.mfox:16:20
+   |
+16 |     io.print(str(t.2));
+   |                    ^ its fields: q, r
+error: a tuple field is read by its name, not its position: the tuple (run: () -> int, name: str) has no field '0' (mfox doc collections)
+  --> tests/t53_tuple_position_errors.mfox:18:20
+   |
+18 |     io.print(str(f.0()));
+   |                    ^ write .run for its field 0 (its fields: run, name)
+error: class Point has no field '0'
+  --> tests/t53_tuple_position_errors.mfox:20:20
+   |
+20 |     io.print(str(p.0));
+   |                    ^
+[exit code: 1]

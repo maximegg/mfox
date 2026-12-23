@@ -1,0 +1,40 @@
+// Slice 3: type errors on str, char, byte and arrays.
+extern def printf(format: cstr, ...) -> i32;
+extern def mauvais(s: str) -> i32;
+extern def pire(t: int[]);
+
+def f(t: int[]) -> int { return t.len; }
+
+def main() {
+    vide := [];
+    melange := [1, "a"];
+    s := "abc";
+    s[0] = 65;
+    a := "a" + 5;
+    n := s.len();
+    t := [1, 2];
+    t.shuffle();
+    t.len = 3;
+    pareil := [StrBuilder()] == [StrBuilder()];
+    trop: byte = 300;
+    negatif: byte = -1;
+    b: byte = 7;
+    c := -b;
+    d := b + 1000;
+    e := 5[0];
+    g := t[1.5];
+    t.push(1, 2);
+    t.push("x");
+    h := s < 5;
+    i := f([1.5]);
+    j: int[] = ["a"];
+    k := 'a' + 1;
+    l := int("12");
+    m := str(main);
+    o := byte(256);
+    p := char(55296);
+    printf("%d", t);
+    q := t.push;
+    r := s.taille;
+    u: char = 65;
+}

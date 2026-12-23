@@ -1,0 +1,4 @@
+def f(n: int)
+  for k in 0 .. (- n 1)
+  for k in (+ a 1) ..= (* b 2)
+  for c in 'a' ..= 'z'

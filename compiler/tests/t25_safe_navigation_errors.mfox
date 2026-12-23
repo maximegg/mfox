@@ -1,0 +1,23 @@
+// Refusals of safe navigation (§7.6).
+class Weapon {
+    name: str = "w";
+    def __init__(self) {}
+    def shout() {}
+    def risky(self) -> int! { return 1; }
+    def nothing(self) {}
+}
+
+def get() -> Weapon! { return Weapon(); }
+
+def run(w: Weapon?, v: Weapon) {
+    a := v?.name;                          // never null: use '.'
+    if (w != null) { b := w?.name; }       // narrowed: never null here
+    c := w?.nothing();                     // returns nothing: only as a statement
+    w?.name = "x";                         // cannot assign through ?.
+    d := w?.risky();                       // a T! cannot be carried
+    e := get()?.name;                      // a T!
+    f := w?.name.len;                      // the chain goes on with ?.
+    g := w?.missing;                       // the member is still checked
+}
+
+def main() {}

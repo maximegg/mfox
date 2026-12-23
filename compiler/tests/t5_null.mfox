@@ -1,0 +1,127 @@
+// Slice 5: T? and null (§10), comparison to null (§7.3), narrowing (§7.4).
+extern def printf(format: cstr, ...) -> i32;
+
+class Noeud {
+    valeur: int;
+    suivant: Noeud?;                  // without a value: null
+    def __init__(self, valeur: int, suivant: Noeud?) {
+        self.valeur = valeur;
+        self.suivant = suivant;
+    }
+}
+
+class Joueur {
+    nom: str;
+    cible: Joueur? = null;
+    def __init__(self, nom: str) { self.nom = nom; }
+}
+
+def chercher(equipe: Joueur[], nom: str) -> Joueur? {
+    for (i := 0; i < equipe.len; i += 1) {
+        if (equipe[i].nom == nom) { return equipe[i]; }
+    }
+    return null;
+}
+
+// Walking a linked list: n is narrowed after the guard.
+def somme(tete: Noeud?) -> int {
+    total := 0;
+    cur := tete;
+    while (true) {
+        n := cur;
+        if (n == null) { break; }
+        total += n.valeur;
+        cur = n.suivant;
+    }
+    return total;
+}
+
+def decrire(n: int?) -> str {
+    if (n == null) { return "rien"; }
+    return str(n * 2);
+}
+
+def premier_positif(t: int[]) -> int? {
+    for (i := 0; i < t.len; i += 1) {
+        if (t[i] > 0) { return t[i]; }
+    }
+    return null;
+}
+
+def afficher_cible(j: Joueur) {
+    c := j.cible;                     // a field is first copied into a variable (§10)
+    if (c == null) {
+        printf("%s n'a pas de cible\n", j.nom);
+        return;
+    }
+    printf("%s vise %s\n", j.nom, c.nom);
+}
+
+compteur: int? = null;
+etiquette: str? = "globale";
+limite: int? = 4;
+
+def main() {
+    equipe := [Joueur("Ayla"), Joueur("Bran")];
+    j := chercher(equipe, "Bran");
+    if (j != null) { printf("trouvé : %s\n", j.nom); }
+    k := chercher(equipe, "Cyra");
+    if (k == null) { printf("Cyra : absente\n"); }
+
+    equipe[0].cible = equipe[1];
+    afficher_cible(equipe[0]);
+    afficher_cible(equipe[1]);
+
+    liste := Noeud(1, Noeud(2, Noeud(3, null)));
+    printf("somme : %lld, vide : %lld\n", somme(liste), somme(null));
+
+    printf("%s %s\n", decrire(21), decrire(null));
+    p := premier_positif([-3, 0, 7, 9]);
+    if (p != null) { printf("premier positif : %lld\n", p); }
+    printf("%s\n", decrire(premier_positif([-1])));
+
+    // T? of base types, in an array
+    places: int?[] = [1, null, 3];
+    occupees := 0;
+    for (i := 0; i < places.len; i += 1) {
+        x := places[i];
+        if (x != null && x > 0) { occupees += 1; }
+    }
+    printf("places occupées : %lld sur %lld\n", occupees, places.len);
+    places[1] = 5;
+    places.push(null);
+    v := places[1];
+    if (v != null) { printf("places[1] = %lld, %lld cases\n", v, places.len); }
+    w := places[3];
+    if (null == w) { printf("places[3] est vide\n"); }
+
+    // T? variable without a value: null (§5.1)
+    s: str?;
+    if (s == null) { printf("s est null\n"); }
+    s = "texte";
+    if (s != null) { printf("s = %s (%lld octets)\n", s, s.len); }
+
+    f: float? = 2.5;
+    if (f != null) { printf("%.1f\n", f * 2.0); }
+    b: bool? = null;
+    if (b == null) { printf("b inconnu\n"); }
+    b = false;
+    if (b != null && !b) { printf("b faux\n"); }
+    c: char? = 'z';
+    if (c != null) { printf("%s\n", str(c)); }
+    o: byte? = 200;
+    if (o != null) { printf("%lld\n", int(o) + 1); }
+
+    // "||": on the right, the left is false; guard with return in another function
+    if (k == null || k.nom == "") { printf("k : null ou sans nom\n"); }
+
+    // T? globals
+    if (compteur == null) { printf("compteur : null\n"); }
+    e := etiquette;
+    if (e != null) { printf("étiquette : %s\n", e); }
+    l := limite;
+    if (l != null) { printf("limite : %lld\n", l); }
+    compteur = 3;
+    c2 := compteur;
+    if (c2 != null) { printf("compteur : %lld\n", c2); }
+}

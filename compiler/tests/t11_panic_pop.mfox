@@ -1,0 +1,5 @@
+def main() {
+    t: int[] = [1];
+    t.pop();
+    t.pop();
+}

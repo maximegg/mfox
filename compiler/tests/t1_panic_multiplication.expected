@@ -1,0 +1,2 @@
+tests/t1_panic_multiplication.mfox:4:7: panic: integer overflow (*)
+[exit code: 101]

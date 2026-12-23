@@ -1,0 +1,51 @@
+// Refusals of lambdas and nested functions (§8.3).
+import io;
+
+type Filter = (int) -> bool;
+type Thunk = () -> int;
+
+class K {
+    v: int = 0;
+    def m(self) -> int { return 1; }
+    def bad(self) -> Thunk { return def() => super.m(); }      // super in a lambda
+}
+
+def load() -> int! { return 1; }
+
+def main() {
+    untyped := def(x) => x + 1;                       // no expected type
+    f: Filter = def(a, b) => a > b;                   // 2 parameters, 1 expected
+    g: Filter = def(x) => "no";                       // wrong return type
+    h := def(x: int) => try load();                   // try with a guessed return type
+    n := def() => null;                               // null: return type unknown
+    seuil := 10;
+    keep := def(x: int) => x > seuil;
+    seuil = 20;                                       // captured: never reassigned
+    before := 1;
+    before = 2;
+    uses := def() => before;                          // reassigned before: cannot be captured
+    for (i := 0; i < 3; i += 1) {
+        later := def() => i;                          // the index of a for
+    }
+    total := 0;
+    add := def(x: int) { total += x; };               // assigning a captured variable
+    x := 5;
+    shadow := def(x: int) => x;                       // a parameter would shadow a local
+    loop := 0;
+    while (loop < 3) {
+        stop := def() { break; };                     // break does not cross a lambda
+        loop += 1;
+    }
+    def fib(k: int) -> int {
+        if (k < 2) return k;
+        return fib(k - 1) + even(k);                  // even is declared later
+    }
+    def even(k: int) -> int { return fib(k); }
+    fib = fib;                                        // a nested function cannot be reassigned
+    o := K();
+    m := o.m;                                         // a method is not a value
+    s := def() => self;                               // self outside a method
+    blk := def(y: int) -> int { if (y > 0) return 1; };   // a missing return
+    nothing := def(y: int) { return y; };             // the block form without -> returns Null
+    io.print(str(keep(1)) + str(uses()) + str(shadow(1)));
+}

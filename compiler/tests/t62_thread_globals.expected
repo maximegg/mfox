@@ -1,0 +1,31 @@
+error: the code of this thread uses the global variable 'counter', directly (mfox doc threads)
+  --> tests/t62_thread_globals.mfox:26:24
+   |
+26 |     t1 := thread.start(bump);
+   |                        ^^^^ a global variable belongs to the main thread: pass its value by a capture or a channel (a const can be read)
+error: the code of this thread uses the global variable 'counter', through helper -> bump (mfox doc threads)
+  --> tests/t62_thread_globals.mfox:27:24
+   |
+27 |     t2 := thread.start(def() => helper());
+   |                        ^^^^^^^^^^^^^^^^^ a global variable belongs to the main thread: pass its value by a capture or a channel (a const can be read)
+error: the code of this thread calls io.stdout(), which uses a global variable (mfox doc threads)
+  --> tests/t62_thread_globals.mfox:28:24
+   |
+28 |     t3 := thread.start(def() {
+   |                        ^^^^^^^ a global variable belongs to the main thread: call io.stdout() there, or use io.print in the thread
+error: the code of this thread uses the global variable 'names', through first_name (mfox doc threads)
+  --> tests/t62_thread_globals.mfox:31:24
+   |
+31 |     t4 := thread.start(def() => first_name());
+   |                        ^^^^^^^^^^^^^^^^^^^^^ a global variable belongs to the main thread: pass its value by a capture or a channel (a const can be read)
+error: the code of this thread calls io.stdout() through log_line, and io.stdout() uses a global variable (mfox doc threads)
+  --> tests/t62_thread_globals.mfox:32:24
+   |
+32 |     t5 := thread.start(report);                      // io.stdout() named, with the way to it
+   |                        ^^^^^^ a global variable belongs to the main thread: call io.stdout() there, or use io.print in the thread
+error: the code of this thread calls io.stderr(), which uses a global variable (mfox doc threads)
+  --> tests/t62_thread_globals.mfox:33:24
+   |
+33 |     t6 := thread.start(def() { io.stderr().print("err"); });
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a global variable belongs to the main thread: call io.stderr() there, or use io.eprint in the thread
+[exit code: 1]

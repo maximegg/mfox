@@ -1,0 +1,151 @@
+// What would change an object through a view is refused (§4.9, §9.4): assigning a field, calling a
+// method without 'readonly self' (the note says what it changes, or how to mark it), a for over an
+// Iterable of one's own; an accessor declares 'readonly' when what it returns is a view itself; a
+// redefinition keeps 'readonly self'; a capture of a thread is a view of its copy (§13.5); a
+// generic that gives a cell of its parameter readonly T[] gives a view for a view.
+import random;
+import thread;
+
+class Counter(Sendable) {
+    n: int = 0;
+    log: str[] = [];
+    def bump(self) { self.n += 1; }
+    def note(self, s: str) { self.log.push(s); }
+    def reset(self) { self.bump(); }
+    def total(self) -> int { return self.n; }
+    def size(self, extra: int) -> int { return self.n + extra; }
+    def peek(readonly self) -> int {
+        self.log.push("peek");
+        self.bump();
+        return self.n;
+    }
+}
+
+class Point {
+    x: int = 0;
+    def doubled(readonly self) -> Point { return Point(); }
+}
+
+class Holder {
+    ro: readonly Point = Point();
+    mine: Point = Point();
+    def p(readonly self) -> Point { return self.ro; }
+    def pick(readonly self, o: readonly Point) -> Point { return o; }
+    def local(readonly self) -> Point {
+        x := self.mine;
+        return x;
+    }
+}
+
+class Pile[T] {
+    items: T[] = [];
+    def first_of(readonly self, t: readonly T[]) -> T { return t[0]; }
+}
+
+class Bag(Iterable[int]) {
+    cells: int[] = [];
+    def __iter__(self) -> Iterator[int] { return self.cells.__iter__(); }
+}
+
+class Base(Printable) {
+    def size(readonly self) -> int { return 0; }
+    def __str__(self) -> str { return "base"; }
+}
+class Derived(Base) {
+    def size(self) -> int { return 1; }
+}
+
+interface Shape {
+    def area(readonly self) -> int;
+    def grow(self);
+}
+class Sq(Shape) {
+    def area(self) -> int { return 1; }
+    def grow(self) {}
+}
+
+class Animal {}
+class Dog(Animal) {
+    tricks: int = 0;
+}
+
+def take(p: Point) {}
+
+def views(c: readonly Counter, h: readonly Holder, a: readonly Animal, b: readonly StrBuilder, bag: readonly Bag) {
+    c.bump();
+    c.note("x");
+    c.reset();
+    n := c.total();
+    c.size(1);
+    c.n = 1;
+    c.log.push("y");
+    c.log[0] = "z";
+    h.mine.x = 3;
+    take(h.mine);
+    m: Point = h.mine;
+    h.p().x = 1;
+    h.mine.doubled().x = 1;                                     // a new value, but reached through a view
+    if (a is Dog) a.tricks = 1;
+    b.add("x");
+    b.clear();
+    for (x in bag) {}
+    s: Shape = Sq();
+    rs: readonly Shape = s;
+    rs.grow();
+    back: Shape = rs;
+}
+
+// a variable declared readonly stays a view, whatever it receives
+def declared() {
+    p := Point();
+    v: readonly Point = p;
+    v.x = 7;
+    o: readonly Point? = null;
+    o = p;
+    if (o != null) o.x = 9;
+}
+
+def crossing() {
+    c := Counter();
+    t := thread.start(def() {
+        c.bump();
+        c.n = 2;
+    });
+    t.join();
+    u := thread.start(def() => c.total());                      // total changes nothing: the note says so
+    u.join();
+}
+
+// an implementation that forgets readonly: the line to write, once
+class City(Hashable, Comparable) {
+    n: int = 0;
+    def __eq__(self, other: City) -> bool { return true; }
+    def __hash__(self) -> int { return 0; }
+    def __cmp__(readonly self, other: City) -> int { return 0; }
+}
+
+// a generic that gives a cell of its parameter readonly T[]: the result is a view when the argument is
+def first[T](t: readonly T[]) -> T { return t[0]; }
+def either[T](a: readonly T[], b: readonly T[]) -> T { if (a.len > 0) return a[0]; return b[0]; }
+def kept[T](t: readonly T[]) -> T {                            // not a cell: a local variable
+    b := t[0];
+    return b;
+}
+
+def generics() {
+    shops := [Counter()];
+    view: readonly Counter[] = shops;
+    random.choice(view).n += 1;
+    first(view).n += 1;
+    first[Counter](view).n += 1;
+    either(shops, view).n += 1;                                 // a view as soon as one argument is
+    kept(shops).n += 1;
+    g: readonly int[][] = [[1]];
+    first(g).push(1);
+    Pile[int[]]().first_of(g).push(1);
+}
+
+def main() {
+    p := Pile[int[]]();
+    q := Pile[readonly int[]]();
+}

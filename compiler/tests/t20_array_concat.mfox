@@ -1,0 +1,55 @@
+// t + u (a new array) and t.extend(u) (in place) (§4.2).
+import io;
+
+class Box {
+    v: int;
+    def __init__(self, v: int) { self.v = v; }
+}
+
+def show(t: int[]) -> str {
+    parts: str[] = [];
+    for (x in t) parts.push(str(x));
+    return "[" + ", ".join(parts) + "]";
+}
+
+def main() {
+    a := [1, 2];
+    b := [3];
+    c := a + b;
+    a.push(9);
+    io.print(show(c) + " " + show(a));
+    f: int[] = [] + b;
+    io.print(show(a + []) + " " + show(f) + " " + show(b + [4, 5]));
+    a.extend(b);
+    io.print(show(a));
+    a.extend(a);                       // doubles a
+    io.print(show(a));
+    e: int[] = [];
+    e.extend([]);
+    io.print(str(e.len));
+
+    // Counted cells: each array keeps its own references
+    s := ["x"] + ["y", "z"];
+    s.extend(s[..2]);
+    io.print(", ".join(s));
+    boxes := [Box(1)];
+    more := boxes + [Box(2), Box(3)];
+    boxes.clear();
+    io.print(str(more[0].v + more[1].v + more[2].v));
+    boxes.extend(more);
+    more.clear();
+    io.print(str(boxes.len) + " " + str(boxes[2].v));
+
+    // Tuples with references inside
+    p: (n: str, k: int)[] = [(n: "p", k: 1)];
+    q := p + [("q", 2)];
+    q.extend(q);
+    io.print(q[3].n + str(q.len));
+    opt: str?[] = [null] + ["o"];
+    if (o := opt[1]) io.print(o);
+
+    // An empty [] takes the type of the other operand, on either side (§4.2)
+    left := [] + b;
+    right := s + [];
+    io.print(show(left) + " " + ", ".join(right));
+}

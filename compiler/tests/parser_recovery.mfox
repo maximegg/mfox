@@ -1,0 +1,42 @@
+// Several errors in one file: each is reported only once, and parsing goes on.
+import io;
+
+def premier() {
+    x := 1
+    y := 2;
+    z := (3 + ;
+    w := 4;
+    io.print("ok")
+}
+
+def deuxieme(a, self, b: int) -> int {
+    return a +;
+}
+
+class Joueur {
+    static def f() {}
+    vie := 100;
+    nom: str
+    def __init__(self: Joueur) {}
+    + ;
+    def autre(self) {}
+}
+
+print("hors fonction");
+
+def troisieme() {
+    if (a) {
+        b();
+
+def quatrieme() {
+    return 1;
+}
+
+enum Vide {}
+const SANS_TYPE = 3;
+global: int;
+extern def g(x: int) { }
+def h(...) {}
+import tard;
+from jeu import Joueur;
+import jeu.x as y;

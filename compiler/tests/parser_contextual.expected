@@ -1,0 +1,53 @@
+error: 'type' goes at file level, not inside a function
+  --> tests/parser_contextual.mfox:18:5
+   |
+18 |     type T2 = int;
+   |     ^^^^
+error: 'from' goes at file level, not inside a function
+  --> tests/parser_contextual.mfox:19:5
+   |
+19 |     from a import b;
+   |     ^^^^
+error: imports go at the top of the file
+  --> tests/parser_contextual.mfox:19:5
+   |
+19 |     from a import b;
+   |     ^^^^ move it to the top of the file
+error: expected ';', found 'x'
+  --> tests/parser_contextual.mfox:20:10
+   |
+20 |     type x;
+   |          ^
+error: a statement must be inside a function
+  --> tests/parser_contextual.mfox:22:1
+   |
+22 | type V;
+   | ^^^^ for example in 'def main() { … }'
+error: 'static' does not apply to 'from'
+  --> tests/parser_contextual.mfox:24:8
+   |
+24 | static from io import print;
+   |        ^^^^
+error: imports go at the top of the file
+  --> tests/parser_contextual.mfox:24:8
+   |
+24 | static from io import print;
+   |        ^^^^ move it to the top of the file
+import a.b as c
+from a.b import x as y, z
+type T = int
+static type U = T?
+var type := 1
+var from: int = 2
+var as := 3
+class C
+  field type: int
+  field from: str = "x"
+  def as(self, type: int) -> int
+    return type
+def f()
+  (= type (+ from as))
+  var x := (+ (. n type) (. (. n from) as))
+  type
+from io import print
+[exit code: 1]

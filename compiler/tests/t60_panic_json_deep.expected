@@ -1,0 +1,2 @@
+tests/t60_panic_json_deep.mfox:10:14: panic: json.write: nested too deep (more than 512 levels): does an array or an object hold itself?
+[exit code: 101]

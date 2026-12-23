@@ -1,0 +1,92 @@
+// Operations on str (§4.2): positions in bytes; a str may hold NUL bytes (A.2).
+import io;
+
+extern def mfox_live_objects() -> i64;
+
+def show(parts: str[]) -> str {
+    return "[" + ", ".join(parts) + "] (" + str(parts.len) + ")";
+}
+
+def found(r: int?) -> str {
+    if (r == null) return "null";
+    return str(r);
+}
+
+// A try that leaves while a str operation is being evaluated: nothing must stay alive.
+def leave(s: str, end: str) -> int! {
+    parts := (s + ",x").split(",");
+    n := ("<" + s + ">")[..try parts[0].to_int()];
+    return n.len + try (s + end).to_int();
+}
+
+def exercise() {
+    s := "dégâts: 12";
+    io.print(s[..3] + "|" + s[3..4] + "|" + s[9..] + "|" + s[4..4] + "|");
+    io.print(str(s[0..] == s));
+    io.print(found(s.find(":")) + " " + found(s.find("â")) + " " + found(s.find("x")) + " " + found(s.find("")));
+    io.print(found("abcabc".find("ca")) + " " + found("aaab".find("aab")) + " " + found("ab".find("abc")));
+    io.print(str(s.starts_with("dé")) + " " + str(s.starts_with("de")) + " " + str(s.ends_with("12")) + " "
+             + str(s.ends_with("")) + " " + str("a".ends_with("ba")));
+
+    // split and join
+    io.print(show("a,b,,c".split(",")));
+    io.print(show("".split(",")));
+    io.print(show(",".split(",")));
+    io.print(show("a<>b<>".split("<>")));
+    io.print(show("aaa".split("aa")));
+    io.print("-".join([]) + "|" + "-".join(["x"]) + "|" + "".join(["a", "b", "c"]) + "|" + ", ".join(["a", "b"]));
+
+    // to_int and to_float
+    io.print(str(("42".to_int() catch -1) + ("-7".to_int() catch -1) + ("+5".to_int() catch -1)));
+    io.print(str("-9223372036854775808".to_int() catch 0));
+    ints := ["", "-", "1_000", " 1", "0x1F", "12a", "9223372036854775808", "-9223372036854775809", "1\0"];
+    for (i := 0; i < ints.len; i += 1) {
+        r := ints[i].to_int();
+        if (r is Error) io.print(r.message);
+        else io.print(str(r));
+    }
+    floats := ["2.5", "-1e3", ".5", "5.", "1E-2", "+0.0", "1e400", "1e-400", "", ".", "e5", "1e", "inf", "nan", "1.2.3", " 1"];
+    for (i := 0; i < floats.len; i += 1) {
+        r := floats[i].to_float();
+        if (r is Error) io.print(r.message);
+        else io.print(str(r));
+    }
+    long := "x" * 70;
+    io.print(str(long.to_int() catch -1));
+    r := long.to_int();
+    if (r is Error) io.print(str(r.message.len));
+
+    // bytes and from_bytes
+    b := "é!".bytes();
+    io.print(str(b.len) + " " + str(b[0]) + " " + str(b[1]) + " " + str(b[2]));
+    b.push(byte(0x41));
+    io.print(str.from_bytes(b) catch "?");
+    bad: byte[] = [byte(0x61), byte(0xC3)];
+    r2 := str.from_bytes(bad);
+    if (r2 is Error) io.print(r2.message);
+    invalid := [[byte(0xC0), byte(0x80)], [byte(0xED), byte(0xA0), byte(0x80)], [byte(0xF4), byte(0x90), byte(0x80), byte(0x80)],
+                [byte(0x80)]];
+    for (i := 0; i < invalid.len; i += 1) {
+        io.print(str.from_bytes(invalid[i]) catch "invalid");
+    }
+    empty: byte[] = [];
+    io.print("[" + (str.from_bytes(empty) catch "?") + "]");
+
+    // NUL bytes
+    z := "a\0b";
+    io.print(str(z.len) + " " + str(z[1]) + " " + found(z.find("\0")) + " " + show(z.split("\0")));
+    io.print(str("\0".join(["x", "y"]).len) + " " + str("a\0b" == "a\0c") + " " + str("a\0b" < "a\0c"));
+    io.print(str.from_bytes([byte(0), byte(0x7A)]) catch "?");
+
+    // precedence of & ^ | (§7.1): before the comparisons
+    c := 0xC3;
+    io.print(str(c & 0xE0 == 0xC0));
+    io.print(str(c & 0x0F | 0x10 == 0x13) + " " + str(1 | 2 ^ 3 == 0) + " " + str(6 & 3 != 0));
+}
+
+def main() -> int {
+    exercise();
+    io.print(str(leave("2", "1") catch -1) + " " + str(leave("abc", "1") catch -2) + " " + str(leave("2", "!") catch -3));
+    io.print("live objects: " + str(mfox_live_objects()));
+    return 0;
+}

@@ -1,0 +1,46 @@
+error: to_bits takes no argument: f.to_bits()
+ --> tests/t12_float_bits_errors.mfox:4:10
+  |
+4 |     a := f.to_bits(3);
+  |          ^^^^^^^^^^^^
+error: from_bits takes a single argument: float.from_bits(n)
+ --> tests/t12_float_bits_errors.mfox:5:10
+  |
+5 |     b := float.from_bits();
+  |          ^^^^^^^^^^^^^^^^^
+error: argument of from_bits: expected an int, but this value has type float
+ --> tests/t12_float_bits_errors.mfox:6:26
+  |
+6 |     c := float.from_bits(1.5);
+  |                          ^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+error: type float has no static method 'to_bits'
+ --> tests/t12_float_bits_errors.mfox:7:16
+  |
+7 |     d := float.to_bits(f);
+  |                ^^^^^^^ float.from_bits(n) is the only function called on the type float
+error: the type float is only used to call float.from_bits(…)
+ --> tests/t12_float_bits_errors.mfox:8:10
+  |
+8 |     e := float.pi;
+  |          ^^^^^^^^ write 'float.from_bits(n)'
+error: to_bits is a method: it must be called
+ --> tests/t12_float_bits_errors.mfox:9:10
+  |
+9 |     g := f.to_bits;
+  |          ^^^^^^^^^ write 'f.to_bits()'
+error: type float has no method 'bits'
+  --> tests/t12_float_bits_errors.mfox:10:12
+   |
+10 |     h := f.bits();
+   |            ^^^^ a float has .to_bits(), its 64 IEEE bits (mfox doc ref-types)
+error: declaration: expected an int, but this value has type float
+  --> tests/t12_float_bits_errors.mfox:11:14
+   |
+11 |     i: int = float.from_bits(3);
+   |              ^^^^^^^^^^^^^^^^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+error: type int has no method 'to_bits'
+  --> tests/t12_float_bits_errors.mfox:12:14
+   |
+12 |     j := (3).to_bits();
+   |              ^^^^^^^ an int has .checked_add(b), .checked_sub(b), .checked_mul(b), .checked_div(b), .checked_neg() and .checked_abs(), which give null instead of a panic (mfox doc ref-types)
+[exit code: 1]

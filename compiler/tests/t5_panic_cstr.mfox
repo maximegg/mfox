@@ -1,0 +1,6 @@
+// "-> cstr" promises a string: a NULL returned by C is a panic (§14).
+extern def getenv(nom: cstr) -> cstr;
+
+def main() {
+    s := getenv("MFOX_VARIABLE_QUI_N_EXISTE_PAS");
+}

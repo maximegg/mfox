@@ -1,0 +1,44 @@
+import io
+static var parties_jouees: int = 0
+class ErreurSauvegarde(Error)
+  field ligne: int
+  def __init__(self, message: str, ligne: int)
+    (call (. super __init__) message)
+    (= (. self ligne) ligne)
+class Joueur
+  field nom: str
+  field _vie: int = 100
+  field __id: int = 0
+  def __init__(self, nom: str)
+    (= (. self nom) nom)
+  def subir(self, degats: int) -> bool
+    (-= (. self _vie) degats)
+    return (> (. self _vie) 0)
+class Mage(Joueur)
+  field mana: float = 50.0
+  def soin(self)
+    (+= (. self _vie) 20)
+type Transfo = (int) -> int
+def appliquer(valeurs: int[], f: Transfo) -> int[]
+  var sortie: int[] = (array)
+  for i := 0 ; (< i (. valeurs len)) ; (+= i 1)
+    (call (. sortie push) (call f (index valeurs i)))
+  return sortie
+def double(x: int) -> int
+  return (* x 2)
+def charger(chemin: str) -> Joueur!
+  var texte := (try (call (. io read_file) chemin))
+  if (== texte "")
+    return (call ErreurSauvegarde "fichier vide" 1)
+  return (call Joueur texte)
+def main() -> int
+  var j := (call charger "partie.sav")
+  if (is j Error)
+    (call (. io print) (+ "Impossible de charger : " (. j message)))
+    return 1
+  (call (. io print) (+ "Bon retour, " (. j nom)))
+  var cible: Joueur? = null
+  if (!= cible null)
+    (call (. cible subir) 10)
+  var r := (call appliquer (array 1 2 3) double)
+  return 0

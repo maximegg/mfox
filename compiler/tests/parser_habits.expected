@@ -1,0 +1,143 @@
+error: mfox has no '++' (mfox doc ref-lexical)
+ --> tests/parser_habits.mfox:4:6
+  |
+4 |     i++;
+  |      ^^ write 'i += 1'
+error: mfox has no '--' (mfox doc ref-lexical)
+ --> tests/parser_habits.mfox:5:13
+  |
+5 |     compteur--;
+  |             ^^ write 'compteur -= 1'
+error: mfox has no '--' (mfox doc ref-lexical)
+ --> tests/parser_habits.mfox:6:5
+  |
+6 |     --compteur;
+  |     ^^ write 'compteur -= 1', or '-(-compteur)' if this is intended
+error: mfox has no '--' (mfox doc ref-lexical)
+ --> tests/parser_habits.mfox:7:10
+  |
+7 |     y := --x;
+  |          ^^ write 'x -= 1', or '-(-x)' if this is intended
+error: mfox has no '--' (mfox doc ref-lexical)
+ --> tests/parser_habits.mfox:8:11
+  |
+8 |     z := a--b;
+  |           ^^ if this is intended, separate them: 'a - -b'
+error: mfox has no '++' (mfox doc ref-lexical)
+ --> tests/parser_habits.mfox:9:11
+  |
+9 |     w := a++b;
+  |           ^^ write 'a + b'
+error: mfox has no '++' (mfox doc ref-lexical)
+  --> tests/parser_habits.mfox:13:5
+   |
+13 |     ++i;
+   |     ^^ write 'i += 1'
+error: mfox has no '++' (mfox doc ref-lexical)
+  --> tests/parser_habits.mfox:14:13
+   |
+14 |     self.vie++;
+   |             ^^ write 'self.vie += 1'
+error: mfox has no '++' (mfox doc ref-lexical)
+  --> tests/parser_habits.mfox:15:27
+   |
+15 |     for (i := 0; i < 10; i++) {}
+   |                           ^^ write 'i += 1'
+error: mfox has no '++' (mfox doc ref-lexical)
+  --> tests/parser_habits.mfox:16:8
+   |
+16 |     f(i++);
+   |        ^^ write the assignment on its own line: 'x += 1;'
+error: mfox has no 'new' (mfox doc ref-classes)
+  --> tests/parser_habits.mfox:17:10
+   |
+17 |     j := new Joueur("Ayla");
+   |          ^^^ just write 'Joueur(…)'
+error: mfox has no 'new' (mfox doc ref-classes)
+  --> tests/parser_habits.mfox:18:10
+   |
+18 |     m := new jeu.Mage("Bran");
+   |          ^^^ just write 'jeu.Mage(…)'
+error: '=' is an assignment, not a comparison (mfox doc ref-statements)
+  --> tests/parser_habits.mfox:19:11
+   |
+19 |     if (x = 5) { }
+   |           ^ to compare, write '=='
+error: '=' is an assignment, not a comparison (mfox doc ref-statements)
+  --> tests/parser_habits.mfox:20:14
+   |
+20 |     while (y = 0) { }
+   |              ^ to compare, write '=='
+error: an assignment is not an expression: assignments cannot be chained (mfox doc ref-statements)
+  --> tests/parser_habits.mfox:21:11
+   |
+21 |     a = b = 0;
+   |           ^ use two statements: 'b = 0; a = b;'
+error: comparisons do not chain (mfox doc ref-operators)
+  --> tests/parser_habits.mfox:22:17
+   |
+22 |     ok := a < b < c;
+   |                 ^ write 'a < b && b < c'
+error: comparisons do not chain (mfox doc ref-operators)
+  --> tests/parser_habits.mfox:23:19
+   |
+23 |     ok2 := a == b != c;
+   |                   ^^ add parentheses
+error: '=>' only follows the patterns of a match branch (mfox doc enums)
+  --> tests/parser_habits.mfox:24:12
+   |
+24 |     g := x => x + 1;
+   |            ^^
+error: '::' is reserved (mfox doc ref-lexical)
+  --> tests/parser_habits.mfox:25:16
+   |
+25 |     h := Joueur::creer;
+   |                ^^ kept for later
+error: the subject of a match is written in parentheses (mfox doc enums)
+  --> tests/parser_habits.mfox:26:11
+   |
+26 |     match x { }
+   |           ^ write 'match (…)'
+error: the condition of an if is written in parentheses (mfox doc control-flow)
+  --> tests/parser_habits.mfox:28:8
+   |
+28 |     if x > 0 { }
+   |        ^ write 'if (…)'
+error: the suffixes of a type are written in the order 'T?!' (mfox doc ref-types)
+  --> tests/parser_habits.mfox:31:20
+   |
+31 | def types(j: Joueur!?, k: int!!) {}
+   |                    ^^ write '?!': first the ?, then the !
+error: '!' must be the last suffix of a type (mfox doc ref-types)
+  --> tests/parser_habits.mfox:31:31
+   |
+31 | def types(j: Joueur!?, k: int!!) {}
+   |                               ^
+def main()
+  (+= i 1)
+  (-= compteur 1)
+  (-= compteur 1)
+  var y := (- (- x))
+  var z := (- a (- b))
+  var w := (+ a b)
+  var ok3 := (- (- x))
+  var ok4 := (- (- x))
+  var ok5 := (- a (- b))
+  (+= i 1)
+  (+= (. self vie) 1)
+  for i := 0 ; (< i 10) ; (+= i 1)
+  (call f i)
+  var j := (call Joueur "Ayla")
+  var m := (call (. jeu Mage) "Bran")
+  if (== x 5)
+  while (== y 0)
+  (= a b)
+  var ok := (< (< a b) c)
+  var ok2 := (!= (== a b) c)
+  var g := x
+  var h := Joueur
+  match x
+  for x in liste
+  if (> x 0)
+def types(j: Joueur?!, k: int!)
+[exit code: 1]

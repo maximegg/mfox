@@ -1,0 +1,2 @@
+tests/t18_array_slice_bounds.mfox:4:5: panic: slice [1..4] out of bounds (length 3)
+[exit code: 101]

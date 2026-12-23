@@ -1,0 +1,28 @@
+// The checked operations of an int (§4.1): an int?, null instead of a panic when the result does not
+// fit (or for a division by zero). math.INT_MIN and math.INT_MAX are the two ends of an int.
+import io;
+import math;
+
+def show(x: int?) -> str { return if (x == null) "null" else str(x); }
+
+def main() {
+    io.print(f"limits: {math.INT_MIN} {math.INT_MAX}");
+    io.print(f"add: {show(2.checked_add(3))} {show(math.INT_MAX.checked_add(1))} {show(math.INT_MIN.checked_add(-1))} {show(math.INT_MAX.checked_add(-1))}");
+    io.print(f"sub: {show(2.checked_sub(3))} {show(math.INT_MIN.checked_sub(1))} {show(0.checked_sub(math.INT_MIN))}");
+    io.print(f"mul: {show(6.checked_mul(-7))} {show(math.INT_MAX.checked_mul(2))} {show(math.INT_MIN.checked_mul(-1))} {show(math.INT_MIN.checked_mul(1))}");
+    io.print(f"div: {show(7.checked_div(2))} {show((-7).checked_div(2))} {show(7.checked_div(0))} {show(math.INT_MIN.checked_div(-1))} {show(math.INT_MIN.checked_div(1))}");
+    io.print(f"neg: {show(5.checked_neg())} {show(math.INT_MAX.checked_neg())} {show(math.INT_MIN.checked_neg())}");
+    io.print(f"abs: {show((-5).checked_abs())} {show(5.checked_abs())} {show(0.checked_abs())} {show(math.INT_MIN.checked_abs())} {show((math.INT_MIN + 1).checked_abs())}");
+
+    // In a loop: the first factorial that no longer fits.
+    f := 1;
+    n := 1;
+    while (true) {
+        next := f.checked_mul(n + 1);
+        if (next == null) break;
+        f = next;
+        n += 1;
+    }
+    io.print(f"{n}! = {f} is the largest factorial in an int");
+    if (s := 40.checked_add(2)) io.print(f"narrowed: {s + 0}");
+}

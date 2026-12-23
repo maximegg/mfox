@@ -1,0 +1,5 @@
+// Panic: an int that does not fit in the i32 of a C function (§14).
+extern def abs(x: i32) -> i32;
+def main() -> int {
+    return abs(3_000_000_000);
+}

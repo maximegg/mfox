@@ -1,0 +1,282 @@
+// Modules (spec §12): one file = one module. Loading of the main file and, recursively, of the
+// modules it imports; imports can be circular (§12.2): a module being loaded is not loaded again.
+import io;
+import ast;
+import diag;
+import lexer;
+import parser;
+import os;
+from ast import Decl, ImportDecl, Name, FunctionDecl, ClassDecl;
+from types import Symbol;
+from diag import Source;
+
+class Module {
+    name: str;                 // "jeu.joueur"; main file: its name without .mfox; prelude: "mfox"
+    src: Source;
+    decls: Decl[] = [];
+    real_path: str = "";       // to recognize an already loaded file
+    state: int = 0;            // loading: 1 in progress, 2 done
+    index: int = 0;            // place in the order of checking
+    builtin: bool = false;     // the prelude, provided by the language (Error, §11.1)
+    in_library: bool = false;  // found in the standard library (§12.1)
+    masks_library: bool = false;   // a file of the project with the name of a standard module (§12.1)
+    by_name: {str: Symbol} = {};   // filled by the checker: the names declared at file level
+    tokens: lexer.Token[]? = null;  // kept when the module declares a generic: read again for each instance (§4.5)
+    def __init__(self, name: str, src: Source) {
+        self.name = name;
+        self.src = src;
+    }
+}
+
+// The directory of the standard library (§12.1): MFOX_LIB if it is set, otherwise
+// <directory of the executable>/../lib if it exists, otherwise null.
+def library_dir() -> str? {
+    d := os.get_env("MFOX_LIB");
+    if (d != null && d.len > 0) return d;
+    exe := os.real_path("/proc/self/exe") catch null;
+    if (exe == null) return null;
+    dir := exe;
+    for (k := 0; k < 2; k += 1) {  // .../build/mfox -> ...
+        slash := last_slash(dir);
+        if (slash >= 0) dir = dir[..slash];
+    }
+    dir = dir + "/lib";
+    if (os.exists(dir)) return dir;
+    return null;
+}
+
+static def real_path_of(path: str) -> str {
+    return os.real_path(path) catch path;
+}
+
+// Name of a main file: without directory or .mfox, the bytes outside [A-Za-z0-9_] replaced.
+static def main_module_name(path: str) -> str {
+    base := path[last_slash(path) + 1..];
+    n := base.len;
+    if (n > 5 && base.ends_with(".mfox")) n -= 5;
+    parts: str[] = [];
+    for (k := 0; k < n; k += 1) {
+        c := char(base[k]);
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+            parts.push(base[k..k + 1]);
+        } else {
+            parts.push("_");
+        }
+    }
+    return "".join(parts);
+}
+
+// Offset of the last '/' of path, or -1.
+static def last_slash(path: str) -> int {
+    for (k := path.len - 1; k >= 0; k -= 1) {
+        if (char(path[k]) == '/') return k;
+    }
+    return -1;
+}
+
+static def dir_of(path: str) -> str {
+    end := last_slash(path);
+    if (end < 0) return ".";
+    if (end == 0) return "/";
+    return path[..end];
+}
+
+// A source file, or null after an error, said. A file that is not valid UTF-8 is still read, so
+// that the error has its place and an excerpt: its text is the one str.from_bytes decodes (each
+// invalid byte as U+FFFD, the bytes before the first one unchanged), and the first invalid byte is
+// reported where it is.
+def read_source(path: str) -> Source? {
+    contents := io.read_file(path);
+    if (contents is io.FileError && contents.kind == io.FileProblem.InvalidUtf8) {
+        if (bytes := io.read_bytes(path) catch null) {
+            decoded := str.from_bytes(bytes);
+            if (decoded is ParseError) {
+                src := Source(path, decoded.text);
+                diag.error(src, invalid_at(decoded.message), 1, null, "invalid byte: the file is not valid UTF-8");
+                return src;
+            }
+            return Source(path, decoded);
+        }
+    }
+    if (contents is Error) {
+        // the message of io starts with the path: "path: reason"
+        reason := contents.message;
+        if (reason.starts_with(path + ": ")) reason = reason[path.len + 2..];
+        diag.error_in_file(path, f"cannot open '{path}': {reason}");
+        return null;
+    }
+    return Source(path, contents);
+}
+
+// N in the message "invalid UTF-8 at byte N" of str.from_bytes.
+static def invalid_at(message: str) -> int {
+    k := message.len;
+    while (k > 0 && char(message[k - 1]) != ' ') k -= 1;
+    return message[k..].to_int() catch 0;
+}
+
+static def parse_file(m: Module) {
+    tokens := lexer.lex(m.src);
+    m.decls = parser.parse(m.src, tokens);
+    for (d in m.decls) {
+        if ((d is FunctionDecl && d.function.type_params.len > 0) || (d is ClassDecl && d.type_params.len > 0)) {
+            m.tokens = tokens;
+            break;
+        }
+    }
+}
+
+// A module written in memory (the prelude).
+def from_text(name: str, contents: str) -> Module {
+    m := Module(name, Source("<mfox>", contents));
+    m.state = 2;
+    parse_file(m);
+    return m;
+}
+
+// "a.b.c", or "a/b/c" with sep = "/".
+static def joined(path: Name[], sep: str) -> str {
+    parts: str[] = [];
+    for (part in path) parts.push(part.text);
+    return sep.join(parts);
+}
+
+// dir/a/b/c.mfox
+static def path_in(dir: str, path: Name[]) -> str {
+    p := joined(path, "/") + ".mfox";
+    if (dir != ".") return f"{dir}/{p}";
+    return p;
+}
+
+class Loader {
+    all: Module[] = [];        // loaded, in discovery order (to recognize a file)
+    order: Module[] = [];      // each module after the ones it imports (except inside a cycle)
+    root_given: bool;          // --root
+    dir: str;                  // root of the project: --root, or the directory of the main file
+    library: str? = null;      // the directory of the standard library, once searched
+    library_searched: bool = false;
+    no_library: bool = false;  // "cannot find the standard library" was said
+    library_root: bool = false; // the main file is a module of the standard library
+    def __init__(self, dir: str, root_given: bool) {
+        self.dir = dir;
+        self.root_given = root_given;
+    }
+
+    def library_dir(self) -> str? {
+        if (!self.library_searched) {
+            self.library = library_dir();
+            self.library_searched = true;
+        }
+        return self.library;
+    }
+
+    // lib/<name>.mfox, where <name> is a module of the standard library (§12.1).
+    def is_library_file(self, real: str) -> bool {
+        dir := dir_of(real);
+        if (dir[last_slash(dir) + 1..] != "lib" || !real.ends_with(".mfox")) return false;
+        lib := self.library_dir();
+        if (lib == null) return false;
+        return os.exists(lib + "/" + real[last_slash(real) + 1..]);
+    }
+
+    // The imports of m: each is loaded (unless it already is) before m.
+    def follow_imports(self, m: Module) {
+        for (d in m.decls) {
+            if (!(d is ImportDecl) || d.path.len == 0) continue;
+            first := d.path[0];
+            last := d.path[d.path.len - 1];
+            start := first.offset;
+            length := last.offset + last.text.len - first.offset;
+            name := joined(d.path, ".");
+            // First the root of the project, then the standard library (§12.1).
+            path := path_in(self.dir, d.path);
+            from_library := self.library_root && d.path.len == 1 && self.is_library_file(real_path_of(path));
+            if (!os.exists(path)) {
+                from_library = true;
+                lib := self.library_dir();
+                if (lib == null) {  // said once
+                    if (!self.no_library) {
+                        diag.error(m.src, start, length, "searched in MFOX_LIB, then in <directory of mfox>/../lib (§12.1)",
+                                   "cannot find the standard library; set MFOX_LIB");
+                    }
+                    self.no_library = true;
+                    continue;
+                }
+                path = path_in(lib, d.path);
+                if (!os.exists(path)) {
+                    note := "searched in the directory of the main file, then in the standard library (§12.1)";
+                    if (self.root_given) note = "searched in the --root directory, then in the standard library (§12.1)";
+                    diag.error(m.src, start, length, note, f"module '{name}' not found");
+                    continue;
+                }
+            }
+            // A module of the project masks the standard module of the same name (§12.1): a module
+            // added to the library later never breaks a project.
+            masks := false;
+            if (!from_library && d.path.len == 1) {
+                if (lib := self.library_dir()) masks = os.exists(path_in(lib, d.path));
+            }
+            real := real_path_of(path);
+            target: Module? = null;
+            for (other in self.all) {
+                if (other.real_path == real) target = other;
+            }
+            if (target == null) {
+                loaded := self.load(path, name, real);
+                loaded.in_library = from_library;
+                target = loaded;
+            }
+            if (masks) target.masks_library = true;
+            d.module = target;
+        }
+    }
+
+    // Reads a file and the modules it imports.
+    def load(self, path: str, name: str, real: str) -> Module {
+        src := read_source(path);
+        if (src == null) {
+            m := Module(name, Source(path, ""));
+            m.real_path = real;
+            m.state = 2;
+            self.all.push(m);
+            self.order.push(m);
+            return m;
+        }
+        m := Module(name, src);
+        m.real_path = real;
+        self.all.push(m);
+        m.state = 1;
+        parse_file(m);
+        self.follow_imports(m);       // a module being loaded (a cycle) is not loaded again
+        m.state = 2;
+        m.index = self.order.len;
+        self.order.push(m);
+        return m;
+    }
+}
+
+// Loads and reads (lexer + parser) the main file and the modules it imports. Imports are searched
+// from `root` (null: the directory of the main file), then in the standard library (§12.1). Returns
+// each module after those it imports, the main one last; null if the main file could not be read.
+def load_modules(main_path: str, root: str?) -> Module[]? {
+    dir := dir_of(main_path);
+    if (root != null) dir = root;
+    l := Loader(dir, root != null);
+    src := read_source(main_path);
+    if (src == null) return null;
+    m := Module(main_module_name(main_path), src);
+    m.real_path = real_path_of(main_path);
+    // A file of the standard library checked on its own (mfox check lib/thread.mfox, in the
+    // repository or in the installed copy) keeps its rights, and so do the modules it imports
+    // from its own directory: recognized by its module, not by the place of the library.
+    m.in_library = l.is_library_file(m.real_path);
+    l.library_root = m.in_library;
+    l.all.push(m);
+    m.state = 1;
+    parse_file(m);
+    l.follow_imports(m);
+    m.state = 2;
+    m.index = l.order.len;
+    l.order.push(m);
+    return l.order;
+}

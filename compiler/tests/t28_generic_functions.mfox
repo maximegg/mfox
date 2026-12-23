@@ -1,0 +1,174 @@
+// Generic functions (§4.5): inference from the arguments, then from the expected type; explicit
+// type arguments; an instance as a value; constraints (Equatable, Hashable, Printable) met by base
+// types, enumerations, tuples, objects and interfaces; T: Named converted to a Named value; T? and T!
+// flattened; f[…] next to fs[k](x).
+import io;
+
+enum Suit { Hearts, Spades }
+
+interface Named {
+    def name(self) -> str;
+}
+
+class Card(Equatable, Hashable, Printable, Named) {
+    rank: int;
+    def __init__(self, rank: int) { self.rank = rank; }
+    def __eq__(readonly self, other: readonly Card) -> bool { return self.rank == other.rank; }
+    def __hash__(readonly self) -> int { return self.rank; }
+    def __str__(readonly self) -> str { return "card " + str(self.rank); }
+    def name(self) -> str { return "c" + str(self.rank); }
+}
+
+// Without a constraint: a T is only stored, passed and returned.
+def first[T](xs: T[]) -> T? {
+    if (xs.len == 0) return null;
+    return xs[0];
+}
+
+def swap[A, B](p: (a: A, b: B)) -> (a: B, b: A) { return (a: p.b, b: p.a); }
+
+def repeat[T](x: T, n: int) -> T[] {
+    out: T[] = [];
+    for (k := 0; k < n; k += 1) out.push(x);
+    return out;
+}
+
+def apply[T, U](xs: T[], f: (T) -> U) -> U[] {
+    out: U[] = [];
+    for (x in xs) out.push(f(x));
+    return out;
+}
+
+def empty[T]() -> T[] { return []; }
+
+// A generic that calls another one with its own T.
+def last_or[T](xs: T[], d: T) -> T {
+    if (xs.len == 0) return d;
+    return first([xs[xs.len - 1]]) ?? d;
+}
+
+// Constraints.
+def count[T: Equatable](xs: T[], x: T) -> int {
+    n := 0;
+    for (y in xs) {
+        if (y == x) n += 1;
+    }
+    return n;
+}
+
+def distinct[T: Hashable](xs: T[]) -> int {
+    seen: {T: bool} = {};
+    for (x in xs) seen[x] = true;
+    return seen.len;
+}
+
+def show[T: Printable](xs: T[]) -> str {
+    parts: str[] = [];
+    for (x in xs) parts.push(str(x));
+    return ", ".join(parts);
+}
+
+def same_text[T: Printable + Equatable](a: T, b: T) -> str {
+    if (a == b) return str(a) + " == " + str(b);
+    return str(a) + " != " + str(b);
+}
+
+def names[T: Named](xs: T[]) -> str {
+    parts: str[] = [];
+    for (x in xs) parts.push(x.name());
+    return " ".join(parts);
+}
+
+// T: Named, Named an interface of the user: T is always a class, so it converts to a Named value.
+def gather[T: Named](xs: T[], out: Named[]) {
+    for (x in xs) out.push(x);
+    one: Named? = first(xs);
+    if (n := one) out.push(n);
+}
+
+// Methods of the constraint, called on a T: on a base type, the operation itself.
+def hash_of[T: Hashable](x: T) -> int { return x.__hash__(); }
+def equal[T: Equatable](a: T, b: T) -> bool { return a.__eq__(b); }
+def text_of[T: Printable](x: T) -> str { return x.__str__(); }
+
+// T? where T is itself a U?: U?; T! where T is a U!: U!.
+def maybe[T](x: T, keep: bool) -> T? {
+    if (keep) return x;
+    return null;
+}
+
+def checked[T](x: T) -> T! { return x; }
+
+// A lambda and a nested function inside a generic: each instance has its own.
+def counter[T](xs: T[]) -> () -> int { return def() => xs.len; }
+
+def pick[T](xs: T[], k: int) -> T {
+    def at(i: int) -> T { return xs[i]; }
+    return at(k);
+}
+
+def twice(x: int) -> int { return 2 * x; }
+def half(x: int) -> int { return x / 2; }
+
+def opt(x: int?) -> str {
+    if (x == null) return "null";
+    return str(x);
+}
+
+def fails() -> int! { return Error("no"); }
+
+def main() {
+    io.print(opt(first([1, 2, 3])));
+    io.print(first(["a"]) ?? "none");
+    io.print(first(empty[str]()) ?? "none");
+    io.print(opt(first[int]([])));
+    s := swap((a: 1, b: "one"));
+    io.print(s.a + " " + str(s.b));
+    io.print(str(repeat('x', 3).len));
+    io.print(", ".join(apply([1, 2, 3], def(x) => str(x * 10))));
+    io.print(str(last_or([4, 5], 0)) + " " + str(last_or(empty[int](), 7)));
+
+    // From the expected type.
+    e: str[] = empty();
+    io.print(str(e.len));
+    m: int? = first([]);
+    io.print(opt(m));
+
+    // An instance as a value; fs[k](x) is still an index.
+    f := first[int];
+    io.print(opt(f([8])));
+    fstr := first[str];
+    io.print(fstr(["s"]) ?? "none");
+    io.print(str(counter([1, 2])()) + " " + str(counter(["a"])()) + " " + pick(["p", "q"], 1) + " " + str(pick([5, 6], 0)));
+    fs := [twice, half];
+    k := 1;
+    io.print(str(fs[k](10)) + " " + str(fs[0](10)));
+
+    // Constraints met by base types, enumerations, tuples, objects.
+    io.print(str(count([1, 2, 1], 1)) + " " + str(count(["a", "b"], "c")) + " " + str(count([Suit.Hearts, Suit.Hearts], Suit.Hearts)));
+    io.print(str(count([(a: 1, b: "x"), (a: 1, b: "x")], (a: 1, b: "x"))));
+    io.print(str(count([Card(1), Card(2), Card(1)], Card(1))));
+    io.print(str(distinct([3, 3, 4])) + " " + str(distinct([Card(5), Card(5)])) + " " + str(distinct([(q: 'a', r: true), (q: 'a', r: false)])));
+    io.print(show([1, 2]) + " / " + show([1.5, 2.5]) + " / " + show([Card(3)]) + " / " + show([true]) + " / " + show([Suit.Spades]));
+    io.print(same_text(3, 3) + "; " + same_text(Card(1), Card(2)));
+    io.print(names([Card(1), Card(2)]));
+    ns: Named[] = [Card(7)];
+    io.print(names(ns));
+    gathered: Named[] = [];
+    gather([Card(1), Card(2)], gathered);
+    gather(ns, gathered);
+    parts: str[] = [];
+    for (n in gathered) parts.push(n.name());
+    io.print(" ".join(parts));
+    io.print(str(hash_of(42)) + " " + str(hash_of(Card(9))) + " " + str(hash_of("a") == hash_of("a")));
+    io.print(str(equal(1, 1)) + " " + str(equal("a", "b")) + " " + str(equal(Card(2), Card(2))) + " " + str(equal(Suit.Hearts, Suit.Spades)));
+    io.print(text_of(12) + " " + text_of(Card(4)) + " " + text_of('z') + " " + text_of(2.5));
+
+    // Flattened: T = int? gives int? for T?; T = int! gives int! for T!.
+    a: int? = null;
+    io.print(opt(maybe(a, true)) + " " + opt(maybe(a, false)) + " " + opt(maybe[int?](5, true)));
+    r := checked(fails());
+    if (r is Error) io.print("error: " + r.message);
+    v := checked(3) catch 0;
+    io.print(str(v));
+}

@@ -1,0 +1,3 @@
+before
+tests/t37_panic_with_capacity.mfox:7:10: panic: StrBuilder.with_capacity(-1): the capacity is negative
+[exit code: 101]

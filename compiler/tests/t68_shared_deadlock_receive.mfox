@@ -1,0 +1,27 @@
+// A receive inside a with holds the lock while it waits (§13.5): the thread that would send
+// first takes the same Shared, and waits for it. Every thread waits: the deadlock is reported where
+// the main thread waits, in its receive inside the with. The channel go lets the thread start only
+// once the main thread holds the lock.
+import io;
+import thread;
+
+class Log(Sendable) {
+    lines: str[] = [];
+}
+
+def main() {
+    log := thread.Shared(Log());
+    go := thread.Channel[bool](1);
+    ch := thread.Channel[str](0);
+    t := thread.start(def() {
+        go.receive();
+        log.with(def(l: Log) { l.lines.push("sending"); });
+        ch.send("hello");
+    });
+    log.with(def(l: Log) {
+        go.send(true);
+        io.print("waiting");
+        if (m := ch.receive()) l.lines.push(m);
+    });
+    t.join();
+}

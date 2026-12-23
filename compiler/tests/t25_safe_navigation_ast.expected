@@ -1,0 +1,4 @@
+def main()
+  var a := (?. (?. p weapon) name)
+  (call (?. (?. p weapon) hit) 1 (call f x))
+  var b := (== (. (?. p weapon) name) "x")

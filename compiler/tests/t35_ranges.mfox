@@ -1,0 +1,56 @@
+// Ranges in a for (§6.4): a..b without b, a..=b with b, char bounds, bounds evaluated once,
+// 10..0 and 3..3 empty, a..=max without overflow, the weakest precedence (0..n - 1), break and
+// continue, a new variable on each turn (captured by a lambda).
+import io;
+
+type Getter = () -> int;
+
+calls: int = 0;
+
+def bound(n: int) -> int {
+    calls += 1;
+    return n;
+}
+
+def main() {
+    s := 0;
+    for (k in 0..bound(5)) s += k;
+    io.print(str(s) + " " + str(calls));
+    parts: str[] = [];
+    for (k in 1..=bound(4)) parts.push(str(k));
+    io.print(", ".join(parts) + " " + str(calls));
+
+    for (k in 10..0) io.print("never");
+    for (k in 3..3) io.print("never");
+    for (k in 3..=3) io.print("once: " + str(k));
+    for (k in -2..1) io.print(str(k));
+
+    max := 9223372036854775807;
+    n := 0;
+    for (k in max - 2..=max) n += 1;
+    min := -max - 1;
+    for (k in min..min + 2) n += 1;
+    io.print("to the limits: " + str(n));
+
+    letters := StrBuilder();
+    for (c in 'a'..='e') letters.add(c);
+    for (c in 'x'..'z') letters.add(c);
+    io.print(str(letters));
+
+    m := 4;
+    last := 0;
+    for (k in 0..m - 1) last = k;            // 0..(m - 1)
+    io.print(str(last));
+
+    for (k in 0..10) {
+        if (k == 2) continue;
+        if (k == 5) break;
+        io.print("k" + str(k));
+    }
+
+    getters: Getter[] = [];
+    for (k in 0..3) getters.push(def() => k * 10);
+    total := 0;
+    for (g in getters) total += g();
+    io.print(str(total));
+}

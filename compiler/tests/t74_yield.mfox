@@ -1,0 +1,15 @@
+// 'yield' is reserved for the generators of a later version (§3.4): a contextual keyword could not
+// work ('yield(x);' would also be a call). Each use is refused once, without other errors.
+import io;
+
+class Gen {
+    yield: int = 0;
+    def __init__(self) {}
+}
+
+def yield(x: int) -> int { return x; }
+
+def main() {
+    g := Gen();
+    io.print(g.yield);
+}

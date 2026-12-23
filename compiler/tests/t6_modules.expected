@@ -1,0 +1,16 @@
+Ana (100)
+mage Merlin (100)
+paladin Arthur (100), foi 3
+[Bob] (100)
+mana : 10
+Arthur n'est pas un mage
+compteur : 4, 4
+compteur : 101
+Arthur a l'épée
+erreur : nom vide
+chargé : Zoé
+secret : 42
+[fin]
+vivants : 0
+tests/jeu/joueur.mfox:40:14: panic: division by zero
+[exit code: 101]

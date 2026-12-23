@@ -1,0 +1,16 @@
+error: 'self' cannot be captured yet: field 'q' has no value yet
+  --> tests/t23_init_capture_errors.mfox:12:27
+   |
+12 |         self.f = def() => self.n;              // q has no value yet
+   |                           ^^^^ capturing self in a lambda or a nested function uses it: fill the fields without a default value first (mfox doc ref-classes)
+error: 'self' cannot be captured yet: field 'q' has no value yet
+  --> tests/t23_init_capture_errors.mfox:24:23
+   |
+24 |         k := def() => self.q;                  // q is empty on one path
+   |                       ^^^^ capturing self in a lambda or a nested function uses it: fill the fields without a default value first (mfox doc ref-classes)
+error: 'self' cannot be captured yet: field 'q' has no value yet
+  --> tests/t23_init_capture_errors.mfox:32:35
+   |
+32 |         def later() -> Q { return self.q; }    // the nested function also captures self
+   |                                   ^^^^ capturing self in a lambda or a nested function uses it: fill the fields without a default value first (mfox doc ref-classes)
+[exit code: 1]

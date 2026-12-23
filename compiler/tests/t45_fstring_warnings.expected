@@ -1,0 +1,20 @@
+warning: this string contains {life}: write f"…" to insert it
+ --> tests/t45_fstring_warnings.mfox:9:14
+  |
+9 |     io.print("Life: {life}");
+  |              ^^^^^^^^^^^^^^ a plain string shows its braces as they are (mfox doc strings)
+warning: this string contains {count}: write f"…" to insert it
+  --> tests/t45_fstring_warnings.mfox:10:14
+   |
+10 |     io.print("count: {count}");
+   |              ^^^^^^^^^^^^^^^^ a plain string shows its braces as they are (mfox doc strings)
+warning: f"…" without {…}: remove the f
+  --> tests/t45_fstring_warnings.mfox:11:14
+   |
+11 |     io.print(f"no braces here");
+   |              ^^^^^^^^^^^^^^^^^ a string that inserts nothing is written "…" (mfox doc strings)
+Life: {life}
+count: {count}
+no braces here
+{"kind": "x"} { ptr, ptr } {unknown} {} {life
+Life: 10 {life}

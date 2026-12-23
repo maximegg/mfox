@@ -1,0 +1,5 @@
+// Syntax errors when renaming a C function (§14).
+def f as g() {}                                    // only a C function can be renamed
+extern def puts as (s: cstr) -> i32;               // a name is expected after 'as'
+extern def as(x: i32) -> i32;                      // a C function named "as"
+extern def as as as_(x: i32) -> i32;

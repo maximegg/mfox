@@ -1,0 +1,5 @@
+// options: --dump-ast
+def main() {
+    if (e := f()) g(e); else if (h := f()) g(h);
+    while (l := f()) g(l);
+}

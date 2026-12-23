@@ -1,0 +1,12 @@
+// Ranges in a for (§6.4): bounds that are not int or char, bounds of different types, the form
+// for (k, x in a..b), the loop variable assigned.
+import io;
+
+def main() {
+    for (k in 0.5..2.5) {}
+    for (k in "a".."c") {}
+    for (k in 0..'c') {}
+    for (k, x in 0..3) {}
+    for (k in 0..3) k = 5;
+    io.print("x");
+}

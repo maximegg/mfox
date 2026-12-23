@@ -1,0 +1,14 @@
+// Generics (§4.5): what the parser refuses. No generic method (a virtual method cannot be copied
+// for each type), no generic C function, at least one type parameter.
+class Pile[T] {
+    cells: T[] = [];
+    def map[U](self, f: (T) -> U) -> U[] { return []; }
+}
+
+extern def abs[T](x: int) -> int;
+
+def none[]() {}
+
+def bad[T: ](x: T) {}
+
+def main() {}

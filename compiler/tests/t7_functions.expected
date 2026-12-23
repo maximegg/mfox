@@ -1,0 +1,15 @@
+42
+0:1, 1:4, 2:9
+3
+49
+81
+pipeline: 72
+25
+say: ok
+no hover for ok
+say: ok (hover)
+say: direct
+maybe is null
+say: now set
+4
+say: declared without a value

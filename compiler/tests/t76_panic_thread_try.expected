@@ -1,0 +1,2 @@
+tests/t76_panic_thread_try.mfox:13:29: panic: this thread returned an error that was never read (Error): worker 1 failed; it was freed while the try of tests/t76_panic_thread_try.mfox:16 returned another error (Error): worker 0 failed
+[exit code: 101]

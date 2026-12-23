@@ -1,0 +1,89 @@
+// Refusals of match (§6.9) and of sealed classes (§9.5).
+import io;
+import sealed.base;
+
+enum Color { Red, Green, Blue }
+enum Day { Mon, Tue, Wed, Thu, Fri, Sat, Sun, Holiday }
+
+sealed class Animal {}
+class Cat(Animal) {}
+class Dog(Animal) {}
+class Puppy(Dog) {}
+class Open {}
+class Sub(Open) {}
+
+class Outside(base.Base) {}            // a direct subclass in another module
+class Deeper(base.Inside) {}           // allowed: Inside is not sealed
+
+def load() -> int! { return 1; }
+def ratio() -> float { return 0.5; }
+
+def kinds(a: Animal, x: Animal?) {
+    match (a) {                         // a sealed class: missing subclasses
+        is Cat => {}
+    }
+    match (x) {                         // T?: null is a case too
+        is Cat, is Dog => {}
+    }
+    match (a) {
+        is Cat => {}
+        is Dog => {}
+        else => {}                      // warning: never reached
+    }
+    while (true) {
+        match (a) {
+            is Cat => break;            // warning: the habit of C
+            else => {}
+        }
+        break;
+    }
+    match (a) {
+        is Cat => break;                // error, with a note
+        else => {}
+    }
+}
+
+def main() {
+    a := Animal();                      // a sealed class is not instantiated
+    c := Color.Red;
+    match (c) {                         // missing cases
+        Color.Red => io.print("red");
+    }
+    kinds(Cat(), null);
+    match (Sub()) {                     // a class that is not sealed needs else
+        is Sub => {}
+    }
+    match (3) {                         // an int needs else
+        1 => {}
+    }
+    match (load()) { else => {} }       // a T!
+    match (ratio()) { else => {} }      // a float
+    match (Dog()) {
+        is Dog => {}
+        is Puppy => {}                  // never reached
+        else => {}
+    }
+    match (c) {
+        Color.Red, Color.Green => {}
+        Color.Red => {}                 // never reached
+        else => {}
+    }
+    n := 2;
+    match (5) {
+        n => {}                         // not a constant
+        else => {}
+    }
+    match (c) {
+        else => {}                      // else not last
+        Color.Red => {}
+    }
+    match (true) { true => {} false => {} }
+    match (c) { Color.Red => {} "red" => {} else => {} }
+    match (c) { null => {} else => {} }
+    match (n) { is Cat => {} else => {} }
+    match (Day.Mon) { Day.Mon => {} }   // a long list is cut
+    match (Dog()) {
+        is Puppy, Dog => {}             // the second pattern without its 'is'
+        else => {}
+    }
+}

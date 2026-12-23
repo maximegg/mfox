@@ -1,0 +1,161 @@
+3:1     integer       42
+3:4     integer       1_000_000  = 1000000
+3:14    integer       0xFF  = 255
+3:19    integer       0XFF  = 255
+3:24    integer       0x_FF  = 255
+3:30    integer       0xdead_BEEF  = 3735928559
+3:42    integer       0
+4:1     float         3.14
+4:6     float         0.5
+4:10    float         1e10  = 10000000000.0
+4:15    float         2.5e-3  = 0.0025
+4:22    float         1_000.5  = 1000.5
+4:30    float         6E+2  = 600.0
+5:1     constant      true
+5:6     constant      false
+5:12    constant      null
+6:1     string        "Bonjour\n"  (8 bytes)
+6:13    string        ""  (0 byte)
+6:16    string        "tab\tguillemet\"apostrophe\'barre\\nul\0"  (35 bytes)
+6:59    string        "accents : dégâts ✓"  (22 bytes)
+7:1     char          'a'  = U+0061
+7:5     char          '\n'  = U+000A
+7:10    char          '\''  = U+0027
+7:15    char          '"'  = U+0022
+7:19    char          'é'  = U+00E9
+7:23    char          '✓'  = U+2713
+7:27    char          '\0'  = U+0000
+8:1     punctuation   [
+8:2     integer       1
+8:3     punctuation   ,
+8:5     integer       2
+8:6     punctuation   ,
+8:8     integer       3
+8:9     punctuation   ]
+8:11    punctuation   [
+8:12    punctuation   ]
+9:1     identifier    t
+9:2     punctuation   .
+9:3     identifier    len
+9:7     integer       1
+9:8     punctuation   .
+9:9     identifier    len
+12:1    keyword       if
+12:4    keyword       else
+12:9    keyword       while
+12:15   keyword       for
+12:19   keyword       return
+12:26   keyword       break
+12:32   keyword       continue
+12:41   keyword       match
+13:1    keyword       try
+13:5    keyword       catch
+13:11   keyword       is
+14:1    keyword       def
+14:5    keyword       class
+14:11   keyword       enum
+14:16   identifier    type
+14:21   keyword       const
+14:27   keyword       static
+14:34   keyword       extern
+15:1    keyword       import
+15:8    identifier    from
+15:13   identifier    as
+15:16   keyword       self
+15:21   keyword       super
+16:1    base type     int
+16:5    base type     float
+16:11   base type     bool
+16:16   base type     char
+16:21   base type     byte
+16:26   base type     str
+16:30   base type     Null
+17:1    raw type      ptr
+17:5    raw type      cstr
+17:10   raw type      i8
+17:13   raw type      i16
+17:17   raw type      i32
+17:21   raw type      i64
+17:25   raw type      u8
+17:28   raw type      u16
+17:32   raw type      u32
+17:36   raw type      u64
+17:40   raw type      usize
+17:46   raw type      f32
+17:50   raw type      f64
+18:1    identifier    Error
+18:7    identifier    panic
+18:13   identifier    Joueur
+18:20   identifier    _vie
+18:25   identifier    __id
+18:30   identifier    __init__
+18:39   identifier    x1
+18:42   identifier    _
+19:1    operator      +
+19:3    operator      -
+19:5    operator      *
+19:7    operator      /
+19:9    operator      %
+19:11   operator      ==
+19:14   operator      !=
+19:17   operator      <
+19:19   operator      <=
+19:22   operator      >
+19:24   operator      >=
+19:27   operator      &&
+19:30   operator      ||
+19:33   operator      !
+19:35   operator      &
+19:37   operator      |
+19:39   operator      ^
+19:41   operator      ~
+19:43   operator      <<
+19:46   operator      >>
+20:1    operator      =
+20:3    operator      +=
+20:6    operator      -=
+20:9    operator      *=
+20:12   operator      /=
+20:15   operator      %=
+20:18   operator      :=
+20:21   operator      :
+20:23   operator      ->
+20:26   operator      ?
+20:28   operator      =>
+20:31   operator      ::
+20:34   punctuation   ...
+21:1    punctuation   .
+21:3    punctuation   ,
+21:5    punctuation   ;
+21:7    punctuation   (
+21:9    punctuation   )
+21:11   punctuation   [
+21:13   punctuation   ]
+21:15   punctuation   {
+21:17   punctuation   }
+22:1    identifier    a
+22:2    operator      <<
+22:4    operator      =
+22:5    identifier    b
+22:7    identifier    x
+22:8    operator      :=
+22:10   operator      -
+22:11   integer       1
+22:13   identifier    a
+22:14   operator      ->
+22:16   identifier    b
+22:18   identifier    c
+22:19   operator      ==
+22:21   identifier    d
+22:23   identifier    e
+22:24   operator      !=
+22:26   identifier    f
+23:1    identifier    Joueur
+23:7    operator      ?
+23:8    operator      !
+23:10   identifier    T
+23:11   operator      ?
+23:12   punctuation   [
+23:13   punctuation   ]
+23:14   operator      ?
+24:1    end

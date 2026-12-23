@@ -1,0 +1,66 @@
+error: math.max compares two T, which have no order
+ --> tests/t40_math_errors.mfox:8:38
+  |
+8 | def any[T](a: T, b: T) -> T { return math.max(a, b); }
+  |                                      ^^^^^^^^^^^^^^ constrain it: [T: Comparable] (mfox doc interfaces)
+error: math.max takes two arguments: math.max(a, b)
+  --> tests/t40_math_errors.mfox:11:10
+   |
+11 |     a := math.max(1);
+   |          ^^^^^^^^^^^
+error: math.min takes two arguments: math.min(a, b)
+  --> tests/t40_math_errors.mfox:12:10
+   |
+12 |     b := math.min(1, 2, 3);
+   |          ^^^^^^^^^^^^^^^^^
+error: math.max compares two values of the same type, not an int and a float
+  --> tests/t40_math_errors.mfox:13:10
+   |
+13 |     c := math.max(1, 2.5);
+   |          ^^^^^^^^^^^^^^^^
+error: math.max compares two Plain, which have no order
+  --> tests/t40_math_errors.mfox:14:10
+   |
+14 |     d := math.max(Plain(), Plain());
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^ implement Comparable: def __cmp__(readonly self, other: readonly Plain) -> int (mfox doc interfaces)
+error: math.max compares two int[], which have no order
+  --> tests/t40_math_errors.mfox:15:10
+   |
+15 |     e := math.max([1], [2]);
+   |          ^^^^^^^^^^^^^^^^^^ an int, a float, or a type that is Comparable (mfox doc interfaces)
+error: math.min compares two int?, which have no order
+  --> tests/t40_math_errors.mfox:16:10
+   |
+16 |     f := math.min(maybe(), maybe());
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^ check '!= null' first, or give a default value with '??' (mfox doc ref-operators)
+error: math.abs takes an int or a float, not a str
+  --> tests/t40_math_errors.mfox:17:19
+   |
+17 |     g := math.abs("x");
+   |                   ^^^
+error: math.floor rounds a float, not an int
+  --> tests/t40_math_errors.mfox:18:21
+   |
+18 |     h := math.floor(3);
+   |                     ^ it is already an int
+error: math.round rounds a float, not a str
+  --> tests/t40_math_errors.mfox:19:21
+   |
+19 |     i := math.round("2.5");
+   |                     ^^^^^
+error: math.max is compiled for each type: it is not a value (mfox doc std-math)
+  --> tests/t40_math_errors.mfox:20:10
+   |
+20 |     j := math.max;
+   |          ^^^^^^^^ write a lambda: def(a, b) => math.max(a, b)
+error: math.abs is compiled for each type: it is not a value (mfox doc std-math)
+  --> tests/t40_math_errors.mfox:21:10
+   |
+21 |     k := math.abs;
+   |          ^^^^^^^^ write a lambda: def(x) => math.abs(x)
+error: math.max compares two bool, which have no order
+  --> tests/t40_math_errors.mfox:22:10
+   |
+22 |     l := math.max(true, false);
+   |          ^^^^^^^^^^^^^^^^^^^^^ an int, a float, or a type that is Comparable (mfox doc interfaces)
+[exit code: 1]

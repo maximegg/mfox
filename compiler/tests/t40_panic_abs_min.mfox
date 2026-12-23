@@ -1,0 +1,9 @@
+// math.abs of the smallest int: its opposite is not an int, a panic (§13.2).
+import io;
+import math;
+
+def main() {
+    smallest := -9223372036854775807 - 1;
+    io.print(str(math.abs(smallest + 1)));
+    io.print(str(math.abs(smallest)));
+}

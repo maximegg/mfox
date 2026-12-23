@@ -1,0 +1,16 @@
+error: d can still be a FileError: add 'd is io.FileError' or 'd is Error'
+  --> tests/t39_library_errors_names.mfox:10:15
+   |
+10 |     os.remove(d) catch null;                              // io is not imported: the note says so
+   |               ^ FileError lives in io: add 'import io;'
+error: r can still be a RunError: add 'r is RunError' or 'r is Error'
+  --> tests/t39_library_errors_names.mfox:14:15
+   |
+14 |     print(str(r));                                        // RunError, imported by name: no prefix
+   |               ^ the errors 'r' can hold: os.RunError (mfox doc errors)
+error: n can still be a ParseError: add 'n is ParseError' or 'n is Error'
+  --> tests/t39_library_errors_names.mfox:18:11
+   |
+18 |     print(n);                                             // ParseError: no prefix
+   |           ^ the errors 'n' can hold: ParseError (mfox doc errors)
+[exit code: 1]

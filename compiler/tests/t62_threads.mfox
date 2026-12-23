@@ -1,0 +1,213 @@
+// Threads and channels (§13.5): start, join, a Channel with or without capacity, for (x in ch),
+// close, the copies (sharing and cycles kept, the original untouched), the values that can be sent,
+// a thread that returns nothing or a T!, and the wait at the end of the block.
+import io;
+import json;
+import thread;
+from thread import Channel, Thread;
+
+extern def mfox_live_objects() -> i64;
+extern def mfox_collect();
+
+class Point(Sendable) {
+    x: int;
+    y: int;
+    def __init__(self, x: int, y: int) {
+        self.x = x;
+        self.y = y;
+    }
+}
+
+// A subclass of a Sendable class: copied with its own fields, as itself.
+class Named(Point) {
+    name: str;
+    def __init__(self, x: int, y: int, name: str) {
+        super.__init__(x, y);
+        self.name = name;
+    }
+}
+
+interface Shape(Sendable) {
+    def area(self) -> int;
+}
+
+class Square(Shape) {
+    side: int;
+    def __init__(self, side: int) { self.side = side; }
+    def area(self) -> int { return self.side * self.side; }
+}
+
+class Node(Sendable) {
+    name: str;
+    next: Node? = null;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+enum Color { Red, Green }
+
+def square(x: int) -> int { return x * x; }
+
+def parse(s: str) -> int! {
+    return try s.to_int();
+}
+
+def basics() {
+    n := 7;
+    t := thread.start(def() => n * 6);
+    io.print(f"join: {t.join()}");
+    q := thread.start(def() => square(9));
+    io.print(f"named function captured nothing: {q.join()}");
+
+    // a thread that returns nothing: Thread[Null]
+    done := Channel[str](1);
+    w := thread.start(def() { done.send("worked"); });
+    w.join();
+    io.print(done.receive() ?? "?");
+
+    // T!: the error is read with join
+    ok := thread.start(def() => parse("12"));
+    bad := thread.start(def() => parse("x"));
+    io.print(f"parse: {ok.join() catch -1} {bad.join() catch -1}");
+}
+
+def channels() {
+    // with a capacity: the producer runs ahead; for (x in ch) until closed and empty
+    ch := Channel[str](2);
+    words := ["a", "bb", "ccc"];
+    p := thread.start(def() {
+        for (x in words) ch.send(x + "!");
+        ch.close();
+    });
+    for (s in ch) io.print(s);
+    p.join();
+    io.print(f"after close: {ch.receive() ?? "null"}");
+
+    // without capacity: each send waits for its receive
+    sync := Channel[int](0);
+    total := thread.start(def() -> int {
+        sum := 0;
+        for (x in sync) sum += x;
+        return sum;
+    });
+    for (i := 1; i <= 100; i += 1) sync.send(i);
+    sync.close();
+    io.print(f"sum: {total.join()}");
+
+    // a channel sent to a thread, which answers on it
+    replies := Channel[Channel[int]](1);
+    server := thread.start(def() {
+        for (back in replies) {
+            back.send(40 + 2);
+            back.close();
+        }
+    });
+    mine := Channel[int](1);
+    replies.send(mine);
+    io.print(f"answer on a channel sent: {mine.receive() ?? -1}");
+    replies.close();
+    server.join();
+}
+
+def copies() {
+    // the sharing inside a value is kept, and its cycles; the original is not touched
+    a := Node("a");
+    b := Node("b");
+    a.next = b;
+    b.next = a;
+    pair := [a, b, a];
+    nodes := Channel[Node[]](1);
+    nodes.send(pair);
+    got := nodes.receive() ?? [];
+    io.print(f"shared kept: {got[0] == got[2]}, distinct from the original: {got[0] != a}");
+    if (n := got[1].next) io.print(f"cycle kept: {n == got[0]}");
+    got[0].name = "changed";
+    io.print(f"original: {a.name}");
+
+    // a subclass is copied as itself; an interface value keeps its class
+    points := Channel[Point](1);
+    points.send(Named(1, 2, "here"));
+    p := points.receive();
+    if (p is Named) io.print(f"subclass: {p.name} {p.x} {p.y}");
+    shapes := Channel[Shape](1);
+    shapes.send(Square(3));
+    io.print(f"interface: {shapes.receive()?.area() ?? 0}");
+
+    // containers, tuples, options, enumerations, StrBuilder
+    data := Channel[(m: {str: int[]}, c: Color, f: float?, s: str?)](1);
+    data.send(({"one": [1], "two": [2, 2]}, Color.Green, 2.5, null));
+    if (d := data.receive()) {
+        m, c, f, s := d;
+        io.print(f"tuple: {m} {c} {f ?? 0.0} {s ?? "null"}");
+    }
+    docs := Channel[json.Json](1);
+    doc := json.parse("{\"a\": [1, 2.5, null, true], \"b\": {\"c\": \"d\"}}") catch json.JNull();
+    docs.send(doc);
+    if (back := docs.receive()) io.print(f"json: {back} equal {back == doc}");
+    buffers := Channel[StrBuilder[]](1);
+    sb := StrBuilder();
+    sb.add("ab");
+    buffers.send([sb, sb]);
+    if (bs := buffers.receive()) {
+        bs[0].add("c");
+        io.print(f"builder: {bs[1]} (original {sb})");
+    }
+}
+
+// Several threads at once, kept in an array: each one sums a part.
+def squares(numbers: int[]) -> int {
+    workers: Thread[int][] = [];
+    for (part in [numbers[..numbers.len / 2], numbers[numbers.len / 2..]]) {
+        workers.push(thread.start(def() -> int {
+            s := 0;
+            for (x in part) s += x * x;
+            return s;
+        }));
+    }
+    total := 0;
+    for (w in workers) total += w.join();
+    return total;
+}
+
+// Threads that return nothing: Thread[Null], waited for when the array is freed.
+def silent(results: Channel[int]) {
+    workers: Thread[Null][] = [];
+    for (k := 1; k <= 3; k += 1) {
+        n := k;
+        workers.push(thread.start(def() { results.send(n * 100); }));
+    }
+}
+
+def several_silent() {
+    results := Channel[int](3);
+    silent(results);
+    results.close();
+    sum := 0;
+    for (r in results) sum += r;
+    io.print(f"silent threads: {sum}");
+}
+
+// The Thread is freed at the end of its block: the function waits there for the thread.
+def waits_at_end(log: Channel[str]) {
+    t := thread.start(def() { log.send("thread done"); });
+    log.send("block ends");
+}
+
+def end_of_block() {
+    log := Channel[str](2);
+    waits_at_end(log);
+    first := log.receive() ?? "";
+    second := log.receive() ?? "";
+    io.print(if (first < second) first + ", " + second else second + ", " + first);
+}
+
+def main() {
+    start := mfox_live_objects();
+    basics();
+    channels();
+    copies();
+    end_of_block();
+    io.print(f"squares: {squares([1, 2, 3, 4, 5])}");
+    several_silent();
+    mfox_collect();                // the cycles a <-> b, here and their copies
+    io.print("live objects: " + str(mfox_live_objects() - start));
+}

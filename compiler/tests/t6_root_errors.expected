@@ -1,0 +1,11 @@
+error: module 'jeu.outils' not found
+ --> tests/t6_root_errors.mfox:3:8
+  |
+3 | import jeu.outils;
+  |        ^^^^^^^^^^ searched in the --root directory, then in the standard library (mfox doc modules)
+error: module 'cycle.a' not found
+ --> tests/t6_root_errors.mfox:4:8
+  |
+4 | import cycle.a;
+  |        ^^^^^^^ searched in the --root directory, then in the standard library (mfox doc modules)
+[exit code: 1]

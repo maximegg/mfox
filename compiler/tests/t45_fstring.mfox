@@ -1,0 +1,62 @@
+// f"…" (§7.7): any expression between the braces, the types of str(x) with the same text, {{ and
+// }}, the formats checked at compile time, the rounding of the text of str(x) (halves away from
+// zero), b.add(f"…") written directly into b.
+import io;
+import math;
+
+enum Suit { Hearts, Spades }
+
+class Card(Printable) {
+    rank: int;
+    def __init__(self, rank: int) { self.rank = rank; }
+    def __str__(readonly self) -> str { return "card " + str(self.rank); }
+}
+
+def total[T: Printable](x: T) -> str { return f"<{x}>"; }
+
+def main() {
+    // any expression
+    n := 3;
+    duration := 1.23456;
+    name: str? = null;
+    io.print(f"{n} file{if (n == 1) "" else "s"} in {duration:.2} s");
+    io.print(f"{name ?? "anonymous"} {n * 2 + 1} {", ".join(["a", "b"])} {[1, 2, 3].len} {math.max(4, 9)}");
+    io.print(f"{{braces}} {{{n}}} }}{{ and \"quotes\"\t{'x'}");
+    io.print(f"nested: {f"[{n}]"} {total(n)} {total("s")}");
+
+    // the types of str(x), with the same text
+    io.print(f"{42} {-7} {0.1} {2.0} {1e300} {true} {'é'} {byte(255)} {Suit.Spades} {Card(7)} {math.NAN} {-math.INF}");
+    b := StrBuilder();
+    b.add("built");
+    io.print(f"{b} {str(b)}");
+
+    // the rounding table of §7.7: the text of str(x), halves away from zero
+    io.print(f"{2.675:.2} {1.005:.2} {0.1 + 0.2:.2} {2.5:.0}");
+    io.print(f"{9.995:.2} {0.1:.20} {-2.5:.0} {0.005:.2} {0.0049:.2} {-0.001:.2} {99.5:.0} {0.0:.3}");
+    io.print(f"{1e16:.2} {123.456:.1} {1e-7:.10} {-0.0:.1} {math.INF:.2} {math.NAN:.2}");
+    io.print(f"{12345.0:e} {12345.0:.3e} {9.9996:.3e} {0.000123:.1e} {2.5:.0e} {-1.25:.1e} {0.0:e}");
+
+    // width, alignment, sign, zeros
+    io.print(f"[{42:5}] [{42:<5}] [{42:^5}] [{42:>5}] [{-42:05}] [{42:+}] [{0:+}] [{3.14159:+08.2}]");
+    io.print(f"[{"ab":5}] [{"ab":>5}] [{"ab":^5}] [{"ab":^6}] [{"Zoé":>5}] [{"long text":3}]");
+    io.print(f"[{true:>6}] [{'c':^3}] [{Suit.Hearts:<8}] [{Card(1):>8}] [{b:>7}]");
+
+    // hexadecimal and binary: a negative keeps its sign
+    io.print(f"{255:x} {255:X} {5:b} {-42:x} {-42:b} {byte(16):x} {-9223372036854775807 - 1:x} {0:b}");
+    io.print(f"[{255:08x}] [{-255:>6X}]");
+
+    // f"{s}" alone, and an f-string in a StrBuilder
+    s := "alone";
+    io.print(f"{s}");
+    b.clear();
+    for (i := 0; i < 3; i += 1) b.add(f"{i}:{i * i:>2};");
+    b.add_line(f" end {n}");
+    b.add(f"{b}");
+    io.write(str(b));
+
+    // an f-string that grows past its first estimate
+    long := StrBuilder();
+    for (i := 0; i < 50; i += 1) long.add("x");
+    big := f"{long}{long}{long}{long}|{str(long)}";
+    io.print(str(big.len));
+}

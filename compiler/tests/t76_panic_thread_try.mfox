@@ -1,0 +1,25 @@
+// A try returns the error of the first thread; the other Threads, freed without join, panic with
+// their own error (§13.5). The panic names the error that the try was returning: it is not lost.
+import io;
+import thread;
+
+def work(k: int) -> int! {
+    if (k < 2) return Error(f"worker {k} failed");
+    return k;
+}
+
+def all() -> int! {
+    ts: thread.Thread[int!][] = [];
+    for (k in 0..3) ts.push(thread.start(def() => work(k)));
+    total := 0;
+    for (t in ts) {
+        seen := try t.join();
+        total += seen;
+    }
+    return total;
+}
+
+def main() {
+    r := all();
+    io.print("not reached");
+}

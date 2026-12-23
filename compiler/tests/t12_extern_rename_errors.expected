@@ -1,0 +1,16 @@
+error: C function 'strlen' is already declared with another signature
+ --> tests/t12_extern_rename_errors.mfox:3:12
+  |
+3 | extern def strlen as size(s: cstr) -> i64;         // rename.c declares strlen with another signature
+  |            ^^^^^^ a C function has only one signature: use the one of tests/rename/c.mfox, line 2 (mfox doc ref-ffi)
+error: '_abs': a name starting with '_' is only allowed inside a class (mfox doc ref-lexical)
+ --> tests/t12_extern_rename_errors.mfox:4:19
+  |
+4 | extern def abs as _abs(x: i32) -> i32;             // the mfox name follows the rules of mfox names
+  |                   ^^^^ '_' and '__' mark the visibility of class members
+error: 'getenv' is not declared
+ --> tests/t12_extern_rename_errors.mfox:7:5
+  |
+7 |     getenv("x");                                   // the C name is not visible
+  |     ^^^^^^
+[exit code: 1]

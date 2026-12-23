@@ -1,0 +1,6 @@
+error: '+' between a str and an int
+ --> tests/t20_concat_chain_errors.mfox:7:33
+  |
+7 |         self.terminate("br i1 " + present + ", label %L" + str(lyes) + ", label %L" + str(absent));
+  |                                 ^ convert first with str(…): "a" + str(5) (mfox doc ref-operators)
+[exit code: 1]

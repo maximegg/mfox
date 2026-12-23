@@ -1,0 +1,7 @@
+// s[..b] with b inside a character panics too (§4.2).
+import io;
+
+def main() {
+    s := "aé";
+    io.print(s[..2]);
+}

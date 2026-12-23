@@ -1,0 +1,35 @@
+// After 'from math import …', the call is still the decree, compiled for the type of its arguments,
+// never the float body written in lib/math.mfox (§13.2).
+import io;
+from math import max, min, abs, round;
+
+class Version(Comparable) {
+    major: int;
+    minor: int;
+    def __init__(self, major: int, minor: int) {
+        self.major = major;
+        self.minor = minor;
+    }
+    def __eq__(readonly self, other: readonly Version) -> bool { return self.major == other.major && self.minor == other.minor; }
+    def __cmp__(readonly self, other: readonly Version) -> int {
+        if (self.major != other.major) return self.major - other.major;
+        return self.minor - other.minor;
+    }
+}
+
+def main() {
+    n: int = max(1, 2);                 // an int: the float body would give 2.0, refused here
+    io.print(str(n));
+    io.print(str(max(1, 2) / 2));       // integer division: 1
+    io.print(str(min(7, -3) % 2));      // % on an int
+    io.print(max("a", "b"));
+    io.print(min("pear", "apple"));
+    io.print(str(max('x', 'y')));
+    v := max(Version(1, 4), Version(1, 10));
+    io.print(str(v.major) + "." + str(v.minor));
+    k: int = abs(-5);
+    io.print(str(k));
+    io.print(str(abs(-2.5)));
+    r: int = round(2.5);
+    io.print(str(r));
+}

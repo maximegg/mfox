@@ -1,0 +1,91 @@
+error: t.contains(x) compares two cells with ==, which does not compare two T
+ --> tests/t38_str_array_operations_errors.mfox:4:43
+  |
+4 | def any[T](t: T[], x: T) -> bool { return t.contains(x); }
+  |                                           ^^^^^^^^^^^^^ constrain it: [T: Equatable] (mfox doc interfaces)
+error: there is no method 'has': use contains
+ --> tests/t38_str_array_operations_errors.mfox:8:12
+  |
+8 |     x := d.has("a");
+  |            ^^^ one name everywhere: d.contains(k), t.contains(x), s.contains(sub) (mfox doc interfaces)
+error: there is no method 'has': use contains
+ --> tests/t38_str_array_operations_errors.mfox:9:12
+  |
+9 |     f := d.has;
+  |            ^^^ one name everywhere: d.contains(k), t.contains(x), s.contains(sub) (mfox doc interfaces)
+error: there is no method 'index': use find
+  --> tests/t38_str_array_operations_errors.mfox:11:12
+   |
+11 |     i := t.index(2);
+   |            ^^^^^ t.find(x) gives the position or null, like s.find(sub) (mfox doc ref-types)
+error: t.contains(x) compares two cells with ==, which does not compare two StrBuilder[]
+  --> tests/t38_str_array_operations_errors.mfox:13:10
+   |
+13 |     a := grid.contains(grid[0]);
+   |          ^^^^^^^^^^^^^^^^^^^^^^ compare their texts: 'str(a) == str(b)' (mfox doc ref-types)
+error: t.find(x) compares two cells with ==, which does not compare two StrBuilder
+  --> tests/t38_str_array_operations_errors.mfox:15:10
+   |
+15 |     p := builders.find(builders[0]);
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^ compare their texts: 'str(a) == str(b)' (mfox doc ref-types)
+error: t.contains(x) compares two cells with ==, which does not compare two (int) -> int
+  --> tests/t38_str_array_operations_errors.mfox:17:10
+   |
+17 |     c := funcs.contains(funcs[0]);
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^ two functions are not compared
+error: contains takes a single argument, the value to look for: t.contains(x)
+  --> tests/t38_str_array_operations_errors.mfox:18:10
+   |
+18 |     u := t.contains();
+   |          ^^^^^^^^^^^^
+error: find takes a single argument, the value to look for: t.find(x)
+  --> tests/t38_str_array_operations_errors.mfox:19:10
+   |
+19 |     v := t.find(1, 2);
+   |          ^^^^^^^^^^^^
+error: argument of contains: expected an int, but this value has type str
+  --> tests/t38_str_array_operations_errors.mfox:20:21
+   |
+20 |     w := t.contains("1");
+   |                     ^^^
+error: reverse() takes no argument
+  --> tests/t38_str_array_operations_errors.mfox:21:5
+   |
+21 |     t.reverse(1);
+   |     ^^^^^^^^^^^^
+error: reverse is a method: it must be called
+  --> tests/t38_str_array_operations_errors.mfox:22:10
+   |
+22 |     r := t.reverse;
+   |          ^^^^^^^^^ write 't.reverse()'
+error: trim takes no argument: s.trim()
+  --> tests/t38_str_array_operations_errors.mfox:24:10
+   |
+24 |     k := s.trim(1);
+   |          ^^^^^^^^^
+error: replace takes two arguments: s.replace(old, new)
+  --> tests/t38_str_array_operations_errors.mfox:25:10
+   |
+25 |     l := s.replace("a");
+   |          ^^^^^^^^^^^^^^
+error: argument of replace: expected a str, but this value has type int
+  --> tests/t38_str_array_operations_errors.mfox:26:20
+   |
+26 |     m := s.replace(1, "b");
+   |                    ^ no implicit conversion: write str(…) (mfox doc ref-types)
+error: lines takes no argument: s.lines()
+  --> tests/t38_str_array_operations_errors.mfox:27:10
+   |
+27 |     n := s.lines("\n");
+   |          ^^^^^^^^^^^^^
+error: upper is a method: it must be called
+  --> tests/t38_str_array_operations_errors.mfox:28:10
+   |
+28 |     o := s.upper;
+   |          ^^^^^^^ write 's.upper()'
+error: there is no method 'has': use contains
+  --> tests/t38_str_array_operations_errors.mfox:29:12
+   |
+29 |     q := s.has("a");
+   |            ^^^ one name everywhere: d.contains(k), t.contains(x), s.contains(sub) (mfox doc interfaces)
+[exit code: 1]

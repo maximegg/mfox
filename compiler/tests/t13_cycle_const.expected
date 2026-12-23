@@ -1,0 +1,6 @@
+error: constant 'B' depends on itself: cyclebad.const_b.B -> cyclebad.const_a.A -> cyclebad.const_b.B
+ --> tests/cyclebad/const_b.mfox:2:7
+  |
+2 | const B: int = const_a.A * 2;
+  |       ^
+[exit code: 1]

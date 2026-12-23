@@ -1,0 +1,3 @@
+good: 12
+tests/t62_panic_thread_error.mfox:12:12: panic: this thread returned an error that was never read (read it with join) (ParseError): "twelve" is not an int
+[exit code: 101]

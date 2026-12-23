@@ -1,0 +1,9 @@
+palette 16
+32
+color Blue (10)
+color Green (1)
+Red!
+from_int(10): Blue
+from_int(3): null
+7
+true

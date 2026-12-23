@@ -1,0 +1,5 @@
+// Slice 6: errors while loading modules (§12.1, §12.2): module not found. (Circular imports are
+// allowed since the compiler compiles itself: see t13_cycle_*.)
+import jeu.inexistant;
+
+def main() {}

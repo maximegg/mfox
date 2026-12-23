@@ -1,0 +1,3 @@
+before
+tests/t9_panic_slice_negative.mfox:7:18: panic: slice [-1..2] out of bounds (length 3)
+[exit code: 101]

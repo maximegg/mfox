@@ -1,0 +1,3 @@
+// Panic: -x when x is the smallest int (§4.1).
+def oppose(x: int) -> int { return -x; }
+def main() -> int { return oppose(-9223372036854775808); }

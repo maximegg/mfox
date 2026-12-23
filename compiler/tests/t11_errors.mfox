@@ -1,0 +1,25 @@
+// Misused methods of an array (§4.2).
+def main() {
+    t := [1, 2];
+    t.pop(1);
+    t.insert(1);
+    t.insert(0, "x");
+    t.insert("0", 1);
+    t.remove();
+    t.remove(true);
+    t.clear(3);
+    t.push();
+    s: str = t.pop();
+    b: bool = t.remove(0);
+    n: int = t.clear();
+    f := t.pop;
+    g := t.insert;
+    t.remove;
+    t.clear;
+    t.shuffle();
+    d := {1: 2};
+    d.pop();
+    d.clear();
+    o: int[]? = null;
+    o.pop();
+}

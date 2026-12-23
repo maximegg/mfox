@@ -1,0 +1,11 @@
+usage: mfox run file.mfox
+  --strict   more warnings
+["usage: mfox run file.mfox\n  --strict   more warnings"]
+["one line, then a newline\n"]
+["a \"quoted\" word, \"\"\"three\"\"\", \t tab, 😀\njoined here"]
+["before\n\n    indented more\nafter"]
+["by tabs\n\tand one more"]
+Hello Ann,    3 {braces}
+[3, 3]! "q"
+["x3", "3"]
+3 true

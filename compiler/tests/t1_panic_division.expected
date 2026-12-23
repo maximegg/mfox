@@ -1,0 +1,2 @@
+tests/t1_panic_division.mfox:2:47: panic: division by zero
+[exit code: 101]

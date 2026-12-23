@@ -1,0 +1,31 @@
+warning: all the cells hold the same object: repeating copies the reference, not the object
+  --> tests/t7_repetition.mfox:40:13
+   |
+40 |     same := [Cell()] * 3;
+   |             ^^^^^^^^^^^^ for distinct cells, fill the array in a loop with push (mfox doc ref-operators)
+warning: all the cells hold the same array: repeating copies the reference, not the array
+  --> tests/t7_repetition.mfox:43:13
+   |
+43 |     grid := [[0] * 2] * 2;
+   |             ^^^^^^^^^^^^^ for distinct cells, fill the array in a loop with push (mfox doc ref-operators)
+warning: all the cells hold the same object: repeating copies the reference, not the object
+  --> tests/t7_repetition.mfox:48:18
+   |
+48 |         cells := [Cell(), Cell()] * 2;
+   |                  ^^^^^^^^^^^^^^^^^^^^ for distinct cells, fill the array in a loop with push (mfox doc ref-operators)
+ababab
+--------------------
+[]
+4 0070
+6 12
+0
+0
+true true
+true 255
+abab
+abab
+3x
+5
+1
+<9><9><9> 4
+live: 0

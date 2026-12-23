@@ -1,0 +1,16 @@
+error: '==' between two floats: 0.1 + 0.2 == 0.3 is false
+  --> tests/t45_float_equality_strict.mfox:11:11
+   |
+11 |     if (a == b) io.print("equal");
+   |           ^^ math.is_close(a, b) compares with a tolerance; 0.0 and math.INF are compared exactly (mfox doc ref-operators)
+error: '!=' between two floats: 0.1 + 0.2 == 0.3 is false
+  --> tests/t45_float_equality_strict.mfox:12:11
+   |
+12 |     if (a != 0.3) io.print("different");
+   |           ^^ math.is_close(a, b) compares with a tolerance; 0.0 and math.INF are compared exactly (mfox doc ref-operators)
+error: '!=' between a float and itself: only NaN differs from itself
+  --> tests/t45_float_equality_strict.mfox:16:11
+   |
+16 |     if (a != a) io.print("not a number");
+   |           ^^ use math.is_nan(a) (mfox doc ref-operators)
+[exit code: 1]

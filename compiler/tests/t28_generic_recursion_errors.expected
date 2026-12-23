@@ -1,0 +1,11 @@
+error: more than 64 nested instances, here of 'Nest'
+  --> tests/t28_generic_recursion_errors.mfox:12:12
+   |
+12 |     inner: Nest[T[]]? = null;
+   |            ^^^^^^^^^ each instance needs another one, with larger type arguments: a recursion between types (mfox doc interfaces)
+error: more than 64 nested instances, here of 'deep'
+ --> tests/t28_generic_recursion_errors.mfox:7:16
+  |
+7 |     return 1 + deep([x], n - 1);
+  |                ^^^^ each instance calls another one, with larger type arguments: a polymorphic recursion (mfox doc interfaces)
+[exit code: 1]

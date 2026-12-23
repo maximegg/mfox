@@ -1,0 +1,21 @@
+// How the messages write the error classes of the library (§11.6): io.FileError with "import io;",
+// the note when io is not imported (os returns an io.FileError too), FileError alone after
+// "from io import FileError"; ParseError, from the prelude, never has a prefix.
+import os;
+from os import RunError;
+
+def main() {
+    d := os.make_temp_dir();
+    if (d is RunError) return;
+    os.remove(d) catch null;                              // io is not imported: the note says so
+
+    r := os.run(["true"]);
+    if (r is ParseError) return;
+    print(str(r));                                        // RunError, imported by name: no prefix
+
+    n := str.from_bytes([byte(255)]);
+    if (n is RunError) return;
+    print(n);                                             // ParseError: no prefix
+}
+
+def print(s: str) {}

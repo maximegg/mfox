@@ -1,0 +1,2 @@
+tests/t11_panic_remove.mfox:3:5: panic: index -1 out of bounds (length 2)
+[exit code: 101]

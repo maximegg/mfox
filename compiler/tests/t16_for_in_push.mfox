@@ -1,0 +1,9 @@
+// The length of the array changes during for (… in …): panic (§6.4).
+import io;
+def main() {
+    t := [1, 2, 3];
+    for (x in t) {
+        io.print(str(x));
+        if (x == 2) t.push(4);
+    }
+}

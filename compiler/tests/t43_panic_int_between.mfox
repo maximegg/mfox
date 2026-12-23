@@ -1,0 +1,8 @@
+// random.int_between(a, b) with a > b: a panic at the call (§11.4, §13.3).
+import io;
+import random;
+
+def main() {
+    io.print(str(random.int_between(3, 3)));
+    io.print(str(random.int_between(3, 1)));
+}

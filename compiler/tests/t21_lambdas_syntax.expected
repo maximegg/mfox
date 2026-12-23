@@ -1,0 +1,21 @@
+error: the parameters of a lambda are all typed, or none (mfox doc functions)
+ --> tests/t21_lambdas_syntax.mfox:3:10
+  |
+3 |     a := def(x: int, y) => x;                         // all typed, or none
+  |          ^^^^^^^^^^^^^^ type all of them, or none (they then come from the expected type)
+error: a return type needs typed parameters (mfox doc functions)
+ --> tests/t21_lambdas_syntax.mfox:4:17
+  |
+4 |     b := def(x) -> int => x;                          // a return type needs typed parameters
+  |                 ^^^^^^ without types on the parameters, the return type also comes from the expected type
+error: 'self' is not a parameter of a lambda (mfox doc functions)
+ --> tests/t21_lambdas_syntax.mfox:5:14
+  |
+5 |     c := def(self) => 1;                              // self is not a parameter
+  |              ^^^^ self is captured: use it in the body
+error: expected '{' or '=>', found 'x'
+ --> tests/t21_lambdas_syntax.mfox:6:22
+  |
+6 |     d := def(x: int) x;                               // '{' or '=>'
+  |                      ^
+[exit code: 1]

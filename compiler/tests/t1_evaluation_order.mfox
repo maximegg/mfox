@@ -1,0 +1,41 @@
+// §7.1: everything is evaluated left to right; && and || short-circuit.
+extern def printf(format: cstr, ...) -> i32;
+
+compteur: int = 0;
+
+def inc() -> int {
+    compteur += 1;
+    return compteur;
+}
+
+def paire(a: int, b: int) -> int { return a * 10 + b; }
+def trois(a: int, b: int, c: int) -> int { return a * 100 + b * 10 + c; }
+
+def vrai_si(n: int) -> bool {
+    printf("[%lld]", n);
+    return true;
+}
+
+def main() -> int {
+    printf("%lld\n", inc() - inc());                 // 1 - 2 = -1
+    printf("%lld\n", paire(inc(), inc()));           // 34
+    printf("%lld\n", trois(inc(), inc() * inc(), inc()));  // 5, 6*7, 8 -> 500 + 420 + 8 = 928
+    compteur = 0;
+    x := 100;
+    x += inc() + x;                                  // x read first: 100 + (1 + 100)
+    printf("%lld\n", x);
+    compteur = 10;
+    compteur += inc();                               // read first: 10 + 11
+    printf("%lld\n", compteur);
+    compteur = 0;
+    t := inc() < inc();                              // 1 < 2
+    printf("%d\n", t);
+    // printf itself: its arguments too, left to right
+    printf("%lld %lld %lld\n", inc(), inc(), inc());
+    // Short-circuit
+    b := false && vrai_si(1);
+    c := true || vrai_si(2);
+    d := true && vrai_si(3);
+    printf(" %d %d %d\n", b, c, d);
+    return 0;
+}

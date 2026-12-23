@@ -1,0 +1,35 @@
+// §7.3: <, <=, > and >= on two str, byte by byte (lexicographic order),
+// the shorter first when one starts the other.
+extern def printf(format: cstr, ...) -> i32;
+
+def ordre(a: str, b: str) {
+    printf("%-6s %-6s  <%d <=%d >%d >=%d ==%d\n", a, b, a < b, a <= b, a > b, a >= b, a == b);
+}
+
+// Insertion sort: comparison is mostly used for sorting.
+def trier(t: str[]) {
+    for (i := 1; i < t.len; i += 1) {
+        x := t[i];
+        j := i - 1;
+        while (j >= 0 && t[j] > x) {
+            t[j + 1] = t[j];
+            j -= 1;
+        }
+        t[j + 1] = x;
+    }
+}
+
+def main() -> int {
+    ordre("Ayla", "Bran");
+    ordre("Z", "a");
+    ordre("ab", "abc");
+    ordre("", "a");
+    ordre("abc", "abc");
+    ordre("b", "abc");
+    ordre("é", "z");                 // UTF-8: the byte order is the character order
+    noms := ["Mira", "ayla", "Bran", "Ayla", "", "Ay"];
+    trier(noms);
+    for (i := 0; i < noms.len; i += 1) printf("[%s] ", noms[i]);
+    printf("\n");
+    return 0;
+}

@@ -1,0 +1,33 @@
+// Two modules that import each other (§12.2): a uses the names of b, b those of a, in every place:
+// types, parent class, constants, aliases, global variables, functions.
+import io;
+import cycle.b;
+from cycle.b import Dog, TWICE, is_even;
+
+const BASE: int = 10;
+const TOTAL: int = b.STEP + BASE;              // a constant of b, which uses one of a
+type Names = b.Words;                          // an alias of b, which names a type of a
+counter: int = TWICE;
+
+class Animal {
+    name: str;
+    friend: b.Dog? = null;                     // a class of b, which inherits from this one
+    def __init__(self, name: str) { self.name = name; }
+    def speak(self) -> str { return self.name + " is silent"; }
+}
+
+def is_odd(n: int) -> bool {
+    if (n == 0) return false;
+    return is_even(n - 1);                     // mutual recursion across the cycle
+}
+
+def run() {
+    d := Dog("Rex");
+    a := Animal("Tom");
+    a.friend = d;
+    animals: Animal[] = [a, d];
+    for (k := 0; k < animals.len; k += 1) io.print(animals[k].speak());
+    names: Names = b.names(animals);
+    io.print(", ".join(names) + " " + str(TOTAL) + " " + str(counter) + " " + str(b.limit));
+    io.print(str(is_odd(7)) + " " + str(b.is_even(7)));
+}

@@ -1,0 +1,20 @@
+// options: --strict
+// == and != between two floats (§7.3): with --strict only, a warning, so an error; not when a side
+// is the literal 0.0 or math.INF (exact values, compared on purpose). Without --strict, nothing.
+// x != x (the test for NaN) gets the note math.is_nan(x); lib/ is exempt (it defines is_nan so).
+import io;
+import math;
+
+def main() {
+    a := 0.1 + 0.2;
+    b := 0.3;
+    if (a == b) io.print("equal");
+    if (a != 0.3) io.print("different");
+    if (a == 0.0 || 0.0 != a || a == -0.0) io.print("zero");
+    if (a == math.INF || a != -math.INF) io.print("infinite");
+    if (math.is_close(a, b)) io.print("close");
+    if (a != a) io.print("not a number");
+    if (math.is_nan(a)) io.print("nan");
+    n := 3;
+    if (n == 3) io.print("ints are exact");
+}

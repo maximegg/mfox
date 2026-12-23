@@ -1,0 +1,12 @@
+// Test module (slice 6): uses the classes of another module.
+import jeu.joueur;
+
+class Objet {
+    nom: str;
+    proprio: joueur.Joueur? = null;
+    def __init__(self, nom: str) { self.nom = nom; }
+}
+
+def donner(o: Objet, j: joueur.Joueur) {
+    o.proprio = j;
+}

@@ -1,0 +1,6 @@
+// options: --dump-ast
+def main() {
+    a := p?.weapon?.name;
+    p?.weapon?.hit(1, f(x));
+    b := p?.weapon.name == "x";
+}

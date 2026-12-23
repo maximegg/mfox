@@ -1,0 +1,8 @@
+// options: --dump-tokens
+// Limits: largest integer, tabs and carriage returns.
+max := 9223372036854775807;
+moins_min := 9223372036854775808;
+hexa := 0x7FFF_FFFF_FFFF_FFFF;
+	if (x)	@
+z := "été";
+fin := 1;

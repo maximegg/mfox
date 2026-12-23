@@ -1,0 +1,50 @@
+// Generic classes (§4.5): type arguments missing or in excess, unmet constraints (at the type or
+// the call that names the instance), no variance, the messages name the instance, T without
+// constraint inside the class, a T has no neutral value, Self stays in interfaces.
+import io;
+
+class Joueur {}
+class Mage(Joueur) {}
+
+class Pile[T] {
+    cells: T[] = [];
+    def push(self, x: T) { self.cells.push(x); }
+    def empty() -> Pile[T] { return Pile[T](); }
+}
+
+class Table[K: Hashable, V] {
+    cells: {K: V} = {};
+}
+
+class Shown[T: Printable] {
+    x: T;
+    def __init__(self, x: T) { self.x = x; }
+}
+
+class Bad[T] {
+    value: T;
+    def text(self) -> str { return str(self.value); }
+    def same(self, o: T) -> bool { return self.value == o; }
+    def me(self) -> Self { return self; }
+}
+
+def take(p: Pile[Joueur]) {}
+
+def main() {
+    a: Pile = Pile[int]();
+    b := Pile[int, str]();
+    c: Joueur[int] = Joueur();
+    t := Table[float, int]();
+    u: Table[Joueur, int] = Table();
+    s := Shown(Joueur());
+    pm := Pile[Mage]();
+    take(pm);
+    pi := Pile[int]();
+    pi.push("x");
+    pi.pop();
+    p := Pile();
+    f := Pile[int];
+    m: Pile[int] = Pile[str]();
+    e := Pile.empty();
+    w: int = Pile.empty();
+}

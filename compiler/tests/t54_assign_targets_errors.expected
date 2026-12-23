@@ -1,0 +1,41 @@
+error: 2 targets for 3 values (mfox doc collections)
+  --> tests/t54_assign_targets_errors.mfox:13:5
+   |
+13 |     t[0], p.x = (1, 2, 3);                  // three values for two targets
+   |     ^^^^^^^^^^^^^^^^^^^^^
+error: assignment of 'p.x': expected an int, but this value has type str
+  --> tests/t54_assign_targets_errors.mfox:14:21
+   |
+14 |     t[0], p.x = (1, "x");                   // a str into an int field
+   |                     ^^^
+error: assignment of 't[0]': expected an int, but this value has type str
+  --> tests/t54_assign_targets_errors.mfox:15:18
+   |
+15 |     t[0], p.x = ("a", 1);                   // a str into an int cell
+   |                  ^^^
+error: assignment of 'p.x': expected an int, but this value has type str
+  --> tests/t54_assign_targets_errors.mfox:17:11
+   |
+17 |     t[0], p.x = (a: 1, b: "x");             // a named tuple whose field does not fit
+   |           ^^^
+error: the fields of a tuple cannot be modified: a tuple is a value (mfox doc collections)
+  --> tests/t54_assign_targets_errors.mfox:18:11
+   |
+18 |     t[0], q.a = (1, 2);                     // a field of a tuple cannot be modified
+   |           ^^^ build a new tuple: 'q = (a: …, b: q.b);'
+error: 'len' cannot be modified
+  --> tests/t54_assign_targets_errors.mfox:19:11
+   |
+19 |     t[0], s.len = (1, 2);                   // nor the length of a str
+   |           ^^^^^
+error: 'zz' is not declared: '=' assigns only existing variables (mfox doc collections)
+  --> tests/t54_assign_targets_errors.mfox:20:11
+   |
+20 |     t[0], zz = (1, 2);                      // zz is not declared
+   |           ^^ declare it first: ':=' and '=' do not mix in a destructuring
+error: 3 targets for 2 values (mfox doc collections)
+  --> tests/t54_assign_targets_errors.mfox:21:5
+   |
+21 |     t[0], p.x, p.x = (1, 2);                // two values for three targets
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+[exit code: 1]

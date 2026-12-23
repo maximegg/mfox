@@ -1,0 +1,9 @@
+// Circular imports (§12.2): a cycle of three modules, entered from the middle (y first).
+import io;
+import cycle3.y;
+import cycle3.x;
+import cycle3.z;
+def main() {
+    n: x.Count = x.X0;
+    io.print(x.describe(y.B()) + " " + str(n) + " " + z.make().who());
+}

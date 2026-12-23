@@ -1,0 +1,5 @@
+// Panic: smallest int / -1 does not fit in an int (§4.1).
+def main() -> int {
+    moins_un := -1;
+    return -9223372036854775808 / moins_un;
+}

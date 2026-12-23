@@ -1,0 +1,3 @@
+true
+tests/t43_panic_chance.mfox:7:18: panic: random.chance: 1.5 is not a probability (0 to 1)
+[exit code: 101]

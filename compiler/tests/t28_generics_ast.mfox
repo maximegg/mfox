@@ -1,0 +1,24 @@
+// options: --dump-ast
+// Generics in the tree (§4.5): type parameters and their constraints, type arguments in a type,
+// f[…] read as type arguments when its contents can only be types, as an index otherwise (fs[k],
+// f[Joueur]: the checker decides).
+class Pile[T] {
+    cells: T[] = [];
+}
+
+class Table[K: Hashable, V: Printable + Equatable](Base[K]) {}
+
+def first[T](xs: T[]) -> T? { return null; }
+
+def main() {
+    p: Pile[Pile[int]]? = null;
+    a := first[int]([1]);
+    b := first[int[], str?](x);
+    c := f[{str: int}](y);
+    d := g[(int) -> bool];
+    e := fs[k](x);
+    h := f[Joueur](x);
+    i := t[i - 1];
+    j := m[jeu.Joueur][0];
+    k := Pile[(a: int, b: str)]();
+}

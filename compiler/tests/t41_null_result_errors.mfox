@@ -1,0 +1,7 @@
+// null is the success of a Null! only: an int! or a str! has no null value (§10, §11.1).
+def count() -> int! { return null; }
+
+def main() {
+    n: int! = null;
+    s: str! = null;
+}

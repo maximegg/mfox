@@ -1,0 +1,6 @@
+error: the function of with uses the global variable 'counter', directly (mfox doc threads)
+  --> tests/t68_shared_globals.mfox:18:16
+   |
+18 |     stats.with(def(s: Stats) { counter += 1; });
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a global variable belongs to the main thread: pass its value by a capture or a channel (a const can be read)
+[exit code: 1]

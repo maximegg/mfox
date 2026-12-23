@@ -1,0 +1,22 @@
+// Misuse of the str operations (§4.2), detected at compile time.
+def f(s: str, b: byte[], n: int) {
+    a := s.slice(1);
+    c := s["1"..2];
+    d := s.find('x');
+    e := s.split();
+    g := ",".join("a");
+    h := ",".join([1, 2]);
+    i := s.to_int(10);
+    j := s.slice;
+    k := str.from_bytes;
+    l := str.from_cstr(s);
+    m := str.from_bytes(s);
+    o := s.reverse();
+    p: int = s.find("x");
+    q: int = s.to_int();
+    r := n.to_int();
+    s.to_int();
+    t := b.join(",");
+}
+
+def main() -> int { return 0; }

@@ -1,0 +1,11 @@
+error: the declaration is the whole condition: '&&' cannot follow it (mfox doc control-flow)
+ --> tests/t15_if_declare_syntax.mfox:7:24
+  |
+7 |     if (e := find("a") && e.len > 0) io.print(e);
+  |                        ^^ test the variable inside the block
+error: the declaration is the whole condition: '||' cannot follow it (mfox doc control-flow)
+ --> tests/t15_if_declare_syntax.mfox:8:27
+  |
+8 |     while (l := find("b") || true) { break; }
+  |                           ^^ test the variable inside the block
+[exit code: 1]

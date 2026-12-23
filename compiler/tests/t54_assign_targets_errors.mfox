@@ -1,0 +1,23 @@
+// Refusals of a destructuring with fields and cells as targets (§4.8).
+import io;
+
+class Point {
+    x: int = 0;
+}
+
+def main() {
+    t := [1, 2];
+    p := Point();
+    s := "ab";
+    q := (a: 1, b: 2);
+    t[0], p.x = (1, 2, 3);                  // three values for two targets
+    t[0], p.x = (1, "x");                   // a str into an int field
+    t[0], p.x = ("a", 1);                   // a str into an int cell
+    t[0], p.x = q;                          // a tuple: fine
+    t[0], p.x = (a: 1, b: "x");             // a named tuple whose field does not fit
+    t[0], q.a = (1, 2);                     // a field of a tuple cannot be modified
+    t[0], s.len = (1, 2);                   // nor the length of a str
+    t[0], zz = (1, 2);                      // zz is not declared
+    t[0], p.x, p.x = (1, 2);                // two values for three targets
+    io.print(str(t));
+}

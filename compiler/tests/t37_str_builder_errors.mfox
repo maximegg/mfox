@@ -1,0 +1,41 @@
+// StrBuilder (§4.2): the refusals.
+class Plain { n: int = 0; }
+
+def maybe() -> str? { return null; }
+def fails() -> int! { return 1; }
+def any[T](x: T) {
+    b := StrBuilder();
+    b.add(x);
+}
+
+def main() {
+    b := StrBuilder();
+    o := maybe();
+    b.add(o);
+    b.add_line(maybe());
+    b.add(fails());
+    s := b.build();
+    t := b.build;
+    b.add(Plain());
+    b.add([Plain()]);
+    b.add();
+    b.add(1, 2);
+    b.clear(1);
+    n := b.len();
+    b.push("x");
+    a := b.add;
+    c := StrBuilder(16);
+    d := StrBuilder.with_capacity("16");
+    e := StrBuilder.new();
+    f := StrBuilder.with_capacity;
+    g: StrBuilder[int] = StrBuilder();
+    h := b.size;
+    k := b == b;
+    m: {StrBuilder: int} = {};
+}
+
+def more() {
+    b := StrBuilder();
+    b.len = 3;
+    x := StrBuilder;
+}

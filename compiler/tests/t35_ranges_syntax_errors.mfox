@@ -1,0 +1,6 @@
+// Ranges (§6.4, §7.6): not a value, only in the head of a for and between brackets.
+def main() {
+    x := 0..10;
+    f(1..=2);
+    for (k in 0..) {}
+}

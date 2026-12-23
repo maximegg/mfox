@@ -1,0 +1,86 @@
+// mfox standard library: the math module (§13.2).
+//
+// max, min, abs, floor, ceil and round are by decree: the compiler checks them for each type and
+// compiles them in place, so that a panic shows the place of the call (§13.2).
+//   math.max(a, b), math.min(a, b): two int, two float or two values of a Comparable type. On
+//     floats they follow C (fmax, fmin): a NaN argument is ignored and the other one is returned;
+//     the result is NaN only if both are. Between 0.0 and -0.0, either may be returned.
+//   math.abs(x): an int (panic for the smallest int, whose opposite is not an int) or a float.
+//   math.floor(x), math.ceil(x), math.round(x): a float to an int; round takes the halves away from
+//     zero (2.5 gives 3, -2.5 gives -3). Panic on NaN or outside the range of an int.
+// They cannot be used as values (f := math.max is refused): write a lambda.
+// The other functions are those of C, on floats.
+
+static extern def fmax(a: float, b: float) -> float;
+static extern def fmin(a: float, b: float) -> float;
+static extern def fabs(x: float) -> float;
+static extern def floor as c_floor(x: float) -> float;
+static extern def ceil as c_ceil(x: float) -> float;
+static extern def round as c_round(x: float) -> float;
+static extern def sqrt as c_sqrt(x: float) -> float;
+static extern def pow as c_pow(x: float, y: float) -> float;
+static extern def exp as c_exp(x: float) -> float;
+static extern def log as c_log(x: float) -> float;
+static extern def log10 as c_log10(x: float) -> float;
+static extern def sin as c_sin(x: float) -> float;
+static extern def cos as c_cos(x: float) -> float;
+static extern def tan as c_tan(x: float) -> float;
+static extern def atan2 as c_atan2(y: float, x: float) -> float;
+static extern def hypot as c_hypot(x: float, y: float) -> float;
+
+const PI: float = 3.141592653589793;
+const E: float = 2.718281828459045;
+const INF: float = 1.0 / 0.0;
+const NAN: float = 0.0 / 0.0;
+const INT_MIN: int = -9223372036854775808;      // the smallest int: -2^63
+const INT_MAX: int = 9223372036854775807;       // the largest int: 2^63 - 1
+
+// NOT the definitions of max, min, abs, floor, ceil and round. These six declarations only exist so
+// that the names are found in the module (math.max, from math import max). Every call is checked
+// and compiled by the compiler itself, for the type of its arguments (types.math_decree, then
+// math_call in src/sema.mfox and src/codegen.mfox): max(1, 2) is an int, max("a", "b") a str.
+// The bodies below are never called (tests/t40_math_import checks it), and the checks do not read
+// their signatures: the rules are those of the compiler, written above.
+def max(a: float, b: float) -> float { return fmax(a, b); }
+def min(a: float, b: float) -> float { return fmin(a, b); }
+def abs(x: float) -> float { return fabs(x); }
+def floor(x: float) -> int { return int(c_floor(x)); }
+def ceil(x: float) -> int { return int(c_ceil(x)); }
+def round(x: float) -> int { return int(c_round(x)); }
+
+// Whether a and b are equal up to a tiny difference, the one that binary rounding leaves (§7.3):
+// abs(a - b) <= max(1e-9 * max(abs(a), abs(b)), 1e-12). math.is_close(0.1 + 0.2, 0.3) is true;
+// near zero the absolute tolerance counts: math.is_close(0.1 + 0.2 - 0.3, 0.0) is true too. NaN is close to
+// nothing; INF only to INF (and -INF only to -INF).
+def is_close(a: float, b: float) -> bool {
+    if (a == b) return true;                     // INF and INF, -0.0 and 0.0
+    if (a != a || b != b) return false;          // NaN
+    d := fabs(a - b);
+    if (d - d != 0.0) return false;              // INF against another value: an infinite gap
+    tolerance := 1e-9 * fmax(fabs(a), fabs(b));
+    if (tolerance < 1e-12) tolerance = 1e-12;
+    return d <= tolerance;
+}
+
+// Whether x is NaN (not a number): 0.0 / 0.0, sqrt(-1.0)… Instead of the trick x != x, which
+// --strict refuses (§7.3).
+def is_nan(x: float) -> bool { return x != x; }
+
+// The square root; NaN for a negative number.
+def sqrt(x: float) -> float { return c_sqrt(x); }
+// x to the power y.
+def pow(x: float, y: float) -> float { return c_pow(x, y); }
+// e to the power x.
+def exp(x: float) -> float { return c_exp(x); }
+// The natural logarithm; -INF for 0, NaN for a negative number.
+def log(x: float) -> float { return c_log(x); }
+// The logarithm in base 10.
+def log10(x: float) -> float { return c_log10(x); }
+// The trigonometric functions, in radians.
+def sin(x: float) -> float { return c_sin(x); }
+def cos(x: float) -> float { return c_cos(x); }
+def tan(x: float) -> float { return c_tan(x); }
+// The angle of the point (x, y), between -PI and PI: note the order of the arguments, y first, as in C.
+def atan2(y: float, x: float) -> float { return c_atan2(y, x); }
+// sqrt(x * x + y * y), without overflow on the way.
+def hypot(x: float, y: float) -> float { return c_hypot(x, y); }

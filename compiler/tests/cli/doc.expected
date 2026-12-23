@@ -1,0 +1,104 @@
+$ mfox doc --url 
+file://WORK/share/mfox/doc/index.html
+[exit code: 0]
+$ mfox doc --url threads
+file://WORK/share/mfox/doc/index.html#threads
+[exit code: 0]
+$ mfox doc --url STD-JSON
+file://WORK/share/mfox/doc/index.html#std-json
+[exit code: 0]
+$ mfox doc --url json
+file://WORK/share/mfox/doc/index.html#std-json
+[exit code: 0]
+$ mfox doc --url operators
+file://WORK/share/mfox/doc/index.html#ref-operators
+[exit code: 0]
+$ mfox doc --url Opérateurs
+file://WORK/share/mfox/doc/index.html#ref-operators
+[exit code: 0]
+$ mfox doc --url terminal
+file://WORK/share/mfox/doc/index.html#std-io
+[exit code: 0]
+$ mfox doc --url priorites
+file://WORK/share/mfox/doc/index.html#ref-operators
+[exit code: 0]
+$ mfox doc --url erreurs
+file://WORK/share/mfox/doc/index.html#ref-erreurs
+[exit code: 0]
+$ mfox doc --url fichiers
+file://WORK/share/mfox/doc/index.html#q=fichiers
+[exit code: 0]
+$ mfox doc --url gerer erreurs
+file://WORK/share/mfox/doc/index.html#guide-erreurs
+[exit code: 0]
+$ mfox doc --url catch panic
+file://WORK/share/mfox/doc/index.html#q=catch%20panic
+[exit code: 0]
+$ mfox doc --url été à Noël
+file://WORK/share/mfox/doc/index.html#q=%C3%A9t%C3%A9%20%C3%A0%20No%C3%ABl
+[exit code: 0]
+$ mfox doc --list
+home            Accueil                Bienvenue
+threads         Guide                  Plusieurs fils en même temps
+std-json        Bibliothèque standard  json
+ref-operators   Référence              Opérateurs et priorités
+ref-erreurs     Référence              Erreurs et paniques
+guide-erreurs   Guide                  Gérer les erreurs
+std-io          Bibliothèque standard  io : fichiers et terminal
+guide-fichiers  Guide                  Lire et écrire des fichiers
+$ BROWSER=browser.sh mfox doc json
+browser got: file://WORK/share/mfox/doc/index.html#std-json
+[exit code: 0]
+$ BROWSER=no-such-browser mfox doc json (no xdg-open in PATH)
+file://WORK/share/mfox/doc/index.html#std-json
+error: cannot open a browser (tried no-such-browser, xdg-open): open the address above by hand
+[exit code: 1]
+$ mfox doc --url json (installed)
+file://WORK/prefix/share/mfox/doc/index.html#std-json
+$ mfox doc (installed, without its documentation)
+error: the documentation is not installed (looked for WORK/prefix/share/mfox/doc/index.html)
+$ mfox doc json (not installed)
+error: the documentation is not installed (looked for WORK/nothing/index.html)
+[exit code: 1]
+$ mfox doc json (no pages.tsv)
+error: the documentation is incomplete (looked for WORK/half/pages.tsv)
+[exit code: 1]
+$ mfox doc --list (a line without its title)
+error: WORK/half/pages.tsv:1: expected id<TAB>part<TAB>title
+[exit code: 1]
+$ mfox doc --open
+error: unknown option '--open' (mfox doc [--lang fr] [--list | --url] [topic])
+[exit code: 2]
+$ mfox doc --url --lang fr
+file://WORK/share/mfox/doc/fr.html
+[exit code: 0]
+$ mfox doc --url --lang fr json
+file://WORK/share/mfox/doc/fr.html#std-json
+[exit code: 0]
+$ mfox doc --url fils --lang fr
+file://WORK/share/mfox/doc/fr.html#threads
+[exit code: 0]
+$ mfox doc --url --lang en fils
+file://WORK/share/mfox/doc/index.html#threads
+[exit code: 0]
+$ mfox doc --url --lang fr été
+file://WORK/share/mfox/doc/fr.html#q=%C3%A9t%C3%A9
+[exit code: 0]
+$ mfox doc --lang fr --list
+threads   Guide         Plusieurs fils
+std-json  Bibliothèque  json
+$ mfox doc --lang de json
+error: unknown language 'de': the documentation is in en (the default) and fr
+[exit code: 2]
+$ mfox doc --lang
+error: --lang needs a language: en or fr (mfox doc [--lang fr] [--list | --url] [topic])
+[exit code: 2]
+$ mfox doc --lang fr --lang en
+error: --lang is given twice
+[exit code: 2]
+$ mfox doc --lang fr json (no fr.html)
+error: the French documentation is not installed (looked for WORK/half/fr.html)
+[exit code: 1]
+$ mfox doc --lang fr json (no pages.fr.tsv)
+error: the documentation is incomplete (looked for WORK/half/pages.fr.tsv)
+[exit code: 1]

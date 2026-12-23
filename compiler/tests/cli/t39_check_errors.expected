@@ -1,0 +1,58 @@
+== --errors
+error: declaration: expected an int, but this value has type str
+  --> dir "é"/save.mfox:25:14
+   |
+25 |     x: int = "text";
+   |              ^^^^^^
+error: p can still be a ParseError: add 'p is ParseError' or 'p is Error'
+  --> dir "é"/save.mfox:28:10
+   |
+28 |     n := p.name;
+   |          ^ the errors 'p' can hold: ParseError, SaveError (mfox doc errors)
+dir "é"/save.mfox:6:9: Player.load(path: str) -> Player!   can fail: ParseError, SaveError
+dir "é"/save.mfox:13:5: read(path: str) -> int!   can fail: SaveError
+dir "é"/save.mfox:18:5: call(f: () -> int!) -> int!   can fail: any Error (save.call() calls a function value (dir "é"/save.mfox:19))
+[exit 1]
+== --json
+{"kind":"diagnostic","file":"dir \"é\"/save.mfox","line":25,"column":14,"end_line":25,"end_column":20,"severity":"error","message":"declaration: expected an int, but this value has type str","notes":[],"doc":null}
+{"kind":"diagnostic","file":"dir \"é\"/save.mfox","line":28,"column":10,"end_line":28,"end_column":11,"severity":"error","message":"p can still be a ParseError: add 'p is ParseError' or 'p is Error'","notes":["the errors 'p' can hold: ParseError, SaveError (mfox doc errors)"],"doc":"errors"}
+{"kind":"errors","file":"dir \"é\"/save.mfox","line":6,"column":9,"function":"Player.load","signature":"Player.load(path: str) -> Player!","errors":["ParseError","SaveError"],"any":false}
+{"kind":"errors","file":"dir \"é\"/save.mfox","line":13,"column":5,"function":"read","signature":"read(path: str) -> int!","errors":["SaveError"],"any":false}
+{"kind":"errors","file":"dir \"é\"/save.mfox","line":18,"column":5,"function":"call","signature":"call(f: () -> int!) -> int!","errors":[],"any":true,"any_reason":"save.call() calls a function value (dir \"é\"/save.mfox:19)"}
+{"kind":"errors","file":"dir \"é\"/save.mfox","line":22,"column":5,"function":"never","signature":"never() -> int!","errors":[],"any":false}
+[exit 1]
+== the JSON parses
+diagnostic declaration: expected an int, but this value has type str []
+diagnostic p can still be a ParseError: add 'p is ParseError' or 'p is Error' ["the errors 'p' can hold: ParseError, SaveError (mfox doc errors)"]
+errors Player.load ['ParseError', 'SaveError']
+errors read ['SaveError']
+errors call []
+errors never []
+== escapes: a token with quotes, a backslash and an accent, a path with a newline
+def main() {
+    x := 1 "a\"b\\é";
+}
+{"kind":"diagnostic","file":"new\nline/bad.mfox","line":2,"column":12,"end_line":2,"end_column":21,"severity":"error","message":"expected ';', found '\"a\\\"b\\\\é\"'","notes":[],"doc":null}
+'new\nline/bad.mfox' expected ';', found '"a\"b\\é"'
+== any_reason from another module: the function and its place
+{"kind":"diagnostic","file":"two/main.mfox","line":9,"column":10,"end_line":9,"end_column":11,"severity":"error","message":"r can still be any Error: add 'r is Error'","notes":["its errors are not known: util.call() calls a function value (two/util.mfox:2) (mfox doc errors)"],"doc":"errors"}
+{"kind":"errors","file":"two/util.mfox","line":1,"column":5,"function":"call","signature":"call(f: () -> int!) -> int!","errors":[],"any":true,"any_reason":"util.call() calls a function value (two/util.mfox:2)"}
+{"kind":"errors","file":"two/main.mfox","line":2,"column":5,"function":"twice","signature":"twice() -> int!","errors":[],"any":true,"any_reason":"util.call() calls a function value (two/util.mfox:2)"}
+[exit 1]
+error: r can still be any Error: add 'r is Error'
+ --> two/main.mfox:9:10
+  |
+9 |     x := r;
+  |          ^ its errors are not known: util.call() calls a function value (two/util.mfox:2) (mfox doc errors)
+two/util.mfox:1:5: call(f: () -> int!) -> int!   can fail: any Error (util.call() calls a function value (two/util.mfox:2))
+two/main.mfox:2:5: twice() -> int!   can fail: any Error (util.call() calls a function value (two/util.mfox:2))
+[exit 1]
+== --json without error
+{"kind":"errors","file":"ok.mfox","line":1,"column":5,"function":"f","signature":"f() -> int!","errors":["Error"],"any":false}
+[exit 0]
+== a file that cannot be read
+{"kind":"diagnostic","file":"missing.mfox","line":1,"column":1,"end_line":1,"end_column":1,"severity":"error","message":"cannot open 'missing.mfox': file not found","notes":[],"doc":null}
+[exit 1]
+== --errors only applies to check
+error: '--errors' only applies to check
+[exit 2]

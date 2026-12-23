@@ -1,0 +1,41 @@
+// Test module (slice 6): imported by t6_modules and t6_errors.
+import jeu.outils;
+
+extern def printf(format: cstr, ...) -> i32;
+
+compteur: int = 0;
+static secret_interne: int = 40;
+
+class Joueur {
+    nom: str;
+    _vie: int = 100;
+    def __init__(self, nom: str) {
+        self.nom = nom;
+        compteur += 1;
+    }
+    def decrire(self) -> str { return self.nom + " (" + str(self._vie) + ")"; }
+    def creer(nom: str) -> Joueur { return Joueur(outils.encadrer(nom)); }
+}
+
+class Mage(Joueur) {
+    mana: int = 10;
+    def decrire(self) -> str { return "mage " + super.decrire(); }
+}
+
+static class Interne {
+    x: int = 2;
+}
+
+class ErreurJeu(Error) {}
+
+def charger(nom: str) -> Joueur! {
+    if (nom == "") { return ErreurJeu("nom vide"); }
+    return Joueur(nom);
+}
+
+static def aide() -> int { return secret_interne; }
+def secret() -> int { return aide() + Interne().x; }
+
+def diviser(a: int, b: int) -> int {
+    return a / b;
+}

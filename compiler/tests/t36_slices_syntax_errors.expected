@@ -1,0 +1,11 @@
+error: '..=' is not allowed in a slice
+ --> tests/t36_slices_syntax_errors.mfox:4:13
+  |
+4 |     a := t[0..=1];
+  |             ^^^ write t[a..b + 1]: a slice stops before its end, like the indices (mfox doc collections)
+error: a slice needs a bound: t[..] alone is refused
+ --> tests/t36_slices_syntax_errors.mfox:5:12
+  |
+5 |     b := t[..];
+  |            ^^ a copy is written t[0..] (mfox doc collections)
+[exit code: 1]

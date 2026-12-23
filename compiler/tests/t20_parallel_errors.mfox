@@ -1,0 +1,8 @@
+// Refusals of the parallel assignment (§4.8).
+def main() {
+    a := 1;
+    b := "b";
+    a, b = (b, a);                     // each value takes the type of its target
+    c, d := (1, 2, 3);                 // 2 names for 3 values
+    e, f := (null, 1);                 // null: type unknown
+}

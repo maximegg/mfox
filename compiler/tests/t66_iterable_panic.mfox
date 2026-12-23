@@ -1,0 +1,15 @@
+// An array changed during a loop over it as an Iterable (§6.4, §9.8): the panic shows the place
+// where the array became an Iterable (the call of walk), as the loop over an array would.
+import io;
+
+def walk(c: Iterable[int], t: int[]) {
+    for (x in c) {
+        io.print(str(x));
+        t.push(x);
+    }
+}
+
+def main() {
+    t := [1, 2];
+    walk(t, t);
+}

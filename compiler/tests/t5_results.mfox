@@ -1,0 +1,111 @@
+// Slice 5: T!, Error, try, catch (and catch null), is Error with narrowing (§11, §7.4).
+extern def printf(format: cstr, ...) -> i32;
+
+class ErreurSauvegarde(Error) {
+    ligne: int;
+    def __init__(self, message: str, ligne: int) {
+        super.__init__(message);
+        self.ligne = ligne;
+    }
+}
+
+class Joueur {
+    nom: str;
+    def __init__(self, nom: str) { self.nom = nom; }
+}
+
+def charger(chemin: str) -> Joueur! {
+    if (chemin == "") { return ErreurSauvegarde("chemin vide", 3); }
+    if (chemin == "?") { return Error("chemin inconnu"); }
+    return Joueur("Ayla");
+}
+
+def lire_entier(s: str) -> int! {
+    if (s.len == 0) { return Error("texte vide"); }
+    n := 0;
+    for (i := 0; i < s.len; i += 1) {
+        c := s[i];
+        if (c < 48 || c > 57) { return Error("pas un nombre : " + s); }
+        n = n * 10 + int(c) - 48;
+    }
+    return n;
+}
+
+// try passes the error up to the caller
+def somme(a: str, b: str) -> int! {
+    return try lire_entier(a) + try lire_entier(b);
+}
+
+def sauvegarder(n: int) -> Null! {
+    if (n < 0) { return Error("valeur négative : " + str(n)); }
+    printf("  sauvegardé : %lld\n", n);
+}                                     // end of a Null!: success
+
+def tout_sauvegarder(t: int[]) -> Null! {
+    for (i := 0; i < t.len; i += 1) { try sauvegarder(t[i]); }
+    return;
+}
+
+// is: the precise error first, then any other error, then the value (§11.2)
+def decrire(chemin: str) -> str {
+    r := charger(chemin);
+    if (r is ErreurSauvegarde) { return "erreur de sauvegarde (ligne " + str(r.ligne) + ") : " + r.message; }
+    else if (r is Error) { return "erreur : " + r.message; }
+    else { return "joueur " + r.nom; }
+}
+
+// guard: after "if (r is Error) { return …; }", r is the value
+def nom_ou_point(chemin: str) -> str {
+    r := charger(chemin);
+    if (r is Error) { return "?"; }
+    return r.nom;
+}
+
+// a T?!: first the error, then the absence (§4.3)
+def trouver(nom: str) -> Joueur?! {
+    if (nom == "") { return Error("nom vide"); }
+    if (nom == "Bran") { return null; }
+    return Joueur(nom);
+}
+
+def chercher(nom: str) -> str {
+    r := trouver(nom);
+    if (r is Error) { return "erreur : " + r.message; }
+    else if (r == null) { return "absent"; }
+    else { return "trouvé " + r.nom; }
+}
+
+def main() {
+    printf("%s\n", decrire("partie.sav"));
+    printf("%s\n", decrire(""));
+    printf("%s\n", decrire("?"));
+    printf("%s %s\n", nom_ou_point("x"), nom_ou_point(""));
+
+    printf("%lld %lld\n", lire_entier("42") catch -1, lire_entier("4a") catch -1);
+    printf("%lld\n", somme("12", "30") catch -1);
+    s := somme("12", "x");
+    if (s is Error) { printf("somme : %s\n", s.message); }
+    else { printf("somme : %lld\n", s); }
+
+    n := lire_entier("") catch null;  // int?: the error becomes null
+    if (n == null) { printf("n est null\n"); }
+    m := lire_entier("7") catch null;
+    if (m != null) { printf("m = %lld\n", m); }
+
+    tout_sauvegarder([1, 2]) catch null;   // deliberately ignored: neither warning nor panic
+    r := tout_sauvegarder([3, -1, 4]);
+    if (r is Error) { printf("arrêt : %s\n", r.message); }
+
+    printf("%s / %s / %s\n", chercher("Ayla"), chercher("Bran"), chercher(""));
+
+    e := Error("une Error est un objet ordinaire");
+    printf("%s\n", e.message);
+    j := charger("a") catch Joueur("Bran");
+    j2 := charger("") catch Joueur("Bran");
+    printf("%s %s\n", j.nom, j2.nom);
+
+    // a T! variable without a value must receive one before being read (§5.1)
+    v: int!;
+    if (n == null) { v = lire_entier("5"); } else { v = Error("jamais"); }
+    printf("%lld\n", v catch 0);
+}

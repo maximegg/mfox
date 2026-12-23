@@ -1,0 +1,8 @@
+// Errors when renaming a C function (§14).
+import rename.c;
+extern def strlen as size(s: cstr) -> i64;         // rename.c declares strlen with another signature
+extern def abs as _abs(x: i32) -> i32;             // the mfox name follows the rules of mfox names
+extern def getenv as c_getenv(name: cstr) -> cstr?;
+def main() {
+    getenv("x");                                   // the C name is not visible
+}

@@ -1,0 +1,34 @@
+// Refusals of if (e := v) (§6.2): e only exists in the then block; v must be a T? (not a T!, not a
+// bool?, not a T); the rules of := apply to e.
+import io;
+
+def find(name: str) -> str? {
+    if (name == "") return null;
+    return name;
+}
+
+def load(name: str) -> str?! {
+    if (name == "") return Error("no name");
+    return name;
+}
+
+def flag() -> bool? { return true; }
+
+def main() {
+    if (e := find("a")) io.print(e);
+    else io.print(e);
+    io.print(e);
+    while (l := find("b")) { break; }
+    io.print(l);
+
+    if (x := load("a")) io.print(x);
+    if (b := flag()) io.print("flag");
+    if (n := 3) io.print(str(n));
+    if (s := "text") io.print(s);
+
+    name := "z";
+    if (name := find("c")) io.print(name);
+    if (e := find("d")) {
+        e := 2;
+    }
+}

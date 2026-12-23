@@ -1,0 +1,22 @@
+// A lambda as the value of a global (§12.4): it captures nothing, the globals are read directly.
+import io;
+
+double := def(x: int) => x * 2;
+square: (int) -> int = def(x) => x * x;
+offset := 10;
+add_offset := def(x: int) -> int { return x + offset; };
+steps := [def(x: int) => x + 1, def(x: int) => x - 1];
+static greet := def(name: str) => "hello " + name;
+names: (str) -> str = def(s) => s + "!";
+
+def main() {
+    io.print(str(double(3)) + " " + str(square(4)));
+    offset = 20;                               // read when the lambda runs
+    io.print(str(add_offset(1)));
+    io.print(str(steps[0](5)) + " " + str(steps[1](5)));
+    square = def(x) => x * x * x;              // a global holding a function can be reassigned
+    io.print(str(square(2)));
+    io.print(greet("you") + " " + names("mfox"));
+    f := double;
+    io.print(str(f(21)));
+}

@@ -1,0 +1,56 @@
+error: a str is not iterated directly: 'for (c in "été")' would give 5 bytes, not 3 characters (mfox doc control-flow)
+ --> tests/t16_for_in_errors.mfox:9:15
+  |
+9 |     for (c in "été") io.print(str(c));
+  |               ^^^^^ write 'for (c in "été".chars())' for its characters, or 'for (c in "été".bytes())' for its bytes
+error: a for (… in …) loop needs an array or a dictionary, not an int[]?: it can be null (mfox doc control-flow)
+  --> tests/t16_for_in_errors.mfox:10:15
+   |
+10 |     for (x in maybe()) io.print(str(x));
+   |               ^^^^^^^ narrow it first ('if (t == null) return;'), or use 'if (t := …)' (mfox doc control-flow)
+error: a for (… in …) loop needs an array or a dictionary, not an int[]! (mfox doc control-flow)
+  --> tests/t16_for_in_errors.mfox:11:15
+   |
+11 |     for (x in load()) io.print(str(x));
+   |               ^^^^^^ handle the error first: 'try …'
+error: a for (… in …) loop needs an array, a dictionary, an io.Reader or a Channel, not an int (mfox doc control-flow)
+  --> tests/t16_for_in_errors.mfox:12:15
+   |
+12 |     for (x in 42) io.print(str(x));
+   |               ^^
+error: 'x' is a variable of a for (… in …) loop: it cannot be reassigned (mfox doc control-flow)
+  --> tests/t16_for_in_errors.mfox:15:18
+   |
+15 |     for (x in t) x = 3;
+   |                  ^ to change the collection, write 't[k] = …' with 'for (k, x in t)'
+error: 'k' is a variable of a for (… in …) loop: it cannot be reassigned (mfox doc control-flow)
+  --> tests/t16_for_in_errors.mfox:16:21
+   |
+16 |     for (k, x in t) k += 1;
+   |                     ^ to change the collection, write 't[k] = …' with 'for (k, x in t)'
+error: 'v' is a variable of a for (… in …) loop: it cannot be reassigned (mfox doc control-flow)
+  --> tests/t16_for_in_errors.mfox:18:21
+   |
+18 |     for (k, v in d) v = 2;
+   |                     ^ to change the collection, write 'd[k] = …' with 'for (k, v in d)'
+error: 'k' is a variable of a for (… in …) loop: it cannot be reassigned (mfox doc control-flow)
+  --> tests/t16_for_in_errors.mfox:19:18
+   |
+19 |     for (k in d) k = "b";
+   |                  ^ to change the collection, write 'd[k] = …' with 'for (k, v in d)'
+error: 'x' is not declared
+  --> tests/t16_for_in_errors.mfox:20:18
+   |
+20 |     io.print(str(x));
+   |                  ^
+error: 't' would shadow the variable declared on line 14 (mfox doc basics)
+  --> tests/t16_for_in_errors.mfox:22:10
+   |
+22 |     for (t in [3]) io.print(str(t));
+   |          ^ choose another name
+error: 'y' would shadow the variable declared on line 23 (mfox doc basics)
+  --> tests/t16_for_in_errors.mfox:24:9
+   |
+24 |         y := 4;
+   |         ^ choose another name
+[exit code: 1]

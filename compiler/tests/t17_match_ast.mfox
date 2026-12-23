@@ -1,0 +1,11 @@
+// options: --dump-ast
+sealed class A {}
+class B(A) {}
+def main() {
+    match (x) {
+        is B, is C => f();
+        1, -2, K.Plus, "s", 'c', null => { g(); }
+        else => {}
+    }
+    match (e := self.c) { null => h(e); }
+}

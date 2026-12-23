@@ -1,0 +1,28 @@
+// options: --dump-ast
+// Operator precedence and associativity (§7.1).
+def f() {
+    a := 1 + 2 * 3 - 4 / 5 % 6;
+    b := (1 + 2) * 3;
+    c := -x * y;
+    d := !a && b || c && !d;
+    e := a | b ^ c & d;
+    g := 1 << 2 + 3 >> 4;
+    h := a < b == c >= d;
+    bits := b & 0xE0 == 0xC0 && a | b < c ^ d;
+    masks := a == b | c << 1 & d;
+    i := x is Mage && y is jeu.Joueur;
+    j := f() + 1 catch 0;
+    k := a catch b catch c;
+    l := try a.b().c() + 1;
+    m := -t[i].champ(1, 2,)[0];
+    n := ~-!x;
+    o := [1, [2, 3], []] * 3;
+    p := {"Ayla": 85, "Bran": 40,};
+    q := {};
+    r := "ab" * 3 + str(42) + str(float(3));
+    s := SorteJeton.Plus == s && CodeSortie.from_int(1) != null;
+    t := 'a' == '\n';
+    u := 1.5e3 + 0x_FF + 1_000;
+    v := super.subir(degats / 2);
+    w := self.f(self);
+}

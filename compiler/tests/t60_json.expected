@@ -1,0 +1,62 @@
+port 8080, timeout 30, host localhost
+ratio 0.5, debug true
+port as float 8080.0, ratio as int -1
+user 1 bo, user 2 none, at(-1) true
+get on an array true, at on an object true, as_str of a number true
+  user: str ana
+  user: str bo
+  server: object of 4
+  users: array of 2
+0 -> int 0 -> 0
+-0 -> int 0 -> 0
+42 -> int 42 -> 42
+-17 -> int -17 -> -17
+9223372036854775807 -> int 9223372036854775807 -> 9223372036854775807
+-9223372036854775808 -> int -9223372036854775808 -> -9223372036854775808
+9223372036854775808 -> float 9.223372036854776e+18 -> 9.223372036854776e+18
+18446744073709551615 -> float 1.8446744073709552e+19 -> 1.8446744073709552e+19
+1.0 -> float 1.0 -> 1.0
+1e2 -> float 100.0 -> 100.0
+1E+2 -> float 100.0 -> 100.0
+-1.5e-3 -> float -0.0015 -> -0.0015
+0.1 -> float 0.1 -> 0.1
+1e-400 -> float 0.0 -> 0.0
+123456789012345678901234567890 -> float 1.2345678901234568e+29 -> 1.2345678901234568e+29
+q" b\ s/ 
+	 Aé€ 😀 é😀
+"q\" b\\ s/ \b\f\n\r\t Aé€ 😀 é😀"
+"tab\t nul\u0000 del esc\u001b slash/ quote\" back\\"
+array of 1
+{"a":[1,[],{},[2,{"b":null}]],"c":"d","e":{"f":false}}
+{
+  "a": [
+    1,
+    [],
+    {},
+    [
+      2,
+      {
+        "b": null
+      }
+    ]
+  ],
+  "c": "d",
+  "e": {
+    "f": false
+  }
+}
+printable: "d" [1,[],{},[2,{"b":null}]]
+[] {} 3
+{"name":"mfox","version":0.7,"tags":["lang",null],"big":4611686018427387904}
+true
+false false true
+false false false
+true true false false
+true true
+true {"a":[1,2.5,-0.0,1e+300,"é\n"],"b":{"c":null,"d":true}}
+true []
+true {}
+true ""
+true [[[]]]
+true 1.2345678901234568e+20
+512 levels: true, true

@@ -1,0 +1,8 @@
+// math.round of NaN: a panic at the place of the call (§13.2).
+import io;
+import math;
+
+def main() {
+    io.print(str(math.round(2.5)));
+    io.print(str(math.round(math.NAN)));
+}

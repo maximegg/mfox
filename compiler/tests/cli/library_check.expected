@@ -1,0 +1,10 @@
+check lib/io.mfox: clean
+check lib/json.mfox: clean
+check lib/math.mfox: clean
+check lib/net.mfox: clean
+check lib/os.mfox: clean
+check lib/random.mfox: clean
+check lib/thread.mfox: clean
+check lib/time.mfox: clean
+check thread.mfox from lib/: clean
+error: Raw is Sendable, but its field 'p' is a ptr, which cannot be copied to another thread

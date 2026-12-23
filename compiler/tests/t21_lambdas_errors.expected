@@ -1,0 +1,91 @@
+error: the types of the parameters of this lambda cannot be guessed (mfox doc functions)
+  --> tests/t21_lambdas_errors.mfox:16:16
+   |
+16 |     untyped := def(x) => x + 1;                       // no expected type
+   |                ^^^^^^^^^^^^^^^ write them, 'def(x: int) => …', or give the expected type: 'f: (int) -> bool = def(x) => …;'
+error: expected a (int) -> bool, with 1 parameter, but this lambda has 2
+  --> tests/t21_lambdas_errors.mfox:17:17
+   |
+17 |     f: Filter = def(a, b) => a > b;                   // 2 parameters, 1 expected
+   |                 ^^^^^^^^^^^^^^^^^^
+error: returned value: expected a bool, but this value has type str
+  --> tests/t21_lambdas_errors.mfox:18:27
+   |
+18 |     g: Filter = def(x) => "no";                       // wrong return type
+   |                           ^^^^
+error: 'try' in a lambda whose return type is guessed: the error would have nowhere to go (mfox doc functions)
+  --> tests/t21_lambdas_errors.mfox:19:25
+   |
+19 |     h := def(x: int) => try load();                   // try with a guessed return type
+   |                         ^^^ write its return type: 'def(x: int) -> int! => …'
+error: the return type of the lambda cannot be guessed from null
+  --> tests/t21_lambdas_errors.mfox:20:19
+   |
+20 |     n := def() => null;                               // null: return type unknown
+   |                   ^^^^ write the return type: 'def(x: int) -> Joueur? => null'
+error: 'seuil' is captured on line 22: it can never be reassigned (mfox doc functions)
+  --> tests/t21_lambdas_errors.mfox:23:5
+   |
+23 |     seuil = 20;                                       // captured: never reassigned
+   |     ^^^^^ copy it: 'seuil2 := seuil;', and capture the copy
+error: 'before' is reassigned on line 25: a captured variable can never be reassigned (mfox doc functions)
+  --> tests/t21_lambdas_errors.mfox:26:22
+   |
+26 |     uses := def() => before;                          // reassigned before: cannot be captured
+   |                      ^^^^^^ copy it: 'before2 := before;', and capture the copy
+error: 'i' is the index of a for: its step reassigns it, so it cannot be captured (mfox doc functions)
+  --> tests/t21_lambdas_errors.mfox:28:27
+   |
+28 |         later := def() => i;                          // the index of a for
+   |                           ^ copy it, or use 'for (k, x in t)'
+error: 'total' is captured: it can never be reassigned (mfox doc functions)
+  --> tests/t21_lambdas_errors.mfox:31:26
+   |
+31 |     add := def(x: int) { total += x; };               // assigning a captured variable
+   |                          ^^^^^ copy it into a variable of the lambda: 'total2 := total;'
+error: 'x' would shadow the variable declared on line 32 (mfox doc basics)
+  --> tests/t21_lambdas_errors.mfox:33:19
+   |
+33 |     shadow := def(x: int) => x;                       // a parameter would shadow a local
+   |                   ^ choose another name
+error: 'break' outside a loop
+  --> tests/t21_lambdas_errors.mfox:36:25
+   |
+36 |         stop := def() { break; };                     // break does not cross a lambda
+   |                         ^^^^^^ break does not cross a lambda or a nested function; return leaves it (mfox doc functions)
+error: 'even' is not declared
+  --> tests/t21_lambdas_errors.mfox:41:29
+   |
+41 |         return fib(k - 1) + even(k);                  // even is declared later
+   |                             ^^^^ a nested function only sees the names declared before it: two of them cannot call each other (mfox doc functions)
+error: 'fib' is a nested function: it cannot be reassigned (mfox doc functions)
+  --> tests/t21_lambdas_errors.mfox:44:5
+   |
+44 |     fib = fib;                                        // a nested function cannot be reassigned
+   |     ^^^
+error: 'm' is a method: it must be called, x.m(…)
+  --> tests/t21_lambdas_errors.mfox:46:12
+   |
+46 |     m := o.m;                                         // a method is not a value
+   |            ^
+error: 'self' only exists in an instance method (mfox doc ref-classes)
+  --> tests/t21_lambdas_errors.mfox:47:19
+   |
+47 |     s := def() => self;                               // self outside a method
+   |                   ^^^^
+error: a 'return' is missing at the end of the lambda, which returns an int
+  --> tests/t21_lambdas_errors.mfox:48:54
+   |
+48 |     blk := def(y: int) -> int { if (y > 0) return 1; };   // a missing return
+   |                                                      ^ every path must end with a return (mfox doc ref-statements)
+error: the lambda returns nothing (Null): no value after return (mfox doc ref-statements)
+  --> tests/t21_lambdas_errors.mfox:49:37
+   |
+49 |     nothing := def(y: int) { return y; };             // the block form without -> returns Null
+   |                                     ^ write 'return;'
+error: 'super' cannot be used in a lambda or a nested function (mfox doc functions)
+  --> tests/t21_lambdas_errors.mfox:10:46
+   |
+10 |     def bad(self) -> Thunk { return def() => super.m(); }      // super in a lambda
+   |                                              ^^^^^^^ call it in the method, or write a method that calls it
+[exit code: 1]

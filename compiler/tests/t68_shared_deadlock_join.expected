@@ -1,0 +1,3 @@
+joining
+tests/t68_shared_deadlock_join.mfox:16:9: panic: deadlock: every thread is waiting (on a channel, a thread or a Shared), so this join would wait forever
+[exit code: 101]

@@ -1,0 +1,53 @@
+// The errors of generic interfaces (§4.5, §9.8) and of Iterable / Iterator.
+interface Source[T] {
+    def get(self) -> T;
+    def bad(self) -> T { return 1; }                    // checked once, with T
+}
+
+class Wrong(Source[int]) {
+    def get(self) -> str { return ""; }                 // not the signature of Source[int]
+}
+
+class Twice(Source[int], Source[str]) {                 // a generic interface only once
+    def get(self) -> int { return 1; }
+}
+
+interface Both[T](Source[int], Source[T]) {}            // the same, for an interface
+
+class Bare(Source) {}                                   // its type arguments must be written
+
+class Loose {
+    def __next__(self) -> int? { return null; }         // without Iterator[int]
+    def __iter__(self) -> Iterator[str] { return ["a"].__iter__(); }
+}
+
+
+class Bag(Iterable[str]) {
+    def __iter__(self) -> Iterator[str] { return ["a"].__iter__(); }
+}
+
+class Stack[T](Iterable[T]) {
+    cells: T[] = [];
+    def __iter__(self) -> Iterator[T] { return self.cells.__iter__(); }
+}
+
+def first[T](c: Iterable[T]) -> T? {
+    for (x in c) return x;
+    return null;
+}
+
+def main() {
+    a: Source = Wrong();
+    b: Source[int, str]? = null;
+    c: Iterable[int?]? = null;                          // __next__ gives null at the end
+    d := Stack[int?]();
+    e: int?[] = [1, null];
+    first(e);
+    for (k, w in Bag()) {}                              // an Iterable has no position
+    f: Iterable[float] = [1, 2];
+    g: Iterator[int] = [1].__iter__();
+    h: Iterable[int] = {"a": 1};                        // a dictionary gives its keys
+    w := Wrong();
+    if (w is Source) {}
+    i: Iterator[int] = [1];                             // an array is an Iterable, not an Iterator
+}

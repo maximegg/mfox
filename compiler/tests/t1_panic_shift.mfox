@@ -1,0 +1,5 @@
+// Panic: negative shift or shift of at least 64 bits (§7.2).
+def main() -> int {
+    n := 64;
+    return 1 << n;
+}

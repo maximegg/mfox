@@ -1,0 +1,16 @@
+// §7.2: integer division truncated toward zero, remainder with the sign of the left operand (as in C).
+extern def printf(format: cstr, ...) -> i32;
+def main() -> int {
+    moins_un := -1;
+    plus_petit := -9223372036854775808;
+    printf("%d %d %d %d\n", -7 / 2 == -3, -7 % 2 == -1, 7 % -2 == 1, plus_petit % moins_un == 0);
+    printf("%lld %lld %lld %lld\n", -7 / 2, -7 % 2, 7 % -2, -7 % -2);
+    // a == (a / b) * b + a % b, always
+    a := -17;
+    b := 5;
+    printf("%d\n", (a / b) * b + a % b == a);
+    // The trap: x % 2 == 1 is false for a negative odd number
+    x := -3;
+    printf("%d %d\n", x % 2 == 1, x % 2 != 0);
+    return 0;
+}

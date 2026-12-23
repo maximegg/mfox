@@ -1,0 +1,16 @@
+error: returned value: expected an int!, but this value has type Null
+ --> tests/t41_null_result_errors.mfox:2:30
+  |
+2 | def count() -> int! { return null; }
+  |                              ^^^^ only a T? can be null (mfox doc null)
+error: declaration: expected an int!, but this value has type Null
+ --> tests/t41_null_result_errors.mfox:5:15
+  |
+5 |     n: int! = null;
+  |               ^^^^ only a T? can be null (mfox doc null)
+error: declaration: expected a str!, but this value has type Null
+ --> tests/t41_null_result_errors.mfox:6:15
+  |
+6 |     s: str! = null;
+  |               ^^^^ only a T? can be null (mfox doc null)
+[exit code: 1]

@@ -1,0 +1,48 @@
+// Immortal objects (§15.2, A.2): a literal str has the counter -1, all its high bits at 1; it is
+// tested before any masking, never becomes a candidate, and a pass never touches it (it is in
+// constant memory: a write would crash). Cycles that go through literals are freed.
+import io;
+
+extern def mfox_collect();
+extern def mfox_live_objects() -> i64;
+
+class Node {
+    next: Node? = null;
+    label: str = "default";               // a literal by default
+    tags: str[] = [];
+    names: {str: str} = {};
+    pair: (s: str, n: Node?) = ("pair", null);
+    def __init__(self) {}
+}
+
+def cycle_through_literals() {
+    a := Node();
+    b := Node();
+    a.label = "first";
+    b.tags = ["x", "y", "first"];          // an array of literals
+    b.names["key"] = "value";              // literal key and value
+    a.pair = ("tuple", b);                 // a literal next to a reference
+    b.next = a;
+}
+
+def main() {
+    start := mfox_live_objects();
+    for (k := 0; k < 1000; k += 1) cycle_through_literals();
+    mfox_collect();
+    io.print("freed: " + str(mfox_live_objects() - start == 0));
+
+    // The same literal retained and released a great many times stays immortal
+    keep: str[] = [];
+    for (k := 0; k < 100000; k += 1) {
+        s := "literal";
+        keep.push(s);
+        if (k % 2 == 0) keep.pop();
+    }
+    keep.clear();
+    n := Node();
+    n.next = n;                            // a cycle of one, through its default literal label
+    label := n.label;
+    n = Node();
+    mfox_collect();
+    io.print(label + " " + "literal" + " " + str(mfox_live_objects() - start));
+}

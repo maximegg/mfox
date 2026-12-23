@@ -1,0 +1,2 @@
+tests/t1_panic_shift.mfox:4:14: panic: shift out of range (it must be between 0 and 63)
+[exit code: 101]

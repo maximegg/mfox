@@ -1,0 +1,21 @@
+// options: --dump-tokens
+// Each line holds an error; the lexer must report them all and go on.
+x := 5 @ 3;
+dégâts: int = 0;
+y := $;
+a := 1_;
+b := 1__0;
+c := 0x;
+c2 := 0x_;
+d := 12abc;
+e := 1e;
+f := 9223372036854775809;
+g := "pas fermée;
+h := "\q inconnu";
+i := "\u{D800}";
+j := '';
+k := 'ab';
+l := 'x;
+m := 1;
+/* comment never closed
+n := 2;

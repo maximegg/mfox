@@ -1,0 +1,57 @@
+// The module math (§13.2): max, min and abs by decree (int, float, Comparable types), floor,
+// ceil and round to an int (halves away from zero), the functions of C and the constants.
+import io;
+import math;
+from math import max;
+
+class Version(Comparable) {
+    major: int;
+    minor: int;
+    def __init__(self, major: int, minor: int) {
+        self.major = major;
+        self.minor = minor;
+    }
+    def __eq__(readonly self, other: readonly Version) -> bool { return self.major == other.major && self.minor == other.minor; }
+    def __cmp__(readonly self, other: readonly Version) -> int {
+        if (self.major != other.major) return self.major - other.major;
+        return self.minor - other.minor;
+    }
+}
+
+def largest[T: Comparable](t: T[]) -> T {
+    best := t[0];
+    for (x in t) best = math.max(best, x);
+    return best;
+}
+
+def show(v: Version) -> str { return str(v.major) + "." + str(v.minor); }
+
+def main() {
+    // max and min: int, float, str, char, objects, a T: Comparable
+    io.print(str(math.max(3, 7)) + " " + str(math.min(3, 7)) + " " + str(math.max(-2, -9)) + " " + str(max(4, 4)));
+    io.print(math.max("pear", "apple") + " " + math.min("pear", "apple") + " " + str(math.max('a', 'z')));
+    a := Version(1, 2);
+    b := Version(1, 10);
+    io.print(show(math.max(a, b)) + " " + show(math.min(a, b)) + " " + str(math.max(a, Version(1, 2)) == a));
+    io.print(str(largest([3, 9, 2])) + " " + largest(["b", "c", "a"]) + " " + show(largest([b, a])));
+    nan := math.NAN;
+    io.print(str(math.max(1.5, 2.5)) + " " + str(math.min(1.5, 2.5)) + " " + str(math.max(nan, 3.0)) + " " + str(math.min(3.0, nan)));
+    io.print(str(math.max(nan, nan) != math.max(nan, nan)));
+
+    // abs
+    io.print(str(math.abs(-4)) + " " + str(math.abs(4)) + " " + str(math.abs(0)) + " " + str(math.abs(-2.5)) + " " + str(math.abs(-0.0)));
+    io.print(str(math.abs(-9223372036854775807)) + " " + str(math.abs(-math.INF)));
+
+    // floor, ceil, round: to an int; round takes the halves away from zero
+    for (x in [0.5, -0.5, 1.5, -1.5, 2.5, -2.5, 2.4999, -2.7, 0.0, -0.0]) {
+        io.print(str(x) + ": floor " + str(math.floor(x)) + ", ceil " + str(math.ceil(x)) + ", round " + str(math.round(x)));
+    }
+    io.print(str(math.round(9.2e18)) + " " + str(math.floor(-9.2e18)));
+
+    // the functions of C and the constants
+    io.print(str(math.PI) + " " + str(math.E) + " " + str(math.INF) + " " + str(-math.INF) + " " + str(math.NAN != math.NAN));
+    io.print(str(math.is_nan(math.NAN)) + " " + str(math.is_nan(math.INF - math.INF)) + " " + str(math.is_nan(math.INF)) + " " + str(math.is_nan(0.0)));
+    io.print(str(math.sqrt(16.0)) + " " + str(math.pow(2.0, 10.0)) + " " + str(math.exp(0.0)) + " " + str(math.log(math.E)) + " " + str(math.log10(1000.0)));
+    io.print(str(math.sin(0.0)) + " " + str(math.cos(0.0)) + " " + str(math.round(math.tan(math.PI / 4.0) * 1000.0)) + " " + str(math.atan2(1.0, 0.0) == math.PI / 2.0));
+    io.print(str(math.hypot(3.0, 4.0)) + " " + str(math.hypot(1e300, 1e300) < math.INF) + " " + str(math.sqrt(-1.0) != math.sqrt(-1.0)));
+}

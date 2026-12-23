@@ -1,0 +1,58 @@
+// The threshold of the candidate list (§15.2): 10 000 at first; it goes up when a pass frees
+// little, up to the objects that survived the pass (at least 640 000), and down when a pass frees
+// a lot. Passes start by themselves.
+// no stress
+import io;
+
+extern def mfox_collect_threshold() -> i64;
+extern def mfox_collect_passes() -> i64;
+extern def mfox_live_objects() -> i64;
+
+class Node {
+    next: Node? = null;
+    def __init__(self) {}
+}
+
+// Each object read into a local goes from 2 to 1 at the end of the iteration: a candidate,
+// still held by the array, so a pass frees nothing.
+def touch(keep: Node[]) -> int {
+    n := 0;
+    for (x in keep) {
+        if (x.next == null) n += 1;
+    }
+    return n;
+}
+
+def ring() {
+    a := Node();
+    b := Node();
+    a.next = b;
+    b.next = a;
+}
+
+def main() {
+    io.print("start: " + str(mfox_collect_threshold()));
+    keep: Node[] = [];
+    for (k := 0; k < 700000; k += 1) keep.push(Node());
+    passes := mfox_collect_passes();
+    touch(keep);
+    io.print("under load: " + str(mfox_collect_threshold()) + ", passes: " + str(mfox_collect_passes() - passes));
+    passes = mfox_collect_passes();
+    for (k := 0; k < 3; k += 1) touch(keep);
+    io.print("upper bound: " + str(mfox_collect_threshold()) + ", passes: " + str(mfox_collect_passes() - passes));
+    keep.clear();
+
+    // Garbage only: each pass frees almost everything, the threshold comes back down, and the
+    // number of live objects stays bounded without any explicit pass.
+    start := mfox_live_objects();
+    highest := 0;
+    for (k := 0; k < 2000000; k += 1) {
+        ring();
+        if (k % 1000 == 0) {
+            n := mfox_live_objects() - start;
+            if (n > highest) highest = n;
+        }
+    }
+    io.print("back down: " + str(mfox_collect_threshold()));
+    io.print("bounded: " + str(highest <= 2 * 640000 + 2));
+}

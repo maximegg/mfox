@@ -1,0 +1,19 @@
+yes no no yes yes no
+yes no no
+yes no yes yes
+yes no no yes
+yes no
+yes no
+yes no yes
+yes no yes
+{"a": 1, "b": 2} {"b": 2, "a": 1} yes
+no no no yes
+yes yes yes
+yes
+yes no yes
+yes 1 no
+["tab\tend", "esc\u{1b}[0m", "del\u{7f}", "nul\0", "quote \" and \\", "é😀", "􏿿"]
+yes yes
+['\u{1}', '\'', '😀'] yes
+{7} HI
+no 0

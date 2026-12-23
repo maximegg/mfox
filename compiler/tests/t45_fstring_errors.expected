@@ -1,0 +1,96 @@
+error: an f-string does not show a T, which is not Printable
+  --> tests/t45_fstring_errors.mfox:10:38
+   |
+10 | def show[T](x: T) -> str { return f"{x}"; }
+   |                                      ^ constrain it: [T: Printable] (mfox doc interfaces)
+error: 'n' has type int? and can be null: an f-string shows a value
+  --> tests/t45_fstring_errors.mfox:15:17
+   |
+15 |     io.print(f"{n}");
+   |                 ^ give the text for null with ??: {x ?? "…"} (mfox doc strings)
+error: 'r' has type int!; handle the error before using its value
+  --> tests/t45_fstring_errors.mfox:16:17
+   |
+16 |     io.print(f"{r}");
+   |                 ^ handle it with try, catch or 'is Error' (mfox doc errors)
+error: an f-string does not show a Plain, which is not Printable
+  --> tests/t45_fstring_errors.mfox:17:17
+   |
+17 |     io.print(f"{Plain()}");
+   |                 ^^^^^^^ implement Printable (mfox doc interfaces)
+error: an f-string does not show a () -> Null, which is not Printable
+  --> tests/t45_fstring_errors.mfox:18:17
+   |
+18 |     io.print(f"{main}");
+   |                 ^^^^ it shows what str(x) converts (mfox doc strings)
+error: '.2' already means 2 decimals: no 'f'
+  --> tests/t45_fstring_errors.mfox:20:23
+   |
+20 |     io.print(f"{1.5:.2f}");
+   |                       ^ write .2 (mfox doc strings)
+error: '.0' already means 0 decimals: no 'f'
+  --> tests/t45_fstring_errors.mfox:21:23
+   |
+21 |     io.print(f"{1.5:.0f}");
+   |                       ^ write .0 (mfox doc strings)
+error: '.1' already means 1 decimal: no 'f'
+  --> tests/t45_fstring_errors.mfox:22:23
+   |
+22 |     io.print(f"{1.5:.1f}");
+   |                       ^ write .1 (mfox doc strings)
+error: decimals in the format of an int
+  --> tests/t45_fstring_errors.mfox:23:18
+   |
+23 |     io.print(f"{3:.2}");
+   |                  ^^^ convert it first: {float(x):.2} (mfox doc strings)
+error: decimals in the format of a str
+  --> tests/t45_fstring_errors.mfox:24:20
+   |
+24 |     io.print(f"{"s":.2}");
+   |                    ^^^ only a float has decimals (mfox doc strings)
+error: 'x' in the format of a float
+  --> tests/t45_fstring_errors.mfox:25:20
+   |
+25 |     io.print(f"{1.5:x}");
+   |                    ^^ only an int is written in hexadecimal or binary (mfox doc strings)
+error: 'e' in the format of an int
+  --> tests/t45_fstring_errors.mfox:26:18
+   |
+26 |     io.print(f"{3:e}");
+   |                  ^^ only a float is written with an exponent (mfox doc strings)
+error: '+' in the format of a str
+  --> tests/t45_fstring_errors.mfox:27:20
+   |
+27 |     io.print(f"{"s":+}");
+   |                    ^^ only a number has a sign (mfox doc strings)
+error: '0' in the format of a str
+  --> tests/t45_fstring_errors.mfox:28:20
+   |
+28 |     io.print(f"{"s":05}");
+   |                    ^^^ only a number has a sign (mfox doc strings)
+error: '0' with an alignment
+  --> tests/t45_fstring_errors.mfox:29:18
+   |
+29 |     io.print(f"{5:<05}");
+   |                  ^^^^ zeros go after the sign, at the right place already: {n:05} (mfox doc strings)
+error: unknown format ':z'
+  --> tests/t45_fstring_errors.mfox:30:18
+   |
+30 |     io.print(f"{5:z}");
+   |                  ^^ [<>^][+][0][width][.decimals][x|X|b|e], for example {x:>8.2} (mfox doc strings)
+error: width too large in a format
+  --> tests/t45_fstring_errors.mfox:31:19
+   |
+31 |     io.print(f"{5:12345}");
+   |                   ^^^^^ at most 9999 (mfox doc strings)
+error: '.' must be followed by the number of decimals
+  --> tests/t45_fstring_errors.mfox:32:21
+   |
+32 |     io.print(f"{1.5:.}");
+   |                     ^ for example {x:.2} (mfox doc strings)
+error: unknown format ':>>5'
+  --> tests/t45_fstring_errors.mfox:33:18
+   |
+33 |     io.print(f"{5:>>5}");
+   |                  ^^^^ [<>^][+][0][width][.decimals][x|X|b|e], for example {x:>8.2} (mfox doc strings)
+[exit code: 1]

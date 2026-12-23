@@ -1,0 +1,135 @@
+// io.Reader and io.Writer (§13.3): for (line in r) on a big file, read_line until null,
+// read_all, write and print (f"…", containers), open_append, the first write error kept and returned
+// by flush then close, a second close, a Writer in a field closed when the object dies, in a cycle
+// closed by the detector, io.stdout() mixed with io.print.
+import io;
+import os;
+
+extern def mfox_collect();
+
+class Logger {
+    out: io.Writer;
+    count: int = 0;
+    def __init__(self, out: io.Writer) { self.out = out; }
+    def log(self, s: str) {
+        self.count += 1;
+        self.out.print(f"{self.count}: {s}");
+    }
+}
+
+// a Writer held by an object of a cycle: closed when the detector frees the cycle
+class Node {
+    out: io.Writer;
+    next: Node? = null;
+    def __init__(self, out: io.Writer) { self.out = out; }
+}
+
+// a function that writes to the screen or to a file: the same words as io.print
+def report(w: io.Writer, total: int) {
+    w.print(f"total: {total}");
+}
+
+def make_cycle(path: str) -> Null! {
+    a := Node(try io.open_write(path));
+    a.out.print("in a cycle");
+    b := Node(a.out);
+    a.next = b;
+    b.next = a;
+}
+
+def main() -> Null! {
+    root := try os.make_temp_dir();
+    big := root + "/big.txt";
+
+    // a big file, written then read with for
+    w := try io.open_write(big);
+    for (i in 0..200000) w.print(i);
+    try w.close();
+    count := 0;
+    sum := 0;
+    r := try io.open_read(big);
+    for (line in r) {
+        count += 1;
+        sum += try (try line).to_int();
+    }
+    io.print(f"lines: {count}, sum: {sum}");
+    try r.close();
+
+    // read_line until null, then null again; read_all of the rest
+    try io.write_file(root + "/small.txt", "one\r\ntwo\n\nfour");
+    r2 := try io.open_read(root + "/small.txt");
+    while (line := try r2.read_line()) io.print(f"[{line}]");
+    io.print(str((try r2.read_line()) == null));
+    r3 := try io.open_read(root + "/small.txt");
+    io.print(f"first: {(try r3.read_line()) ?? "?"}, rest: {str([try r3.read_all()])}");
+    io.print(f"at the end: {str([try r3.read_all()])}");
+
+    // write and print: f"…", containers, numbers, objects
+    w2 := try io.open_write(root + "/mixed.txt");
+    w2.write("a");
+    w2.write(1);
+    w2.write(2.5);
+    w2.write('c');
+    w2.print(true);
+    w2.print(f"{[1, 2]:>10}|{"x":<3}|");
+    w2.print({"k": [(x: 1, y: "y")]});
+    report(w2, 42);
+    try w2.close();
+    io.write(try io.read_file(root + "/mixed.txt"));
+
+    // open_append: created if missing, then added at the end
+    log := root + "/log.txt";
+    a1 := try io.open_append(log);
+    a1.print("first");
+    try a1.close();
+    a2 := try io.open_append(log);
+    a2.print("second");
+    try a2.close();
+    io.write(try io.read_file(log));
+
+    // the first write error is kept: returned by flush, then by close; a second close does nothing
+    full := try io.open_write("/dev/full");
+    full.print("lost");
+    flushed := full.flush();
+    if (flushed is io.FileError) io.print("flush: " + flushed.message);
+    full.print("ignored after the error");
+    closed := full.close();
+    if (closed is io.FileError) io.print("close: " + closed.message);
+    again := full.close();
+    io.print("second close: " + str(!(again is Error)));
+
+    // a Writer in a field: closed (so written) when the object dies
+    if (true) {
+        logger := Logger(try io.open_write(root + "/logger.txt"));
+        logger.log("started");
+        logger.log("stopped");
+    }
+    io.write(try io.read_file(root + "/logger.txt"));
+
+    // in a cycle: closed by the detector (at the latest here; sooner in make stress)
+    try make_cycle(root + "/cycle.txt");
+    mfox_collect();
+    io.print("after: " + try io.read_file(root + "/cycle.txt"));
+
+    // errors of opening
+    missing := io.open_read(root + "/missing.txt");
+    if (missing is io.FileError) io.print(str(missing.kind));
+    dir := io.open_read(root);
+    if (dir is io.FileError) io.print(str(dir.kind));
+    nul := io.open_write(root + "/a\0b");
+    if (nul is io.FileError) io.print("NUL: " + str(nul.kind));
+
+    // io.stdout() and io.print share a buffer: the order is kept
+    out := io.stdout();
+    io.write("1 ");
+    out.write("2 ");
+    io.print("3");
+    out.print("4");
+    report(io.stdout(), 7);
+    io.print(str(io.stdout() == out) + " " + str(io.stdin() == io.stdin()));
+    try out.close();
+    out.print("still open after close: a standard stream is only flushed");
+
+    for (name in try os.list_dir(root)) try os.remove(root + "/" + name);
+    try os.remove(root);
+}

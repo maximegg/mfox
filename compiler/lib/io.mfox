@@ -1,0 +1,375 @@
+// mfox standard library: the io module (input, output, files).
+// It wraps C (§14): the C functions stay static, private to this file (§12.3).
+
+static extern def fwrite(bytes: cstr, size: usize, count: usize, stream: ptr) -> usize;
+static extern def fflush(stream: ptr) -> i32;
+static extern def fopen(path: cstr, mode: cstr) -> ptr;
+static extern def fclose(stream: ptr) -> i32;
+static extern def fputc(c: i32, stream: ptr) -> i32;
+// The C part of io, in the runtime (runtime/mfox_rt.c).
+static extern def mfox_io_stream(n: i32) -> ptr;
+static extern def mfox_io_put_line(stream: ptr, bytes: cstr, n: i64);
+static extern def mfox_io_error(path: cstr) -> cstr;
+static extern def mfox_io_problem() -> i64;
+static extern def mfox_io_read_all(stream: ptr) -> i64;
+static extern def mfox_io_read_line(stream: ptr) -> i64;
+static extern def mfox_io_part(i: i64) -> cstr;
+static extern def mfox_io_bad_byte() -> i64;
+static extern def mfox_io_bad_line() -> i64;
+static extern def mfox_io_stdin_lines() -> i64;
+// Open files (io.Reader, io.Writer): the C part, held by the object. mfox_file_open also receives
+// the caller's place, added by the compiler (the place of a panic if an implicit close fails).
+static extern def mfox_file_open(path: cstr, mode: i32) -> ptr;
+static extern def mfox_file_standard(n: i32) -> ptr;
+static extern def mfox_file_closed(file: ptr) -> i32;
+static extern def mfox_file_path(file: ptr) -> cstr;
+static extern def mfox_file_read_line(file: ptr) -> i64;
+static extern def mfox_file_read_all(file: ptr) -> i64;
+static extern def mfox_file_read_bytes(file: ptr, max: i64) -> i64;
+static extern def mfox_file_lines(file: ptr) -> i64;
+static extern def mfox_file_name(file: ptr) -> cstr;
+static extern def mfox_file_put(file: ptr, bytes: cstr, n: i64);
+static extern def mfox_file_put_byte(file: ptr, b: byte);
+static extern def mfox_file_flush(file: ptr) -> i32;
+static extern def mfox_file_close(file: ptr) -> i32;
+
+// What went wrong with a file (§11.6). Open (§4.7): a later version may add values, so a match
+// on it outside io needs an else branch.
+open enum FileProblem { NotFound, PermissionDenied, AlreadyExists, NotADirectory, IsADirectory, NotEmpty, InvalidUtf8, Other }
+
+// An error on a file (§11.6): its message starts with the path. line: the line of an error in the
+// data (InvalidUtf8), counted from 1; null for the others.
+// FROZEN (§11.1): a program may inherit from it, so its fields and methods never change; a later
+// version only adds __x__ names.
+class FileError(Error) {
+    path: str;
+    kind: FileProblem;
+    line: int? = null;
+    def __init__(self, message: str, path: str, kind: FileProblem) {
+        super.__init__(message);
+        self.path = path;
+        self.kind = kind;
+    }
+}
+
+// The FileError of the C call that just failed on path.
+static def failure(path: str) -> FileError {
+    kind := FileProblem.from_int(mfox_io_problem()) ?? FileProblem.Other;
+    return FileError(mfox_io_error(path), path, kind);
+}
+
+static def put(stream: ptr, s: str) {
+    fwrite(s, 1, s.len, stream);
+}
+
+// print, write and eprint take any Printable, like w.print (§13.3): the compiler gives them
+// str(x) when x is not a str (types.prints_shown).
+
+// Writes s to standard output, without a newline.
+def write(s: str) {
+    put(mfox_io_stream(1), s);
+}
+
+// Writes s then a newline to standard output, in one piece: the lines of two threads never mix (§13.5).
+def print(s: str) {
+    mfox_io_put_line(mfox_io_stream(1), s, s.len);
+}
+
+// Writes s then a newline to standard error (after what is pending on standard output), in one piece.
+def eprint(s: str) {
+    fflush(mfox_io_stream(1));
+    mfox_io_put_line(mfox_io_stream(2), s, s.len);
+}
+
+// The text just read by the runtime: a cstr stops at a NUL byte, so it comes in parts, the
+// pieces between its NUL bytes, put back together here (a str may hold NUL bytes).
+static def text_read(parts: int) -> str {
+    if (parts == 1) return mfox_io_part(0);
+    pieces: str[] = [];
+    for (i := 0; i < parts; i += 1) {
+        pieces.push(mfox_io_part(i));
+    }
+    return "\0".join(pieces);
+}
+
+// The text just read is not valid UTF-8 (§4.2): the error, for the text that starts at line
+// `first` of `name` ("data.txt:12: invalid UTF-8 at byte 5", the byte counted from 0 in its line).
+static def invalid(name: str, path: str, first: int) -> FileError? {
+    at := mfox_io_bad_byte();
+    if (at < 0) return null;
+    line := first + mfox_io_bad_line();
+    e := FileError(name + ":" + str(line) + ": invalid UTF-8 at byte " + str(at), path, FileProblem.InvalidUtf8);
+    e.line = line;
+    return e;
+}
+
+// The same for the text just read from the open file f, from line `first` (-1: the line just
+// read): its name and its line are looked up only after an error.
+static def invalid_in(f: ptr, first: int) -> FileError? {
+    if (mfox_io_bad_byte() < 0) return null;
+    name: str = mfox_file_name(f);
+    return invalid(name, name, if (first < 0) mfox_file_lines(f) else first);
+}
+
+// Reads a line from standard input, without its newline; null at the end of the input. A line
+// that is not valid UTF-8 is an error ("stdin:12: invalid UTF-8 at byte 5"); the next read goes on
+// with the next line.
+def read_line() -> str?! {
+    parts := mfox_io_read_line(mfox_io_stream(0));
+    if (parts < 0) return null;
+    if (e := invalid("stdin", "stdin", mfox_io_stdin_lines())) return e;
+    return text_read(parts);
+}
+
+// C stops a path at its first NUL byte: such a path names no file, and must not name a shorter one.
+static def nul_in_path(path: str) -> FileError? {
+    if (!path.contains("\0")) return null;
+    return FileError(path + ": the path holds a NUL byte", path, FileProblem.Other);
+}
+
+// Reads a whole file. Its text must be valid UTF-8 ("data.txt:12: invalid UTF-8 at byte 5"); NUL
+// bytes are kept. For other bytes: read_bytes.
+def read_file(path: str) -> str! {
+    if (e := nul_in_path(path)) return e;
+    f := fopen(path, "rb");
+    if (f == null) {
+        return failure(path);
+    }
+    parts := mfox_io_read_all(f);
+    if (parts < 0) {
+        e := failure(path);
+        fclose(f);
+        return e;
+    }
+    fclose(f);
+    if (e := invalid(path, path, 1)) return e;
+    return text_read(parts);
+}
+
+// Reads a whole file as bytes, as they are.
+def read_bytes(path: str) -> byte[]! {
+    if (e := nul_in_path(path)) return e;
+    f := fopen(path, "rb");
+    if (f == null) {
+        return failure(path);
+    }
+    parts := mfox_io_read_all(f);
+    if (parts < 0) {
+        e := failure(path);
+        fclose(f);
+        return e;
+    }
+    fclose(f);
+    return text_read(parts).bytes();
+}
+
+// Writes text to a file (created, or replaced if it exists).
+def write_file(path: str, text: str) -> Null! {
+    return put_file(path, text, "wb");
+}
+
+// Writes bytes to a file, as they are (created, or replaced if it exists).
+def write_bytes(path: str, b: readonly byte[]) -> Null! {
+    if (e := nul_in_path(path)) return e;
+    f := fopen(path, "wb");
+    if (f == null) {
+        return failure(path);
+    }
+    for (x in b) {
+        if (fputc(int(x), f) < 0) {
+            e := failure(path);
+            fclose(f);
+            return e;
+        }
+    }
+    if (fclose(f) != 0) {
+        return failure(path);
+    }
+}
+
+// Adds text at the end of a file (created if it is missing).
+def append_file(path: str, text: str) -> Null! {
+    return put_file(path, text, "ab");
+}
+
+static def put_file(path: str, text: str, mode: str) -> Null! {
+    if (e := nul_in_path(path)) return e;
+    f := fopen(path, mode);
+    if (f == null) {
+        return failure(path);
+    }
+    if (fwrite(text, 1, text.len, f) != text.len) {
+        e := failure(path);
+        fclose(f);
+        return e;
+    }
+    if (fclose(f) != 0) {
+        return failure(path);
+    }
+}
+
+// ---------- Open files (§13.3)
+// A Reader or a Writer is closed when its last reference goes away (the compiler frees its C part
+// with mfox_file_drop, which panics, at the place of the opening, if that close fails). Using it
+// once closed panics, at the place of the call: their methods are tracked like the functions of
+// lib/ (§11.4). They are only made here (io.open_read, io.stdin()…), and not extended outside lib/.
+
+// An open file, read line by line (for (line in r), given by the compiler, calls __line: each
+// line is a str!) or at once.
+class Reader {
+    __file: ptr;
+    __stopped: bool = false;   // a loop met a read error: the loops end
+
+    def __init__(self, file: ptr) { self.__file = file; }
+
+    // The next line of for (line in r) (§13.3), read from where the reading is: a line; an
+    // error for a line that is not valid UTF-8 (the loop goes on with the next one); a read error,
+    // given once (then the loop ends); null at the end.
+    def __line(self) -> str?! {
+        if (self.__stopped) return null;
+        f := self.__open("for (line in r)");
+        parts := mfox_file_read_line(f);
+        if (parts == -1) return null;
+        if (parts < 0) {
+            self.__stopped = true;
+            return failure(mfox_file_path(f));
+        }
+        if (e := invalid_in(f, -1)) return e;
+        return text_read(parts);
+    }
+
+    // The C part, or a panic: the file is closed (a bug, like an index out of bounds).
+    def __open(self, what: str) -> ptr {
+        if (mfox_file_closed(self.__file) != 0) panic(what + ": " + mfox_file_path(self.__file) + " is closed");
+        return self.__file;
+    }
+
+    // A line, without its newline ('\n' or '\r\n'); null at the end. A line that is not valid
+    // UTF-8 is an error ("data.txt:12: invalid UTF-8 at byte 5"); the next read goes on with the
+    // next line.
+    def read_line(self) -> str?! {
+        f := self.__open("r.read_line");
+        parts := mfox_file_read_line(f);
+        if (parts == -1) return null;
+        if (parts < 0) return failure(mfox_file_path(f));
+        if (e := invalid_in(f, -1)) return e;
+        return text_read(parts);
+    }
+
+    // All the rest; it must be valid UTF-8.
+    def read_all(self) -> str! {
+        f := self.__open("r.read_all");
+        first := mfox_file_lines(f) + 1;
+        parts := mfox_file_read_all(f);
+        if (parts < 0) return failure(mfox_file_path(f));
+        if (e := invalid_in(f, first)) return e;
+        return text_read(parts);
+    }
+
+    // At most max bytes, as they are (fewer only at the end); null at the end.
+    def read_bytes(self, max: int) -> byte[]?! {
+        if (max < 1) panic("r.read_bytes(" + str(max) + "): max must be at least 1");
+        f := self.__open("r.read_bytes");
+        parts := mfox_file_read_bytes(f, max);
+        if (parts == -1) return null;
+        if (parts < 0) return failure(mfox_file_path(f));
+        return text_read(parts).bytes();
+    }
+
+    // Closes; a second close does nothing. A standard stream is never really closed.
+    def close(self) -> Null! {
+        if (mfox_file_close(self.__file) != 0) return failure(mfox_file_path(self.__file));
+    }
+}
+
+// An open file, written little by little: w.write(x) and w.print(x), given by the compiler, send the
+// text of x to __send: a str as it is, an f"…" or a container as the buffer it was written into,
+// without a copy. The first write error is kept, and returned by flush and close (like bufio in Go).
+class Writer {
+    __file: ptr;
+
+    def __init__(self, file: ptr) { self.__file = file; }
+
+    def __open(self, what: str) -> ptr {
+        if (mfox_file_closed(self.__file) != 0) panic(what + ": " + mfox_file_path(self.__file) + " is closed");
+        return self.__file;
+    }
+
+    def __send(self, text: str, line: bool) {
+        what := "w.write";
+        if (line) what = "w.print";
+        f := self.__open(what);
+        mfox_file_put(f, text, text.len);
+        if (line) mfox_file_put(f, "\n", 1);
+    }
+
+    // Writes bytes as they are (buffered, like write).
+    def write_bytes(self, b: readonly byte[]) {
+        f := self.__open("w.write_bytes");
+        for (x in b) mfox_file_put_byte(f, x);
+    }
+
+    // Empties the buffer; returns the first write error kept since the opening.
+    def flush(self) -> Null! {
+        f := self.__open("w.flush");
+        if (mfox_file_flush(f) != 0) return failure(mfox_file_path(f));
+    }
+
+    // Closes; returns the first write or close error. A second close does nothing; a standard stream
+    // is only flushed.
+    def close(self) -> Null! {
+        if (mfox_file_close(self.__file) != 0) return failure(mfox_file_path(self.__file));
+    }
+}
+
+// Opens a file for reading.
+def open_read(path: str) -> Reader! {
+    if (e := nul_in_path(path)) return e;
+    f := mfox_file_open(path, 0);
+    if (f == null) return failure(path);
+    return Reader(f);
+}
+
+// Opens a file for writing: created, or emptied if it exists.
+def open_write(path: str) -> Writer! {
+    if (e := nul_in_path(path)) return e;
+    f := mfox_file_open(path, 1);
+    if (f == null) return failure(path);
+    return Writer(f);
+}
+
+// Opens a file to add at its end: created if it is missing.
+def open_append(path: str) -> Writer! {
+    if (e := nul_in_path(path)) return e;
+    f := mfox_file_open(path, 2);
+    if (f == null) return failure(path);
+    return Writer(f);
+}
+
+// The standard streams: always the same object, made at the first call. io.stdout() shares the
+// buffer of io.print (the same C stream): the order of the output is kept. Not global values
+// made before main (§12.4): a program that does not use them would keep three objects alive.
+static standard_input: Reader? = null;
+static standard_output: Writer? = null;
+static standard_error: Writer? = null;
+
+def stdin() -> Reader {
+    if (known := standard_input) return known;
+    r := Reader(mfox_file_standard(0));
+    standard_input = r;
+    return r;
+}
+
+def stdout() -> Writer {
+    if (known := standard_output) return known;
+    w := Writer(mfox_file_standard(1));
+    standard_output = w;
+    return w;
+}
+
+def stderr() -> Writer {
+    if (known := standard_error) return known;
+    w := Writer(mfox_file_standard(2));
+    standard_error = w;
+    return w;
+}

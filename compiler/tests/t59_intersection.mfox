@@ -1,0 +1,121 @@
+// Intersection after "x is I" (§7.4): x keeps the members of its type and gains those of I.
+import io;
+
+interface Shaped {
+    def area(self) -> float;
+}
+
+interface Named {
+    def label(self) -> str;
+}
+
+class Shape(Shaped) {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+    def area(self) -> float { return 0.0; }
+    def grow(self) -> Shape { return Shape(self.name + "+"); }
+}
+
+class Circle(Shape, Printable) {
+    r: float;
+    def __init__(self, r: float) {
+        super.__init__("circle");
+        self.r = r;
+    }
+    def area(self) -> float { return 3.0 * self.r * self.r; }
+    def __str__(readonly self) -> str { return f"Circle({self.r})"; }
+}
+
+class Square(Shape) {
+    def __init__(self) { super.__init__("square"); }
+}
+
+class Tag(Shape, Named, Printable) {
+    def __init__(self) { super.__init__("tag"); }
+    def label(self) -> str { return "the tag"; }
+    def __str__(readonly self) -> str { return "Tag"; }
+}
+
+// a class whose own method has the name and the signature of the interface's
+class Board(Shape, Named) {
+    def __init__(self) { super.__init__("board"); }
+    def label(self) -> str { return "a board"; }
+}
+
+def show(p: Printable) { io.print("  show: " + str(p)); }
+
+def describe[U: Printable](u: U) -> str { return "described " + str(u); }
+
+// T constrained by an interface of the user is an object: "x is Printable" gives T & Printable
+def first[T: Shaped](x: T) -> str {
+    if (x is Printable) return f"{describe(x)}, area {x.area()}, {x.__str__()}";
+    return "not printable";
+}
+
+// containers of T & I, and a match on it
+def containers(s: Shape) {
+    if (s is Printable) {
+        xs := [s];
+        ys: Shape[] = [s];
+        ps: Printable[] = [s];
+        d := {"k": s};
+        tu := (a: s, b: 1);
+        io.print(f"{xs} {xs[0].name} {ps} {ys.len} {d} {tu} {tu.a.name}");
+        match (s) {
+            is Circle => io.print(f"a circle {s}");
+            else => io.print(f"other {s}");
+        }
+    }
+}
+
+def main() {
+    containers(Circle(3.0));
+    containers(Tag());
+    shapes: Shape[] = [Circle(1.0), Square(), Tag(), Board()];
+    for (s in shapes) {
+        if (s is Printable) {
+            // the members of Shape (field, method) and of Printable, f-string and str()
+            io.print(f"{s.name}: area {s.area()}, {s}, {s.__str__()}, {str(s)}");
+            show(s);                     // passed where a Printable is expected
+            p: Printable = s;
+            q: Printable? = s;
+            back: Shape = s;             // still a Shape
+            io.print(f"  {p} {q} {back.name} {describe(s)}");
+            if (s is Named) io.print(f"  {s.label()} {s.name} {s}");      // Shape & Printable & Named
+            if (s is Circle) io.print(f"  radius {s.r} {s}");             // a Circle, Printable by itself
+            twice := s;                  // the variable gets the intersection too
+            io.print(f"  same: {twice == s}, {twice}");
+            f := def() => s.__str__() + "!";
+            io.print("  lambda: " + f());
+        } else {
+            io.print(f"{s.name} is not printable");      // the type of origin
+        }
+        if (s is Named) io.print(f"  named: {s.label()}");
+    }
+
+    // a reassignment ends the intersection
+    t: Shape = Tag();
+    if (t is Printable) {
+        io.print(f"before: {t}");
+        t = t.grow();
+        io.print("after: " + t.name);
+    }
+
+    // x? is I: not null, and I
+    maybe: Shape? = Circle(2.0);
+    if (maybe is Printable) io.print(f"maybe {maybe} {maybe.area()}");
+    none: Shape? = null;
+    if (none is Printable) io.print("never");
+
+    // the base is an interface value
+    sh: Shaped = Tag();
+    if (sh is Printable) io.print(f"interface: {sh} {sh.area()}");
+    if (sh is Named) {
+        if (sh is Printable) io.print(f"both: {sh.label()} {sh} {sh.area()}");
+    }
+
+    // generics
+    io.print(first(Circle(5.0)));
+    io.print(first(Square()));
+    io.print(first(sh));
+}

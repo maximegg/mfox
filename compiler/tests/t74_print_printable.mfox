@@ -1,0 +1,54 @@
+// io.print, io.write and io.eprint take any Printable, like w.print (§13.3): the compiler
+// gives them str(x) when x is not a str; that text is released after the call.
+import io;
+
+enum Color { Red, Green }
+
+class Point(Printable) {
+    x: int;
+    y: int;
+    def __init__(self, x: int, y: int) {
+        self.x = x;
+        self.y = y;
+    }
+    def __str__(readonly self) -> str { return f"({self.x}, {self.y})"; }
+}
+
+interface Named(Printable) {}
+class Cat(Named) {
+    def __init__(self) {}
+    def __str__(readonly self) -> str { return "a cat"; }
+}
+
+def show[T: Printable](x: T) { io.print(x); }
+
+def main() {
+    io.print(42);
+    io.print(-1.5);
+    io.print(true);
+    io.print('é');
+    io.print(byte(200));
+    io.print(Color.Green);
+    io.print([1, 2, 3]);
+    io.print({"a": [1.0], "b": []});
+    io.print((x: 1, name: "n"));
+    io.print(Point(3, 4));
+    n: Named = Cat();
+    io.print(n);
+    p: readonly Point = Point(5, 6);
+    io.print(p);
+    b := StrBuilder();
+    b.add("built ");
+    b.add(7);
+    io.print(b);
+    show(9);
+    show("generic");
+    io.write(1);
+    io.write(' ');
+    io.write([true]);
+    io.write("\n");
+    io.eprint(404);
+    for (k in 0..3) io.write(Point(k, k));       // each text released after its call
+    io.print("");
+    io.print(f"{1 + 1}");
+}

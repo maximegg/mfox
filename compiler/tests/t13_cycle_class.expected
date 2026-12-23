@@ -1,0 +1,6 @@
+error: circular inheritance: A inherits from itself: cyclebad.class_a.A -> cyclebad.class_b.B -> cyclebad.class_a.A
+ --> tests/cyclebad/class_a.mfox:2:9
+  |
+2 | class A(class_b.B) {}
+  |         ^^^^^^^^^
+[exit code: 1]

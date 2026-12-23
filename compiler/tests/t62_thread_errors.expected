@@ -1,0 +1,96 @@
+error: thread.Channel cannot be extended (mfox doc threads)
+  --> tests/t62_thread_errors.mfox:46:17
+   |
+46 | class MyChannel(Channel[int]) {}
+   |                 ^^^^^^^^^^^^ keep one in a field of the class instead
+error: Logger is Sendable, but its field 'out' is a Writer, which cannot be copied to another thread
+  --> tests/t62_thread_errors.mfox:17:10
+   |
+17 |     out: io.Writer;
+   |          ^^^^^^^^^ an io.Writer stays in the thread that made it (mfox doc threads)
+error: Logger is Sendable, but its field 'format' is a (str) -> str, which cannot be copied to another thread
+  --> tests/t62_thread_errors.mfox:18:13
+   |
+18 |     format: (str) -> str;
+   |             ^^^^^^^^^^^^ a function holds what it captured, shared: send the values it needs instead (mfox doc threads)
+error: Logger is Sendable, but its field 'counts' is a {Key: int} (its Key), which cannot be copied to another thread
+  --> tests/t62_thread_errors.mfox:19:13
+   |
+19 |     counts: {Key: int} = {};
+   |             ^^^^^^^^^^ the keys of a dictionary that is sent are base values or str (mfox doc threads)
+error: Child is Sendable, but its field 'callback' is a (() -> int)? (its () -> int), which cannot be copied to another thread
+  --> tests/t62_thread_errors.mfox:33:15
+   |
+33 |     callback: Make? = null;
+   |               ^^^^^ a function holds what it captured, shared: send the values it needs instead (mfox doc threads)
+error: Box is Sendable, but its field 'value' is a T, which cannot be copied to another thread
+  --> tests/t62_thread_errors.mfox:37:12
+   |
+37 |     value: T;
+   |            ^ constrain it: '[T: Sendable]' (mfox doc threads)
+error: a channel cannot carry an int?: receive() gives null once the channel is closed and empty (mfox doc threads)
+  --> tests/t62_thread_errors.mfox:57:10
+   |
+57 |     a := Channel[int?](1);
+   |          ^^^^^^^^^^^^^ send a tuple, '(present: bool, value: …)', or an object whose field may be null
+error: Writer is not Sendable
+  --> tests/t62_thread_errors.mfox:58:10
+   |
+58 |     b := Channel[io.Writer](1);
+   |          ^^^^^^^^^^^^^^^^^^ an io.Writer stays in the thread that made it (mfox doc threads)
+error: () -> int is not Sendable
+  --> tests/t62_thread_errors.mfox:59:10
+   |
+59 |     c := Channel[() -> int](1);
+   |          ^^^^^^^^^^^^^^^^^^ a function holds what it captured, shared: send the values it needs instead (mfox doc threads)
+error: int! is not Sendable
+  --> tests/t62_thread_errors.mfox:60:10
+   |
+60 |     d := Channel[int!](1);
+   |          ^^^^^^^^^^^^^ handle the error first ('try', 'catch'); to send an error, send its message (mfox doc threads)
+error: thread.start takes a lambda or a function named directly: what a function value captures is not known (mfox doc threads)
+  --> tests/t62_thread_errors.mfox:63:24
+   |
+63 |     t1 := thread.start(f);
+   |                        ^ write the lambda here, 'thread.start(def() => …)', or name a function: 'thread.start(work)'
+error: the thread captures 'w', a Writer, which cannot be copied to another thread (mfox doc threads)
+  --> tests/t62_thread_errors.mfox:64:24
+   |
+64 |     t2 := thread.start(def() {
+   |                        ^^^^^^^ an io.Writer stays in the thread that made it (mfox doc threads)
+error: the thread captures 'f', a () -> int, which cannot be copied to another thread (mfox doc threads)
+  --> tests/t62_thread_errors.mfox:67:24
+   |
+67 |     t3 := thread.start(def() => f());
+   |                        ^^^^^^^^^^^^ a function holds what it captured, shared: send the values it needs instead (mfox doc threads)
+error: the thread would be waited for at once: its Thread is freed at the end of this statement (mfox doc threads)
+  --> tests/t62_thread_errors.mfox:68:5
+   |
+68 |     thread.start(work);
+   |     ^^^^^^^^^^^^^^^^^^ keep it: 't := thread.start(…);', then 't.join()' where its result is needed
+error: a thread.Thread is not created directly
+  --> tests/t62_thread_errors.mfox:69:11
+   |
+69 |     t4 := Thread[int]();
+   |           ^^^^^^^^^^^ start one with thread.start(f) (mfox doc threads)
+error: a for over a Channel gives one variable
+  --> tests/t62_thread_errors.mfox:71:13
+   |
+71 |     for (i, x in ok) {}
+   |             ^ a value received has no position: for (x in ch)
+error: Thread[int] is not Sendable
+  --> tests/t62_thread_errors.mfox:73:16
+   |
+73 |     threads := Channel[Thread[int]](1);
+   |                ^^^^^^^^^^^^^^^^^^^^ a Thread stays in the thread that started it: send what it returned (mfox doc threads)
+error: Writer[] is not Sendable
+  --> tests/t62_thread_errors.mfox:75:5
+   |
+75 |     keep([w]);
+   |     ^^^^ an io.Writer stays in the thread that made it (mfox doc threads)
+error: {int: () -> int} is not Sendable
+  --> tests/t62_thread_errors.mfox:76:5
+   |
+76 |     keep({1: def() => 2});
+   |     ^^^^ a function holds what it captured, shared: send the values it needs instead (mfox doc threads)
+[exit code: 1]

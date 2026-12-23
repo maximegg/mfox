@@ -1,0 +1,7 @@
+link true
+two nodes through an interface field: 2 -> 0
+ring of 3
+a ring through an array of interfaces: 5 -> 0
+a lambda that captures an interface value: 3 -> 0
+held from outside: 2 -> 2
+link

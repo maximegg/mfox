@@ -1,0 +1,48 @@
+// A global name of the program masks a name of the prelude in its module (§12.1): a name added to
+// the prelude later never breaks a program. Here Error, Printable, Iterator and StrBuilder are the
+// program's own; str(x), T! and the for loop still use those of the language.
+import io;
+
+class Error {
+    code: int;
+    def __init__(self, code: int) { self.code = code; }
+}
+
+interface Printable {
+    def show(readonly self) -> str;
+}
+
+class Iterator {
+    n: int = 3;
+    def __init__(self) {}
+}
+
+class StrBuilder {
+    parts: str[] = [];
+    def __init__(self) {}
+    def add(self, s: str) { self.parts.push(s); }
+}
+
+class Card(Printable) {
+    def __init__(self) {}
+    def show(readonly self) -> str { return "card"; }
+}
+
+def parse(s: str) -> int! {
+    n := try s.to_int();
+    return n * 2;
+}
+
+def main() {
+    io.print(Error(7).code);
+    io.print(Card().show());
+    io.print(Iterator().n);
+    b := StrBuilder();
+    b.add("x");
+    b.add("y");
+    io.print("".join(b.parts));
+    io.print(parse("21") catch -1);
+    io.print(parse("x") catch -1);
+    for (k in [1, 2]) io.print(k);
+    io.print([1.5]);
+}

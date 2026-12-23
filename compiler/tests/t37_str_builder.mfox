@@ -1,0 +1,128 @@
+// StrBuilder (§4.2): add takes what str(x) converts, str(b) gives the text, and b stays usable.
+import io;
+
+enum Color { Red, Green }
+
+class Point(Printable) {
+    x: int;
+    y: int;
+    def __init__(self, x: int, y: int) {
+        self.x = x;
+        self.y = y;
+    }
+    def __str__(readonly self) -> str { return "(" + str(self.x) + ", " + str(self.y) + ")"; }
+}
+
+interface Named { def name(self) -> str; }
+class Cat(Named, Printable) {
+    def name(self) -> str { return "cat"; }
+    def __str__(readonly self) -> str { return "a cat"; }
+}
+
+// A StrBuilder is Printable: it is given as is to a generic function.
+def framed[T: Printable](x: T) -> str { return "[" + str(x) + "]"; }
+
+def joined[T: Printable](items: T[]) -> str {
+    b := StrBuilder();
+    for (k, x in items) {
+        if (k > 0) b.add(", ");
+        b.add(x);
+    }
+    return str(b);
+}
+
+class Report {
+    out: StrBuilder;           // neutral value: an empty StrBuilder
+    lines: int = 0;
+    def line(self, s: str) {
+        self.out.add_line(s);
+        self.lines += 1;
+    }
+}
+
+def main() {
+    // each kind of value
+    b := StrBuilder();
+    b.add("str ");
+    b.add(-42);
+    b.add(' ');
+    b.add('é');
+    b.add(' ');
+    b.add(2.5);
+    b.add(' ');
+    b.add(1e100);
+    b.add(' ');
+    b.add(true);
+    b.add(' ');
+    b.add(byte(255));
+    b.add(' ');
+    b.add(Color.Green);
+    b.add(' ');
+    b.add(Point(1, 2));
+    b.add(' ');
+    c: Named = Cat();
+    if (c is Printable) b.add("printable");
+    b.add(' ');
+    b.add(Cat());
+    io.print(str(b));
+    io.print(str(b.len));
+
+    // str(b), then b used again
+    first := str(b);
+    b.clear();
+    io.print("cleared: '" + str(b) + "' " + str(b.len));
+    b.add("again");
+    io.print(str(b) + " / " + first.len.__str__());
+
+    // given to generic functions, and added to another StrBuilder
+    io.print(framed(b));
+    io.print(joined([1, 2, 3]));
+    io.print(joined([b, b]));
+    o := StrBuilder();
+    o.add(b);
+    o.add_line(b);
+    o.add(o);
+    io.print(str(o));
+
+    // with_capacity, then growth past it
+    w := StrBuilder.with_capacity(2);
+    for (k := 0; k < 10; k += 1) w.add(k);
+    io.print(str(w));
+    z := StrBuilder.with_capacity(0);
+    io.print("[" + str(z) + "]");
+
+    // b.add(b) on an almost full buffer: the copy reads the bytes before the old buffer is freed
+    g := StrBuilder.with_capacity(8);
+    g.add("1234567");
+    g.add(g);
+    io.print(str(g) + " " + str(g.len));
+    g.add(g);
+    g.add(g);
+    io.print(str(g.len));
+
+    // neutral value, in a field and in a variable
+    r := Report();
+    r.line("one");
+    r.line("two");
+    io.print(str(r.out) + str(r.lines));
+    v: StrBuilder;
+    v.add("v");
+    io.print(str(v));
+
+    // in an array and a dictionary
+    parts := [StrBuilder(), StrBuilder()];
+    parts[0].add("left");
+    parts[1].add("right");
+    io.print(str(parts[0]) + "|" + str(parts[1]));
+    by: {str: StrBuilder} = {};
+    by["a"] = StrBuilder();
+    by["a"].add(1);
+    by["a"].add(2);
+    io.print(str(by["a"]));
+
+    // an empty text, and add_line alone
+    e := StrBuilder();
+    e.add("");
+    e.add_line("");
+    io.print(str(e.len));
+}

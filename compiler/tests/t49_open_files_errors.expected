@@ -1,0 +1,86 @@
+error: io.Writer cannot be extended (mfox doc std-io)
+ --> tests/t49_open_files_errors.mfox:8:12
+  |
+8 | class Mine(io.Writer) {}
+  |            ^^^^^^^^^ keep one in a field of the class instead
+error: an io.Writer is not created directly
+  --> tests/t49_open_files_errors.mfox:15:10
+   |
+15 |     w := io.Writer(null);
+   |          ^^^^^^^^^ open a file with io.open_write(path) or io.open_append(path), or use io.stdout()
+error: io.Reader has no method 'write'
+  --> tests/t49_open_files_errors.mfox:17:7
+   |
+17 |     r.write("x");
+   |       ^^^^^ read_line, read_all, read_bytes, close; to write, open the file with io.open_write (mfox doc std-io)
+error: print takes a single argument: w.print(x)
+  --> tests/t49_open_files_errors.mfox:18:5
+   |
+18 |     w.print();
+   |     ^^^^^^^^^
+error: print does not take a Plain, which is not Printable
+  --> tests/t49_open_files_errors.mfox:19:13
+   |
+19 |     w.print(Plain());
+   |             ^^^^^^^ implement Printable (mfox doc interfaces)
+error: write: a (() -> Null)[] is not Printable: () -> Null is not
+  --> tests/t49_open_files_errors.mfox:20:13
+   |
+20 |     w.write([f]);
+   |             ^^^ a function has no text (mfox doc ref-types)
+error: 'maybe' has type str? and can be null: print takes a value
+  --> tests/t49_open_files_errors.mfox:22:13
+   |
+22 |     w.print(maybe);
+   |             ^^^^^ give the text for null with ??: w.print(x ?? …) (mfox doc ref-operators)
+error: a for over an io.Reader gives one variable
+  --> tests/t49_open_files_errors.mfox:23:13
+   |
+23 |     for (k, line in r) {}
+   |             ^^^^ a line has no position: for (line in r)
+error: 'k' is never read: each line can be an error, which would be lost
+  --> tests/t49_open_files_errors.mfox:23:10
+   |
+23 |     for (k, line in r) {}
+   |          ^ handle each line: 'l := try k;', or skip the bad ones: 'if (k is Error) continue;' (mfox doc std-io)
+error: 'line' is a variable of a for (… in …) loop: it cannot be reassigned (mfox doc control-flow)
+  --> tests/t49_open_files_errors.mfox:24:21
+   |
+24 |     for (line in r) line = "changed";
+   |                     ^^^^ a new line is read at each turn: give the changed text another variable
+error: 'line' is never read: each line can be an error, which would be lost
+  --> tests/t49_open_files_errors.mfox:24:10
+   |
+24 |     for (line in r) line = "changed";
+   |          ^^^^ handle each line: 'l := try line;', or skip the bad ones: 'if (line is Error) continue;' (mfox doc std-io)
+error: print takes a single argument: w.print(x)
+  --> tests/t49_open_files_errors.mfox:25:5
+   |
+25 |     w.print(1, 2);
+   |     ^^^^^^^^^^^^^
+error: 'line' is a str!: a line read can be an error (not valid UTF-8, or a read error)
+  --> tests/t49_open_files_errors.mfox:26:30
+   |
+26 |     for (line in r) io.print(line);
+   |                              ^^^^ handle the error first: 'l := try line;' (mfox doc std-io)
+error: 'l' is a str!: a line read can be an error (not valid UTF-8, or a read error)
+  --> tests/t49_open_files_errors.mfox:27:27
+   |
+27 |     for (l in r) io.print(l);
+   |                           ^ handle the error first: 'text := try l;' (mfox doc std-io)
+error: argument 1 of 'names': expected an Iterable[str], but this value has type Reader
+  --> tests/t49_open_files_errors.mfox:28:16
+   |
+28 |     n := names(r);
+   |                ^ its lines can be errors, so it is not an Iterable: take an io.Reader there, or read the lines at once: '(try r.read_all()).lines()' (mfox doc std-io)
+error: 'line' is never read: each line can be an error, which would be lost
+  --> tests/t49_open_files_errors.mfox:30:10
+   |
+30 |     for (line in r) count += 1;
+   |          ^^^^ handle each line: 'l := try line;', or skip the bad ones: 'if (line is Error) continue;' (mfox doc std-io)
+error: '_' would lose the lines' errors: each line can be an error
+  --> tests/t49_open_files_errors.mfox:31:10
+   |
+31 |     for (_ in r) count += 1;
+   |          ^ name it and handle it: 'for (line in …) { l := try line; … }' (mfox doc std-io)
+[exit code: 1]

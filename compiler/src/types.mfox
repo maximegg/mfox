@@ -1,0 +1,799 @@
+// Semantic types (what the checker computes), distinct from the written types (ast.TypeSyntax),
+// and what the checker knows about the names: symbols, classes, functions, enumerations.
+// The checker attaches them to the tree (ast.Expr).
+import ast;
+import lexer;
+import modules;
+from ast import Name, Function, ClassDecl, Decl, Expr;
+from lexer import TokenKind;
+from modules import Module;
+
+enum TypeKind {
+    Error,      // after an error: accepted everywhere to avoid cascading errors
+    NullType,   // the type Null (the value null alone)
+    Int,
+    Float,
+    Bool,
+    Char,
+    Byte,
+    Str,
+    Array,      // T[]
+    Class,      // object of a class
+    Raw,        // raw types of extern declarations (§14)
+    Option,     // T?: T or null (§10)
+    Result,     // T!: T or an Error (§11)
+    Function,   // (A, B) -> R (§8.2)
+    Dict,       // {K: V} (§4.5)
+    Enum,       // enumeration (§4.7)
+    Tuple,      // (a: A, b: B) (§4.8)
+    Interface,  // a value of an interface: { object, itable } (§9.8, A.5)
+    SelfType,   // Self in an interface: the class that implements it, an object (§9.8)
+    Param,      // T in a generic, checked once against its constraints (§4.5); never compiled
+    Builder,    // StrBuilder: a buffer of the runtime that builds a str (§4.2)
+}
+
+// Empty lists shared by the many types, functions and classes that are not generic (§4.5): they are
+// replaced, never filled.
+NO_TYPES: Type[] = [];
+NO_CLASSES: ClassInfo[] = [];
+const INTERSECTION_KEY: int = 1000;        // the kind of the key of an intersection in Types.composed
+const READONLY_KEY: int = 2000;            // added to the kind of a readonly T[] or {K: V} in Types.composed
+
+class Type {
+    kind: TypeKind;
+    name: str;
+    id: int;                       // identifies the type (interning of the composed types)
+    raw: TokenKind = TokenKind.Ident;   // Raw: TI32, TCstr…
+    // Set according to the kind; read through a local copy: e := t.elem; if (e != null) { … }
+    elem: Type? = null;            // Array: the cells; Option, Result: T; Function: the return type; Dict: the values
+    params: Type[] = [];           // Function; Tuple: the types of the fields
+    names: str[] = [];             // Tuple: the names of the fields
+    key: Type? = null;             // Dict
+    cls: ClassInfo? = null;        // Class
+    en: EnumInfo? = null;          // Enum
+    iface: ClassInfo? = null;      // Interface, SelfType: the interface
+    bounds: ClassInfo[] = NO_CLASSES;  // Param: the interfaces that constrain it (its own array, made with it)
+    // Intersection, after "x is I" (§7.4): `base` is the type of x, `also` the interfaces added. The
+    // type has the kind, the representation and the members of its base; the members of `also` are
+    // reached through the value seen as one of them. A Param adds them to its bounds.
+    base: Type? = null;
+    also: ClassInfo[] = NO_CLASSES;
+    ll: str = "";                  // LLVM type of a T? or a T!, once computed (codegen.mfox)
+    // A readonly view (§4.9): of an array, a dictionary, an object (Class, Interface, Self) or a
+    // StrBuilder. Deep: what is read through it is a view too, through the containers and the
+    // objects (never through a handle: Channel, Shared, Listener, Thread, Reader, Writer, Conn). Same
+    // representation; `base` is the type that can change.
+    is_readonly: bool = false;
+    readonly_of: Type? = null;     // a view of an object or a StrBuilder: the type that can change
+    def __init__(self, kind: TypeKind, name: str, id: int) {
+        self.kind = kind;
+        self.name = name;
+        self.id = id;
+    }
+}
+
+// The types of the program: the base types, and T[], T?, T!, functions and dictionaries made once
+// per element type, so that types are compared by reference.
+class Types {
+    next_id: int = 0;
+    // T[], T?, T!, {K: V} and function types by (kind, element, other); tuples by (kind, fields, 0).
+    composed: {(kind: int, a: int, b: int): Type} = {};
+    // Lists of (name, type) interned as chains: (list, name, type) -> the longer list. 0 is empty.
+    lists: {(prefix: int, name: str, id: int): int} = {};
+    error: Type;
+    null_t: Type;
+    int_t: Type;
+    float_t: Type;
+    bool_t: Type;
+    char_t: Type;
+    byte_t: Type;
+    str_t: Type;
+    builder_t: Type;
+    raws: Type[] = [];
+
+    def __init__(self) {
+        self.error = Type(TypeKind.Error, "<error>", 0);
+        self.null_t = Type(TypeKind.NullType, "Null", 1);
+        self.int_t = Type(TypeKind.Int, "int", 2);
+        self.float_t = Type(TypeKind.Float, "float", 3);
+        self.bool_t = Type(TypeKind.Bool, "bool", 4);
+        self.char_t = Type(TypeKind.Char, "char", 5);
+        self.byte_t = Type(TypeKind.Byte, "byte", 6);
+        self.str_t = Type(TypeKind.Str, "str", 7);
+        self.builder_t = Type(TypeKind.Builder, "StrBuilder", 8);
+        self.next_id = 9;
+        for (k := int(TokenKind.TPtr); k <= int(TokenKind.TF64); k += 1) {
+            t := Type(TypeKind.Raw, lexer.TEXTS[k], self.next_id);
+            self.next_id += 1;
+            t.raw = lexer.kind_of(k);
+            self.raws.push(t);
+        }
+    }
+
+    def new_type(self, kind: TypeKind, name: str) -> Type {
+        t := Type(kind, name, self.next_id);
+        self.next_id += 1;
+        return t;
+    }
+
+    // A function type is put in parentheses in a message: ((int) -> int)? is not (int) -> int?; so is
+    // a readonly array or dictionary in an array that can change: (readonly int[])[] (§4.9).
+    def compose(self, kind: TypeKind, elem: Type, suffix: str) -> Type {
+        key := (kind: int(kind), a: elem.id, b: 0);
+        if (found := self.composed.get(key)) return found;
+        name := elem.name + suffix;
+        if (elem.kind == TypeKind.Function || (kind == TypeKind.Array && elem.name.starts_with("readonly "))) {
+            name = "(" + elem.name + ")" + suffix;
+        }
+        t := self.new_type(kind, name);
+        t.elem = elem;
+        self.composed[key] = t;
+        return t;
+    }
+
+    // t & i (§7.4), made once: t & i & j for t & i, then j. Never written by the program; the
+    // messages show it so.
+    def intersection(self, t: Type, i: ClassInfo) -> Type {
+        key := (kind: INTERSECTION_KEY, a: t.id, b: i.type.id);
+        if (found := self.composed.get(key)) return found;
+        base := t.base ?? t;
+        r := self.new_type(base.kind, t.name + " & " + i.type.name);
+        r.base = base;
+        r.is_readonly = base.is_readonly;        // readonly C & I: still a view (§4.9)
+        added: ClassInfo[] = [];
+        added.extend(t.also);
+        added.push(i);
+        r.also = added;
+        r.cls = base.cls;
+        r.iface = base.iface;
+        r.en = base.en;
+        if (base.kind == TypeKind.Param) {
+            bounds: ClassInfo[] = [];
+            bounds.extend(base.bounds);
+            bounds.extend(added);
+            r.bounds = bounds;
+        }
+        self.composed[key] = r;
+        return r;
+    }
+
+    def array(self, elem: Type) -> Type { return self.compose(TypeKind.Array, elem, "[]"); }
+    def option(self, elem: Type) -> Type { return self.compose(TypeKind.Option, elem, "?"); }
+
+    // readonly T[] (§4.9): its cells are readonly too. Written "readonly " before the array that can
+    // change: readonly int[][] is a readonly array of readonly arrays.
+    def readonly_array(self, elem: Type) -> Type {
+        e := self.ro(elem);
+        key := (kind: READONLY_KEY + int(TypeKind.Array), a: e.id, b: 0);
+        if (found := self.composed.get(key)) return found;
+        t := self.new_type(TypeKind.Array, "readonly " + self.array(self.unviewed(e)).name);
+        t.elem = e;
+        t.is_readonly = true;
+        self.composed[key] = t;
+        return t;
+    }
+
+    // readonly {K: V} (§4.9): the keys are never changed in place; the values are readonly.
+    def readonly_dict(self, key: Type, value: Type) -> Type {
+        v := self.ro(value);
+        k := (kind: READONLY_KEY + int(TypeKind.Dict), a: key.id, b: v.id);
+        if (found := self.composed.get(k)) return found;
+        t := self.new_type(TypeKind.Dict, "readonly " + self.dict(key, self.unviewed(v)).name);
+        t.key = key;
+        t.elem = v;
+        t.is_readonly = true;
+        self.composed[k] = t;
+        return t;
+    }
+
+    // readonly C, readonly I, readonly Self, readonly StrBuilder (§4.9): a view of the object. A
+    // handle stays itself: its copy is the same object, or it is never copied.
+    def readonly_object(self, t: Type) -> Type {
+        if (t.is_readonly) return t;
+        if (c := t.cls) {
+            if (is_handle(c)) return t;
+        }
+        if (t.base != null) return t;            // an intersection (x is I) stays as it is
+        key := (kind: READONLY_KEY + int(t.kind), a: t.id, b: 0);
+        if (found := self.composed.get(key)) return found;
+        r := self.new_type(t.kind, "readonly " + t.name);
+        r.cls = t.cls;
+        r.iface = t.iface;
+        r.en = t.en;
+        r.params = t.params;
+        r.is_readonly = true;
+        r.readonly_of = t;
+        self.composed[key] = r;
+        return r;
+    }
+
+    // readonly t: the arrays, dictionaries, objects and StrBuilder of t become views, through T?,
+    // T! and tuples; a function, a base value or a type parameter stays as it is (§4.9).
+    def ro(self, t: Type) -> Type {
+        e := t.elem;
+        if (t.kind == TypeKind.Class || t.kind == TypeKind.Interface || t.kind == TypeKind.SelfType || t.kind == TypeKind.Builder)
+            return self.readonly_object(t);
+        if (t.kind == TypeKind.Array && e != null) {
+            if (t.is_readonly) return t;
+            return self.readonly_array(e);
+        }
+        if (t.kind == TypeKind.Dict && e != null) {
+            if (t.is_readonly) return t;
+            if (k := t.key) return self.readonly_dict(k, e);
+        }
+        if (t.kind == TypeKind.Option && e != null) return self.option(self.ro(e));
+        if (t.kind == TypeKind.Result && e != null) return self.result(self.ro(e));
+        if (t.kind == TypeKind.Tuple) {
+            fields: Type[] = [];
+            for (f in t.params) fields.push(self.ro(f));
+            return self.tuple(t.names, fields);
+        }
+        return t;
+    }
+
+    // The type with no view at all, objects included: the type a view does not become (messages).
+    def unviewed(self, t: Type) -> Type {
+        e := t.elem;
+        if (b := t.readonly_of) return b;
+        if (t.kind == TypeKind.Array && e != null) return self.array(self.unviewed(e));
+        if (t.kind == TypeKind.Dict && e != null) {
+            if (k := t.key) return self.dict(k, self.unviewed(e));
+        }
+        if (t.kind == TypeKind.Option && e != null) return self.option(self.unviewed(e));
+        if (t.kind == TypeKind.Result && e != null) return self.result(self.unviewed(e));
+        if (t.kind == TypeKind.Tuple) {
+            fields: Type[] = [];
+            for (f in t.params) fields.push(self.unviewed(f));
+            return self.tuple(t.names, fields);
+        }
+        return t;
+    }
+
+    // The type of t.copy() (§4.9): the arrays and dictionaries can change; the objects are shared,
+    // so a view of an object stays a view: readonly P[] gives (readonly P)[].
+    def mutable(self, t: Type) -> Type {
+        e := t.elem;
+        if (t.kind == TypeKind.Array && e != null) return self.array(self.mutable(e));
+        if (t.kind == TypeKind.Dict && e != null) {
+            if (k := t.key) return self.dict(k, self.mutable(e));
+        }
+        if (t.kind == TypeKind.Option && e != null) return self.option(self.mutable(e));
+        if (t.kind == TypeKind.Result && e != null) return self.result(self.mutable(e));
+        if (t.kind == TypeKind.Tuple) {
+            fields: Type[] = [];
+            for (f in t.params) fields.push(self.mutable(f));
+            return self.tuple(t.names, fields);
+        }
+        return t;
+    }
+    def result(self, elem: Type) -> Type { return self.compose(TypeKind.Result, elem, "!"); }
+
+    // (A, B) -> R, or (A, B) when R is Null.
+    def function(self, params: Type[], ret: Type) -> Type {
+        names: str[] = [];
+        list := 0;
+        for (param in params) {
+            list = self.list_of(list, "", param);
+            names.push(param.name);
+        }
+        key := (kind: int(TypeKind.Function), a: ret.id, b: list);
+        if (found := self.composed.get(key)) return found;
+        name := "(" + ", ".join(names) + ") -> " + ret.name;
+        t := self.new_type(TypeKind.Function, name);
+        t.elem = ret;
+        t.params = params;
+        self.composed[key] = t;
+        return t;
+    }
+
+    def dict(self, key: Type, value: Type) -> Type {
+        k := (kind: int(TypeKind.Dict), a: key.id, b: value.id);
+        if (found := self.composed.get(k)) return found;
+        t := self.new_type(TypeKind.Dict, "{" + key.name + ": " + value.name + "}");
+        t.key = key;
+        t.elem = value;
+        self.composed[k] = t;
+        return t;
+    }
+
+    // (a: A, b: B): the names are part of the type (§4.8).
+    def tuple(self, names: str[], types: Type[]) -> Type {
+        shown: str[] = [];
+        list := 0;
+        for (k, t in types) {
+            list = self.list_of(list, names[k], t);
+            shown.push(names[k] + ": " + t.name);
+        }
+        key := (kind: int(TypeKind.Tuple), a: list, b: 0);
+        if (found := self.composed.get(key)) return found;
+        t := self.new_type(TypeKind.Tuple, "(" + ", ".join(shown) + ")");
+        t.names = names;
+        t.params = types;
+        self.composed[key] = t;
+        return t;
+    }
+
+    // A list of types, interned: equal lists have the same number (instances of a generic, §4.5).
+    def type_list(self, ts: Type[]) -> int {
+        list := 0;
+        for (t in ts) list = self.list_of(list, "", t);
+        return list;
+    }
+
+    // The list `prefix` followed by (name, t), interned: equal lists have the same number.
+    def list_of(self, prefix: int, name: str, t: Type) -> int {
+        key := (prefix: prefix, name: name, id: t.id);
+        if (found := self.lists.get(key)) return found;
+        n := self.lists.len + 1;
+        self.lists[key] = n;
+        return n;
+    }
+
+    def raw(self, kind: TokenKind) -> Type {
+        k := int(kind) - int(TokenKind.TPtr);
+        if (k < 0 || k >= self.raws.len) return self.error;
+        return self.raws[k];
+    }
+}
+
+// Reference types (§4.2): str, T[], {K: V}, StrBuilder and classes (Self, in an interface, is an
+// object).
+def is_reference(t: Type) -> bool {
+    return t.kind == TypeKind.Str || t.kind == TypeKind.Array || t.kind == TypeKind.Class || t.kind == TypeKind.Dict
+        || t.kind == TypeKind.SelfType || t.kind == TypeKind.Builder;
+}
+
+// T? represented by a pointer (T reference, or cstr? in an extern) rather than by { i1, T }.
+def option_is_pointer(t: Type) -> bool {
+    if (t.kind != TypeKind.Option) return false;
+    e := t.elem;
+    return e != null && (is_reference(e) || (e.kind == TypeKind.Raw && e.raw == TokenKind.TCstr));
+}
+
+// T? represented as its T: a pointer (null = absent), or an interface value whose object is null
+// (A.5).
+def option_is_bare(t: Type) -> bool {
+    e := t.elem;
+    return option_is_pointer(t) || (t.kind == TypeKind.Option && e?.kind == TypeKind.Interface);
+}
+
+// Integer raw types: their number of bits (0 if it is not an integer raw type).
+def raw_int_bits(k: TokenKind) -> int {
+    if (k == TokenKind.TI8 || k == TokenKind.TU8) return 8;
+    if (k == TokenKind.TI16 || k == TokenKind.TU16) return 16;
+    if (k == TokenKind.TI32 || k == TokenKind.TU32) return 32;
+    if (k == TokenKind.TI64 || k == TokenKind.TU64 || k == TokenKind.TUsize) return 64;
+    return 0;
+}
+
+def raw_float(k: TokenKind) -> bool { return k == TokenKind.TF32 || k == TokenKind.TF64; }
+
+// ---------- What the checker knows about the names
+
+// The method `name` of class c or, failing that, of its closest parent (a vtable slot of an itable
+// is not a method).
+def method_named(cls: ClassInfo, name: str) -> FunctionInfo? {
+    c: ClassInfo? = cls;
+    while (c != null) {
+        for (m in c.methods) {
+            if (m.f.name.text == name) return m;
+        }
+        c = c.parent;
+    }
+    return null;
+}
+
+// The place of method fn in the itable of interface i: after the itables of the interfaces it
+// extends (A.5); -1 if it is not one of its methods.
+def itable_index(i: ClassInfo, fn: FunctionInfo) -> int {
+    for (k, m in i.vtable) {
+        if (m == fn) return i.all_ifaces.len + k;
+    }
+    return -1;
+}
+
+// Does class (or interface) c implement interface i, directly or not?
+def implements(c: ClassInfo, i: ClassInfo) -> bool {
+    if (c == i) return true;
+    for (x in c.all_ifaces) {
+        if (x == i) return true;
+    }
+    return false;
+}
+
+// The errors that a function can return, or a value of type T! hold (§11.6). While the bodies are
+// checked, their sources are noted: classes (return X(…)), other sets (a function called, a
+// variable read), methods whose versions are all counted (a call that dispatches), or a reason for
+// "any Error" (a function value is called). Once the program is checked, `found` and `any_reason`
+// are computed for all the sets together, until nothing changes (calls can be recursive).
+class ErrorSources {
+    classes: ClassInfo[] = [];
+    sets: ErrorSources[] = [];
+    dispatched: FunctionInfo[] = [];
+    any_reason: str? = null;
+    found: ClassInfo[] = [];       // the result: the classes, each once
+    any: str? = null;              // the result: why it can be any Error, or null
+    expanded: bool = false;        // `dispatched` turned into `sets`
+
+    def add_class(self, c: ClassInfo) {
+        if (!self.classes.contains(c)) self.classes.push(c);
+    }
+
+    def add_set(self, s: ErrorSources) {
+        if (s != self && !self.sets.contains(s)) self.sets.push(s);
+    }
+
+    def add_any(self, reason: str) {
+        if (self.any_reason == null) self.any_reason = reason;
+    }
+
+    def add(self, o: ErrorSources) {
+        for (c in o.classes) self.add_class(c);
+        for (s in o.sets) self.add_set(s);
+        for (f in o.dispatched) {
+            if (!self.dispatched.contains(f)) self.dispatched.push(f);
+        }
+        if (r := o.any_reason) self.add_any(r);
+    }
+}
+
+// A variable of type T! used as a T after a series of "r is …" that were false (§11.6): checked
+// once the errors of the program are known. `excluded`: the classes tested; `used_at`: the first use
+// as a T (-1: not used, nothing to check).
+class Obligation {
+    variable: Symbol;              // the declared symbol, whose `errors` are the possible errors
+    excluded: ClassInfo[];
+    module: Module;
+    names: {str: Symbol};          // the names visible in the module (imports): how to write a class
+    used_at: int = -1;
+    used_end: int = 0;
+    def __init__(self, variable: Symbol, excluded: ClassInfo[], module: Module, names: {str: Symbol}) {
+        self.variable = variable;
+        self.excluded = excluded;
+        self.module = module;
+        self.names = names;
+    }
+}
+
+// max, min, abs, floor, ceil and round of the module math are by decree (§13.2): the compiler
+// checks them for each type and compiles them in place (a panic shows the place of the call).
+// Their name, or "".
+// A function of lib/ (not a method, a lambda nor a C function): it receives the place of the call
+// in the user's program, which its panics show (§11.4).
+def tracks_caller(fn: FunctionInfo) -> bool {
+    if (!fn.module.in_library || fn.is_extern || fn.lambda_id >= 0) return false;
+    c := fn.cls;
+    if (c == null) return true;
+    // a method of io.Reader, io.Writer or net.Conn (§11.4, §13.3): only called directly or through
+    // their own vtable (they cannot be extended outside lib/); never __x__, which the runtime or an
+    // itable calls (§9.8). Their __line, called by for (line in r), gets the place of the loop.
+    n := fn.f.name.text;
+    if (n.starts_with("__") && n.ends_with("__")) return false;
+    return file_class(c) != 0 || net_class(c) == 1;
+}
+
+// net.Conn (1) and net.Listener (2) (§13.6): their C part is freed with them; a Conn is
+// written like an io.Writer, a Listener is shared by its copies; otherwise 0.
+def net_class(c: ClassInfo) -> int {
+    m := c.module;
+    if (!m.in_library || m.name != "net") return 0;
+    if (c.name.text == "Conn") return 1;
+    if (c.name.text == "Listener") return 2;
+    return 0;
+}
+
+// io.Writer and net.Conn: w.write(x) and w.print(x) are given by the compiler (§13.3).
+def writes_shown(c: ClassInfo) -> bool {
+    return file_class(c) == 2 || net_class(c) == 1;
+}
+
+// io.print, io.write, io.eprint (§13.3): they take any Printable, like w.print; the compiler
+// gives them the text of a value that is not a str (str(x)).
+def prints_shown(fn: FunctionInfo) -> bool {
+    m := fn.module;
+    if (!m.in_library || m.name != "io" || fn.cls != null || fn.is_extern || fn.lambda_id >= 0) return false;
+    n := fn.f.name.text;
+    return n == "print" || n == "write" || n == "eprint";
+}
+
+// JNull, JBool, JInt, JFloat, JStr, JArr, JObj (§13.4): the values of json, not extended
+// outside lib/, so that they may gain methods (Json itself is sealed; JsonError is frozen, §11.1).
+def json_value_class(c: ClassInfo) -> bool {
+    m := c.module;
+    if (!m.in_library || m.name != "json" || c.is_static || c.is_interface) return false;
+    n := c.name.text;
+    return n != "Json" && n != "JsonError";
+}
+
+// A handle (§4.9): its copy is the same object (Channel, Shared, Listener), or it is never copied
+// (Thread, Reader, Writer, Conn). A view of a handle is the handle itself.
+def is_handle(c: ClassInfo) -> bool {
+    g := c.generic ?? c;
+    return thread_class(g) != 0 || net_class(g) != 0 || file_class(g) != 0;
+}
+
+// io.Reader (1) and io.Writer (2): an open file, closed when the object is freed (§13.3);
+// otherwise 0.
+
+def file_class(c: ClassInfo) -> int {
+    m := c.module;
+    if (!m.in_library || m.name != "io") return 0;
+    if (c.name.text == "Reader") return 1;
+    if (c.name.text == "Writer") return 2;
+    return 0;
+}
+
+// thread.Channel (1), thread.Thread (2) and thread.Shared (3) (§13.5): the compiler compiles each of their uses (the
+// size of a value, its copy and its release depend on T); otherwise 0.
+def thread_class(c: ClassInfo) -> int {
+    m := c.module;
+    if (!m.in_library || m.name != "thread") return 0;
+    if (c.name.text == "Channel") return 1;
+    if (c.name.text == "Thread") return 2;
+    if (c.name.text == "Shared") return 3;
+    return 0;
+}
+
+// Iterable (1) and Iterator (2) of the prelude, or one of their instances (§9.8); otherwise 0.
+def iter_class(c: ClassInfo) -> int {
+    g := c.generic ?? c;
+    if (!g.module.builtin || !g.is_interface) return 0;
+    if (g.name.text == "Iterable") return 1;
+    if (g.name.text == "Iterator") return 2;
+    return 0;
+}
+
+// The iterators of lib/ whose __next__ the compiler compiles (§9.8): thread.Channel[T] (2), an
+// Iterator[T]; otherwise 0.
+def lib_iterator(c: ClassInfo) -> int {
+    g := c.generic ?? c;
+    m := g.module;
+    if (!m.in_library) return 0;
+    if (thread_class(g) == 1) return 2;
+    return 0;
+}
+
+// thread.start, or one of its instances (§13.5): compiled by the compiler at each call.
+def is_thread_start(fn: FunctionInfo) -> bool {
+    m := fn.module;
+    return m.in_library && m.name == "thread" && fn.cls == null && fn.lambda_id < 0 && fn.f.name.text == "start";
+}
+
+def math_decree(fn: FunctionInfo) -> str {
+    m := fn.module;
+    if (!m.in_library || m.name != "math" || fn.cls != null) return "";
+    n := fn.f.name.text;
+    if (n == "max" || n == "min" || n == "abs" || n == "floor" || n == "ceil" || n == "round") return n;
+    return "";
+}
+
+class FunctionInfo {
+    f: Function;
+    params: Type[] = [];           // for an instance method, params[0] is self
+    ret: Type;
+    variadic: bool = false;
+    is_extern: bool = false;
+    is_static: bool = false;
+    cls: ClassInfo? = null;        // method: its class
+    has_self: bool = false;        // instance method
+    index_vtable: int = -1;
+    module: Module;
+    indirect: bool = false;        // call through a function value
+    used_as_value: bool = false;   // named function used as a value: code generation adds its #value thunk (§8.2)
+    lambda_id: int = -1;           // lambda or nested function (§8.3): its number in the program
+    infer_ret: bool = false;
+    anonymous: bool = false;       // a lambda (not a nested function): "the lambda" in messages       // "def(x: int) => e" being checked: the return type is the type of e
+    // Interfaces (§9.8): a default method compiled for a class (cls) is a copy of the method of
+    // the interface `default_of`, whose body was checked once; `itable_of`: a slot of the vtable that
+    // holds the itable of the object's class for that interface (conversions, A.5).
+    default_of: FunctionInfo? = null;
+    itable_of: ClassInfo? = null;
+    // Generics (§4.5). A generic function has its type parameters, and is checked once with them;
+    // each instance is a function of its own, with its type arguments (its own tree, read again).
+    // `abstract`: checked but never compiled (a generic, or a method of a class that has a T).
+    type_params: Type[] = NO_TYPES;         // shared while empty: never pushed into
+    instances: {int: FunctionInfo}? = null; // by the list of type arguments (Types.type_list)
+    generic: FunctionInfo? = null;          // an instance: its generic
+    type_args: Type[] = NO_TYPES;
+    link_suffix: str = "";                  // an instance: "[int]" in its LLVM name
+    depth: int = 0;                         // an instance: how many instances led to it
+    abstract: bool = false;
+    checked: bool = false;                  // its body is checked (instances come later)
+    too_deep: bool = false;                 // a generic whose instances nest beyond the limit: reported once
+    had_errors: bool = false;               // a generic whose body has errors: its instances are not checked again
+    decree: bool = false;                   // x.__eq__(y), x.__hash__(), x.__str__() on a base type: the operation itself (§4.5)
+    errors: ErrorSources? = null;           // returns a T!: where its errors come from (§11.6)
+    init_uses: int = -1;                    // init_order: its uses, once computed (§12.4)
+    // A method without "readonly self": the first change of self found in its body ("assigns
+    // self.n"), and where; for the note of a view that calls it (§9.4).
+    self_change: str = "";
+    self_change_at: int = -1;
+    // A generic whose every return gives a cell of a parameter readonly T[] or readonly {K: T}: its
+    // result follows the rights of the argument, like an accessor (§4.9). 1, 0, or -1 (not known yet).
+    inout: int = -1;
+    def __init__(self, f: Function, ret: Type, module: Module) {
+        self.f = f;
+        self.ret = ret;
+        self.module = module;
+    }
+}
+
+class FieldInfo {
+    name: Name;
+    type: Type;
+    default_value: Expr?;          // null: filled by __init__
+    index: int;                    // place in the object, fields of the parent classes included
+    cls: ClassInfo;                // class that declares it
+    def __init__(self, name: Name, type: Type, default_value: Expr?, index: int, cls: ClassInfo) {
+        self.name = name;
+        self.type = type;
+        self.default_value = default_value;
+        self.index = index;
+        self.cls = cls;
+    }
+}
+
+class ClassInfo {
+    decl: ClassDecl;
+    name: Name;
+    type: Type;                    // the Class type of its objects
+    parent: ClassInfo? = null;
+    state: int = 0;                // 0: not seen yet, 1: in progress (cycle), 2: done
+    fields: FieldInfo[] = [];      // all the fields, those of the parents first
+    first_field: int = 0;          // index of the first field declared by this class
+    vtable: FunctionInfo[] = [];
+    methods: FunctionInfo[] = [];  // declared by this class (static ones and __init__ included)
+    init: FunctionInfo? = null;    // __init__ of the class, or inherited
+    builtin_class: bool = false;   // provided by the language (Error, §11.1)
+    is_static: bool = false;
+    module: Module;
+    // Interfaces (§9.8). An interface is declared as a class: its `vtable` lists all its methods,
+    // those of the interfaces it extends first (the order of its itable, after the itables of
+    // all_ifaces).
+    is_interface: bool = false;
+    interfaces: ClassInfo[] = [];  // the interfaces named in its declaration (class or interface)
+    all_ifaces: ClassInfo[] = [];  // class: all those it implements, inherited ones included; interface: all those it extends
+    self_type: Type? = null;       // interface: its Self
+    mentions_self: int = 0;        // interface: 0 not known yet, 1 being computed, 2 no, 3 yes
+    iface_slots: {int: int} = {};  // class: id of an interface type -> its slot in the vtable (itable_of)
+    defaults: FunctionInfo[] = []; // class: the default methods compiled for it
+    // Generics (§4.5): like the functions. An instance is a class of its own (fields, vtable,
+    // description), named Pile[int]; `link_name` tells apart Pile[a.Joueur] and Pile[b.Joueur].
+    type_params: Type[] = NO_TYPES;
+    instances: {int: ClassInfo}? = null;
+    generic: ClassInfo? = null;
+    type_args: Type[] = NO_TYPES;
+    link_name: str = "";
+    depth: int = 0;
+    abstract: bool = false;        // a generic, or an instance with a T in its arguments: never compiled
+    checked: bool = false;         // the default values of its fields are checked
+    too_deep: bool = false;        // a generic whose instances nest beyond the limit: reported once
+    had_errors: bool = false;      // a generic with errors in its methods: its instances are not checked again
+    init_uses: int = -1;           // init_order: the uses of the default values of its fields (§12.4)
+    def __init__(self, decl: ClassDecl, type: Type, module: Module) {
+        self.decl = decl;
+        self.name = decl.name;
+        self.type = type;
+        self.module = module;
+    }
+}
+
+class EnumInfo {
+    name: Name;
+    type: Type;
+    names: Name[] = [];
+    values: int[] = [];
+    is_static: bool = false;
+    open: bool = false;        // open enum (§4.7): a match outside its module needs an else
+    module: Module;
+    def __init__(self, name: Name, type: Type, module: Module) {
+        self.name = name;
+        self.type = type;
+        self.module = module;
+    }
+}
+
+enum SymbolKind { Local, Param, Function, Global, Class, Module, Alias, Const, Enum }
+
+// A value computed at compile time (constant, enumeration value, §5.2).
+class Const {
+    type: Type;
+    i: int = 0;                    // int, bool, char, byte, enumeration
+    f: float = 0.0;                // float
+    s: str = "";                   // str
+    def __init__(self, type: Type) { self.type = type; }
+}
+
+class Symbol {
+    kind: SymbolKind;
+    name: Name;
+    type: Type?;                   // local, parameter, global, constant; alias: the type it names
+    index: int = 0;                // local: number in the function; parameter: position
+    fn: FunctionInfo? = null;      // Function
+    cls: ClassInfo? = null;        // Class
+    value: Expr? = null;           // Global: initial value
+    constant: Const? = null;       // Const: its value once computed
+    en: EnumInfo? = null;          // Enum
+    iface: ClassInfo? = null;      // Interface, SelfType: the interface
+    decl: Decl? = null;            // Alias, Const (file level), Global: the declaration
+    state: int = 0;                // Alias, Const, Global: 0 not resolved, 1 in progress (cycle), 2 done
+    dynamic: bool = false;         // Global: its value is computed before main (not a constant, §12.4)
+    is_static: bool = false;
+    module: Module? = null;        // global, function, class: its module; Module: the imported module
+    imported_from: Symbol? = null; // name introduced by "from m import X": the symbol of X in m
+    import_line: int = 0;          // Module or imported name: the line of the import
+    tracked: bool = false;         // local without a value nor a neutral value: definite assignment (§5.1)
+    loop_note: str? = null;        // variable of a for (x in t): it cannot be assigned; the note to give (§6.4)
+    reads_lines: bool = false;     // variable of a for (line in r) over an io.Reader or a net.Conn: a str! (§13.3)
+    read: bool = false;            // a local read at least once (a reads_lines variable must be: its errors, §13.3)
+    origin_type: Type? = null;     // in a readonly method, a variable of a for over self's cells: its type when self can change (§9.4)
+    builtin: bool = false;         // Class: provided by the language
+    // Narrowed variable (§7.4): a copy of the symbol with a more precise type. `storage` is the type
+    // of the slot (null: the same as `type`); `path` denotes the part read.
+    storage: Type? = null;
+    path: int[] = [];
+    origin: Symbol? = null;        // narrowed variable: the declared symbol
+    // Closures (§8.3)
+    depth: int = 0;                // local, parameter: the number of lambdas around its declaration
+    assigned_at: int = -1;         // local: the first assignment after its declaration (offset), or -1
+    captured_at: int = -1;         // local, parameter: the first capture by a lambda (offset), or -1
+    for_index: bool = false;       // declared by the initialization of a for (reassigned by its step)
+    closure_self: bool = false;    // inside a nested function, its own name: the closure being run
+    crossing: str = "";            // a capture of a lambda run in another thread or world: its call (§13.5)
+    crossing_note: str = "";
+    // The errors of a T! (§11.6). A local: the union of the values it receives. A narrowed copy, used
+    // as a T after false "r is …": the classes tested, and what must be checked at its first use.
+    errors: ErrorSources? = null;
+    excluded: ClassInfo[]? = null;
+    obligation: Obligation? = null;
+
+    def __init__(self, kind: SymbolKind, name: Name, type: Type?) {
+        self.kind = kind;
+        self.name = name;
+        self.type = type;
+    }
+
+    def copy(self) -> Symbol {
+        s := Symbol(self.kind, self.name, self.type);
+        s.index = self.index;
+        s.fn = self.fn;
+        s.cls = self.cls;
+        s.value = self.value;
+        s.constant = self.constant;
+        s.en = self.en;
+        s.decl = self.decl;
+        s.state = self.state;
+        s.is_static = self.is_static;
+        s.module = self.module;
+        s.imported_from = self.imported_from;
+        s.import_line = self.import_line;
+        s.tracked = self.tracked;
+        s.builtin = self.builtin;
+        s.storage = self.storage;
+        s.path = self.path[0..];
+        s.origin = self.origin;
+        s.depth = self.depth;
+        s.closure_self = self.closure_self;
+        s.errors = self.errors;
+        s.excluded = self.excluded;
+        s.obligation = self.obligation;
+        return s;
+    }
+
+    // The type, for a symbol that has one (the others get the error type).
+    def get_type(self, types: Types) -> Type {
+        return self.type ?? types.error;
+    }
+
+    // Type of the slot of a variable (different from its type if it is narrowed).
+    def storage_type(self, types: Types) -> Type {
+        return self.storage ?? self.get_type(types);
+    }
+}
+
+// def m(readonly self) (§9.4): a method that changes nothing reachable from self; the only methods
+// a view can call.
+def readonly_method(fn: FunctionInfo) -> bool {
+    f := fn.f;
+    return fn.has_self && f.params.len > 0 && f.params[0].readonly_self;
+}

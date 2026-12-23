@@ -1,0 +1,5 @@
+// Panic: index out of bounds (§11.4); the message gives the index and the length.
+def main() -> int {
+    scores: int[] = [10, 20, 30];
+    return scores[5];
+}

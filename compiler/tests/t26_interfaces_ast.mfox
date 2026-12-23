@@ -1,0 +1,19 @@
+// options: --dump-ast
+// The tree of interfaces (§9.8): the head, the list of parents, methods with and without a body.
+interface Named {
+    def name(self) -> str;
+    def title(self) -> str { return "[" + self.name() + "]"; }
+}
+
+static interface Scored(Named) {
+    def score(self) -> int;
+}
+
+class Base {}
+
+static class Dog(Base, Scored, Named) {
+    def name(self) -> str { return "rex"; }
+    def score(self) -> int { return Named.title(self).len; }
+}
+
+def interface() -> int { return 0; }

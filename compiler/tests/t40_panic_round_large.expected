@@ -1,0 +1,3 @@
+-3
+tests/t40_panic_round_large.mfox:7:18: panic: math.round: 1e+300 does not fit in an int
+[exit code: 101]

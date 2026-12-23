@@ -1,0 +1,6 @@
+// A module that imports itself (§12.2): allowed, without effect.
+import io;
+import t13_self_import;
+from t13_self_import import f;
+def f() -> int { return 1; }
+def main() { io.print(str(f())); }

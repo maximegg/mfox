@@ -1,0 +1,11 @@
+error: tuple fields need names
+ --> tests/t63_type_parentheses_generic.mfox:8:12
+  |
+8 |     b: Box[(int, str)]? = null;
+  |            ^^^^^^^^^^ write '(a: int, b: str)' (mfox doc collections); for a function, '(int, str) -> Null' (mfox doc ref-types)
+error: a function type has an arrow (mfox doc ref-types)
+ --> tests/t63_type_parentheses_generic.mfox:9:14
+  |
+9 |     c := Box[(bool)](true);
+  |              ^^^^^^ write '(bool) -> Null' for a function that returns nothing
+[exit code: 1]

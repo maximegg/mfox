@@ -1,0 +1,14 @@
+// The syntax of match (§6.9): a branch without braces holds a simple statement; '=>' only in a match.
+import io;
+def main() {
+    c := 1;
+    match (c) {
+        1 => if (true) io.print("no");
+        else => {}
+    }
+    match (c) {
+        1 => x := 2;
+        else => {}
+    }
+    f := x => x;
+}

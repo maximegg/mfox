@@ -1,0 +1,5 @@
+// Panic: byte(x) when x does not fit in 0..255 (§4.6).
+def main() -> int {
+    n := 256;
+    return int(byte(n));
+}

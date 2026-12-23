@@ -1,0 +1,19 @@
+// The function of with uses no global variable (§13.5): it runs in the world of the Shared,
+// where an object of the main thread must never enter. A function named directly is accepted.
+import io;
+import thread;
+
+class Stats(Sendable) {
+    hits: {str: int};
+    def __init__(self) { self.hits = {}; }
+}
+
+counter := 0;
+
+def count(s: Stats) -> int { return s.hits.len; }
+
+def main() {
+    stats := thread.Shared(Stats());
+    io.print(str(stats.with(count)));
+    stats.with(def(s: Stats) { counter += 1; });
+}

@@ -1,0 +1,6 @@
+// The old t.slice(a, b) gives its message, and the bounds of a slice are int (§7.6).
+def main() {
+    t := [1, 2, 3];
+    t.slice(1);
+    t["a"..2];
+}

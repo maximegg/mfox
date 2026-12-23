@@ -1,0 +1,3 @@
+3
+tests/t40_panic_round_nan.mfox:7:18: panic: math.round: NaN has no int value
+[exit code: 101]

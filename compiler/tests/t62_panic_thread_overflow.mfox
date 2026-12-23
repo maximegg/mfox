@@ -1,0 +1,10 @@
+// A recursion too deep in a thread: "stack overflow", with the place where the thread was started
+// (§13.5, §11.4).
+import thread;
+
+def down(n: int) -> int { return down(n + 1) + 1; }
+
+def main() {
+    worker := thread.start(def() => down(0));
+    worker.join();
+}

@@ -1,0 +1,53 @@
+// Refusals around the intersection after "x is I" (§7.4).
+interface Measured {
+    def area(self) -> str;           // not the area of Shape
+}
+
+interface Titled {
+    def name(self) -> str;           // Shape has a field 'name'
+}
+
+interface Sized {
+    def size(self) -> int;
+}
+
+interface Big {
+    def size(self) -> float;
+}
+
+class Shape {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+    def area(self) -> float { return 0.0; }
+}
+
+def plain[T](x: T) -> bool { return x is Printable; }
+
+def main() {
+    s: Shape = Shape("s");
+    if (s is Measured) {             // no error at the 'is'
+        a := s.area();               // two meanings: refused where it is used
+        n := s.name;                 // the field: no method 'name' in Measured
+    }
+    if (s is Titled) {
+        t := s.name();
+    }
+    if (s is Sized) {
+        if (s is Big) {
+            z := s.size();
+        }
+    }
+    if (s is Printable) {
+        p := s.__str__();
+    } else {
+        q := s.__str__();            // the else branch keeps the type of origin
+    }
+    if (s is Printable) {
+        s = Shape("t");
+        r := s.__str__();            // reassigned: Shape again
+    }
+    o: Shape = Shape("o");
+    if (o is Hashable) {
+        d := {o: 1};                 // an interface that mentions Self is not tested by 'is'
+    }
+}

@@ -1,0 +1,3 @@
+// A sealed class: its direct subclasses must be declared here (§9.5).
+sealed class Base {}
+class Inside(Base) {}

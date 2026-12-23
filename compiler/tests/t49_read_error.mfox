@@ -1,0 +1,22 @@
+// A read error in for (line in r) (§13.3): the loop gives it once, as the line's error,
+// then ends. Under Linux, the first read of /proc/self/mem fails with an input/output error
+// (address 0 is not mapped). Opening a directory is refused at once, as in Python.
+import io;
+
+def main() -> Null! {
+    d := io.open_read("/tmp");
+    if (d is io.FileError) io.print("a directory: " + str(d.kind));
+    one := try io.open_read("/proc/self/mem");
+    r := one.read_line();
+    if (r is io.FileError) io.print("read_line: " + r.message);
+    mem := try io.open_read("/proc/self/mem");
+    turns := 0;
+    for (line in mem) {
+        turns += 1;
+        if (line is io.FileError) io.print(f"turn {turns}: {line.message} ({line.kind}, line {line.line ?? 0})");
+    }
+    io.print(f"{turns} turn, then the loop ended");
+    for (line in mem) io.print("never: " + (line catch "the loops of this Reader have ended"));
+    again := mem.read_line();
+    if (again is Error) io.print("an explicit read tries again: " + again.message);
+}

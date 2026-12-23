@@ -1,0 +1,14 @@
+// == on a T? still needs comparable types (§7.3); the other comparisons still need a T.
+def f() -> int! { return 1; }
+
+def main() {
+    run(3, "x", null);
+}
+
+def run(a: int?, s: str?, t: int[]?) {
+    if (a == s) {}                 // int and str
+    if (a == 1.5) {}               // no implicit conversion
+    if (a < 3) {}                  // < needs a T
+    if (t == [1]) {}               // arrays are compared cell by cell (§7.3)
+    if (f() == a) {}               // a T! is not a T?
+}

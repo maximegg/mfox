@@ -1,0 +1,18 @@
+// options: --dump-ast
+// All the forms of types (§4).
+type A = int;
+type B = int[][];
+type C = Joueur?[];
+type D = Joueur[]?;
+type E = Joueur?[]?;
+type F = Joueur?!;
+type G = int[]!;
+type H = (int) -> int;
+type I = (int, str) -> Null;
+type J = () -> Null;
+type K = (int) -> int?;
+type L = {str: int};
+type M = {SorteJeton: str}[];
+type N = jeu.joueur.Joueur!;
+type O = ((int) -> bool) -> (str) -> int;
+type P = ptr;

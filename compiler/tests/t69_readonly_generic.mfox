@@ -1,0 +1,45 @@
+// A generic whose returns give cells of its parameter readonly T[] or readonly {K: T} (§4.9): the
+// result follows the rights of the argument, like an accessor. random.choice on an array that can
+// change gives an element that can change; on a view, a view.
+import io;
+import random;
+
+class Company(Printable) {
+    lost: int = 0;
+    def __str__(readonly self) -> str { return f"c{self.lost}"; }
+}
+
+def first_of[T](t: readonly T[]) -> T { return t[0]; }
+def find[T](t: readonly T[], ok: (readonly T) -> bool) -> T? {
+    for (x in t) {
+        if (ok(x)) return x;
+    }
+    return null;
+}
+def either[T](a: readonly T[], b: readonly T[]) -> T { if (a.len > 0) return a[0]; return b[0]; }
+def value_of[K: Hashable, V](d: readonly {K: V}, k: K) -> V? { return d.get(k); }
+
+class Pile[T] {
+    items: T[] = [];
+    def first_of(self, t: readonly T[]) -> T { return t[0]; }
+}
+
+def main() {
+    random.seed(1);
+    shops := [Company(), Company()];
+    random.choice(shops).lost += 1;
+    first_of(shops).lost += 1;
+    if (c := find(shops, def(x) => x.lost > 0)) c.lost += 10;
+    either(shops, shops).lost += 100;
+    d := {"a": Company()};
+    if (c := value_of(d, "a")) c.lost = 5;
+    io.print(f"{shops} {d}");
+    g := [[1]];
+    first_of(g).push(2);
+    first_of[int[]](g).push(3);
+    p := Pile[int[]]();
+    p.first_of(g).push(4);
+    io.print(str(g));
+    view: readonly Company[] = shops;
+    io.print(str(random.choice(view).lost >= 0));
+}

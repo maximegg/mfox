@@ -1,0 +1,30 @@
+[one, two, three]
+0
+[no newline at the end]
+NotFound <tmp>/missing.txt
+ok
+ok
+ok
+AlreadyExists: <tmp>/log.txt: a file already exists there, not a directory [<tmp>/log.txt]
+NotADirectory: <tmp>/log.txt/d/e: a component of the path is not a directory [<tmp>/log.txt/d/e]
+[10, 9, B.txt, a.txt, b, b.txt, é.txt]
+[]
+NotFound <tmp>/nothing: file not found
+NotADirectory
+ok
+ok
+10
+NotFound: <tmp>/a/none -> <tmp>/a/other: file not found [<tmp>/a/none]
+[B.txt, a.txt, b, b.txt, é.txt] [c, nine]
+version = 2 false
+not empty: <tmp>/a
+NotEmpty: <tmp>/a/b: the directory is not empty [<tmp>/a/b]
+ok
+NotFound: <tmp>/a/b/c: file not found [<tmp>/a/b/c]
+Other: <tmp>/x\0y: the path holds a NUL byte [<tmp>/x\0y]
+Other: <tmp>/x\0y: the path holds a NUL byte [<tmp>/x\0y]
+Other
+Other: <tmp>/x\0y: the path holds a NUL byte [<tmp>/x\0y]
+Other: <tmp>/x\0y: the path holds a NUL byte [<tmp>/x\0y]
+false
+false

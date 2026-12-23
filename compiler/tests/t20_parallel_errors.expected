@@ -1,0 +1,21 @@
+error: assignment of 'a': expected an int, but this value has type str
+ --> tests/t20_parallel_errors.mfox:5:13
+  |
+5 |     a, b = (b, a);                     // each value takes the type of its target
+  |             ^
+error: assignment of 'b': expected a str, but this value has type int
+ --> tests/t20_parallel_errors.mfox:5:16
+  |
+5 |     a, b = (b, a);                     // each value takes the type of its target
+  |                ^ no implicit conversion: write str(…) (mfox doc ref-types)
+error: 2 names for 3 values (mfox doc collections)
+ --> tests/t20_parallel_errors.mfox:6:5
+  |
+6 |     c, d := (1, 2, 3);                 // 2 names for 3 values
+  |     ^^^^^^^^^^^^^^^^^
+error: the type of 'e' cannot be guessed from null
+ --> tests/t20_parallel_errors.mfox:7:14
+  |
+7 |     e, f := (null, 1);                 // null: type unknown
+  |              ^^^^ declare it first with its type: 'x: Joueur? = null;'
+[exit code: 1]

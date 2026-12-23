@@ -1,0 +1,136 @@
+// Readonly views of objects (§4.9, §9.4): a readonly Point is the same object, read only. Through a
+// view, fields are views and only the methods marked 'def m(readonly self)' can be called; the
+// result of such a method follows the rights of its receiver (an accessor). Overrides may add
+// readonly; generics take readonly type arguments; a view of a handle is the handle itself.
+import io;
+import json;
+import thread;
+
+interface Shape {
+    def area(readonly self) -> int;
+    def grow(self);
+    def describe(readonly self) -> str { return f"area {self.area()}"; }
+}
+
+class Square(Shape, Printable, Comparable, Hashable, Sendable) {
+    side: int;
+    def __init__(self, side: int) { self.side = side; }
+    def area(readonly self) -> int { return self.side * self.side; }
+    def grow(self) { self.side += 1; }
+    def __str__(readonly self) -> str { return f"square {self.side}"; }
+    def __eq__(readonly self, other: readonly Square) -> bool { return self.side == other.side; }
+    def __hash__(readonly self) -> int { return self.side; }
+    def __cmp__(readonly self, other: readonly Square) -> int { return self.side - other.side; }
+}
+
+class Point(Printable) {
+    x: int;
+    def __init__(self, x: int) { self.x = x; }
+    def __str__(readonly self) -> str { return f"({self.x})"; }
+    def doubled(readonly self) -> Point { return Point(self.x * 2); }
+}
+
+class Line {
+    ends: Point[] = [];
+    fixed: readonly Point = Point(0);
+    def first(readonly self) -> Point { return self.ends[0]; }                 // an accessor
+    def find(readonly self, x: int) -> Point? {
+        for (p in self.ends) {
+            if (p.x == x) return p;
+        }
+        return null;
+    }
+    def anchor(readonly self) -> readonly Point { return self.fixed; }
+}
+
+class Pile[T] {
+    items: T[] = [];
+    def push(self, x: T) { self.items.push(x); }
+    def top(readonly self) -> T { return self.items[self.items.len - 1]; }
+}
+
+class Animal {
+    def name(readonly self) -> str { return "animal"; }
+    def legs(self) -> int { return 0; }
+}
+class Dog(Animal) {
+    tricks: int = 0;
+    def name(readonly self) -> str { return "dog"; }
+    def legs(readonly self) -> int { return 4; }                 // an override may add readonly
+}
+
+def total(shapes: readonly Shape[]) -> int {
+    t := 0;
+    for (s in shapes) t += s.area();
+    return t;
+}
+
+def show(p: readonly Point) -> str { return f"{p} {str(p)} {p.doubled()}"; }
+
+def main() {
+    sq := Square(2);
+    v: readonly Square = sq;
+    io.print(f"{v} {v.area()} {v.describe()} {v == Square(2)} {v < Square(3)}");
+    shapes: Shape[] = [Square(1), Square(3)];
+    io.print(str(total(shapes)));
+    ro_shape: readonly Shape = sq;
+    io.print(ro_shape.describe());
+    sq.grow();
+    io.print(f"{v} (the same object)");
+
+    keys: {readonly Square: int} = {};
+    keys[v] = 1;
+    io.print(str(keys.len));
+
+    sorted: (readonly Square)[] = [Square(5), Square(1), v];
+    sorted.sort();
+    io.print(str(sorted));
+
+    l := Line();
+    l.ends.push(Point(1));
+    l.ends.push(Point(4));
+    l.first().x = 10;                                       // on a Line that can change: a Point
+    view: readonly Line = l;
+    io.print(f"{view.first()} {view.find(4) ?? Point(-1)} {view.anchor()}");
+    io.print(show(view.first()));
+
+    p: Pile[readonly Point] = Pile[readonly Point]();
+    p.push(Point(7));
+    io.print(str(p.top()));
+    q: Pile[readonly int[]] = Pile[readonly int[]]();
+    q.push([1, 2]);
+    q2 := Pile[int[]]();                                    // another instance, of another name
+    q2.push([3]);
+    io.print(f"{q.top()} {q2.top()}");
+    r := Pile[Point]();
+    r.push(Point(8));
+    r.top().x = 9;
+    io.print(str(r.top()));
+
+    a: readonly Animal = Dog();
+    if (a is Dog) io.print(f"{a.name()} {a.tricks} {a.legs()}");     // a is a readonly Dog
+
+    pts: readonly Point[] = [Point(1), Point(2)];
+    walk: Iterable[readonly Point] = pts;
+    for (x in walk) io.print(str(x));
+    more := pts.copy();                                     // a new array of views: it can grow
+    more.push(Point(3));
+    byname: readonly {str: Point} = {"o": Point(0)};
+    d2 := byname.copy();
+    d2["p"] = Point(5);
+    io.print(f"{more} {d2.len} {pts + [Point(4)]}");
+
+    doc := json.parse("{\"a\": [1, 2]}") catch json.JNull();
+    jv: readonly json.Json = doc;
+    if (arr := jv.get("a")) io.print(f"{arr} {arr.at(1) ?? json.JNull()}");
+    if (jv is json.JObj) io.print(str(jv.fields.len));
+
+    b := StrBuilder();
+    b.add("hi");
+    bv: readonly StrBuilder = b;
+    io.print(f"{bv} {bv.len} {str(bv)}");
+
+    c := Square(4);
+    t := thread.start(def() => c.area());
+    io.print(str(t.join()));
+}

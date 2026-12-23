@@ -1,0 +1,35 @@
+[hello world]
+[] [] [x]
+[ nbsp ]
+true true false
+a+b+c bb abc ac
+ete
+['a', 'b', 'c'] ['a'] [] ['']
+['a', '', 'b', ''] ['x\r'] ['', '']
+ÉLODIE élodie HELLO, WORLD! hello, world!
+STRAßE strasse ß
+οδυσσευς ΌΣΟΣ ǆ Ǆ
+οδυσσευς σ σας ας' ασ'α
+τι εισαι; ειμαι ο οδυσσεας, απο την ιθακη. ας! ας1 'σ
+ας́ σς
+istanbul II
+日本 123 ★ Ⅷ Ⓐ ⓐ ⅷ ﬁ
+ⱥ Ⱥ 3 2
+true false 1 -1
+51413
+false -1
+true 2 -1
+['trois', 'deux', 'un']
+true false
+2 true 1
+1 false
+1 false
+5 1 0
+-1 0
+false 2
+1 false
+1 2 false
+0 1
+1 false
+1 0
+true false

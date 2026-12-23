@@ -1,0 +1,12 @@
+// A str is not iterated directly: the note gives the two ways, with the names of the loop; the
+// message cites the literal written, with its counts, and gives the rule alone otherwise (§6.4).
+def main() {
+    s := "été";
+    for (c in s) {}
+    for (k, c in s + "!") {}
+    for (ch in "Zoé 🦊") {}
+    for (ch in "é") {}
+    for (ch in "abc") {}
+    n := s.chars(1);
+    m := s.chars.len;
+}

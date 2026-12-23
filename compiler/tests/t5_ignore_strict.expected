@@ -1,0 +1,11 @@
+error: the result (Null!) is not used: a possible error would be ignored (mfox doc errors)
+  --> tests/t5_ignore_strict.mfox:12:5
+   |
+12 |     sauvegarder(1);
+   |     ^^^^^^^^^^^^^^ handle it (try, catch, 'is Error') or ignore it deliberately: '… catch null;'
+error: the result (Null!) is not used: a possible error would be ignored (mfox doc errors)
+  --> tests/t5_ignore_strict.mfox:13:5
+   |
+13 |     sauvegarder(-1);
+   |     ^^^^^^^^^^^^^^^ handle it (try, catch, 'is Error') or ignore it deliberately: '… catch null;'
+[exit code: 1]

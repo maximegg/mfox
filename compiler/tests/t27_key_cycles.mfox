@@ -1,0 +1,51 @@
+// Objects and tuples as keys (§4.5, §9.8) and the cycle detector (§15.2): a dictionary holds its
+// keys, so a cycle may go through a key; boxed tuple keys are visited too.
+import io;
+import os;
+
+extern def mfox_live_objects() -> i64;
+extern def mfox_collect();
+
+class Node(Hashable) {
+    id: int;
+    links: {Node: int} = {};
+    pairs: {(n: Node, k: int): int} = {};
+    def __init__(self, id: int) { self.id = id; }
+    def __eq__(readonly self, other: readonly Node) -> bool { return self.id == other.id; }
+    def __hash__(readonly self) -> int { return self.id; }
+}
+
+stress := false;
+
+def check(what: str, start: int, alive: int) {
+    before := mfox_live_objects() - start;
+    mfox_collect();
+    after := mfox_live_objects() - start;
+    if (stress && before < alive) before = alive;
+    io.print(what + ": " + str(before) + " -> " + str(after));
+}
+
+def through_keys() {
+    a := Node(1);
+    b := Node(2);
+    a.links[b] = 1;
+    b.links[a] = 2;
+}
+
+def through_tuple_keys() {
+    a := Node(3);
+    a.pairs[(n: a, k: 1)] = 1;
+}
+
+def main() {
+    stress = os.get_env("MFOX_COLLECT_ALWAYS") == "1";
+    start := mfox_live_objects();
+    through_keys();
+    check("a cycle through object keys", start, 6);
+    through_tuple_keys();
+    check("a cycle through a tuple key", start, 4);
+    n := Node(5);
+    n.links[n] = 0;
+    check("held from outside", start, 3);
+    io.print(str(n.links[Node(5)]));
+}

@@ -1,0 +1,20 @@
+WORK/tmp
+/tmp
+/tmp
+0
+t
+t.mfox
+tmp
+t
+t.ll
+t.mfox
+tmp
+error: cannot create a temporary directory: /no/such: file not found
+[exit 1]
+error: cannot create a temporary directory: /no/such: file not found
+[exit 1]
+t
+t.ll
+t.mfox
+tmp
+my own file

@@ -1,0 +1,46 @@
+// In __init__, capturing self (lambda or nested function) uses it: refused while a field without a
+// default value is empty, like a method call (§9.3). A single error per __init__.
+class Q {
+    def __init__(self) {}
+}
+
+class A {
+    q: Q;
+    n: int = 1;
+    f: () -> int = def() => 0;
+    def __init__(self) {
+        self.f = def() => self.n;              // q has no value yet
+        def g() -> int { return self.n; }      // a single error
+        self.q = Q();
+        h := def() => self.n;                  // fine: every field is filled
+        self.f = def() => h() + self.n;
+    }
+}
+
+class B {
+    q: Q;
+    def __init__(self, c: bool) {
+        if (c) self.q = Q();
+        k := def() => self.q;                  // q is empty on one path
+        self.q = Q();
+    }
+}
+
+class C {
+    q: Q;
+    def __init__(self) {
+        def later() -> Q { return self.q; }    // the nested function also captures self
+        self.q = Q();
+    }
+}
+
+class D {
+    q: Q;
+    def __init__(self) {
+        self.q = Q();
+        def ok() -> Q { return self.q; }       // fine
+        self.q = ok();
+    }
+}
+
+def main() {}

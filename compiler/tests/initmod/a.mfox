@@ -1,0 +1,8 @@
+// Two modules that import each other (§12.2), whose global values read each other's globals
+// (§12.4): no cycle between the values themselves, so each one gets its value after those it needs.
+import initmod.b;
+
+GREETING := "hello " + b.NAME;           // needs b.NAME
+WORDS := b.words_of(GREETING);           // needs GREETING, and b.SEPARATOR through words_of
+
+def show() -> str { return ", ".join(WORDS) + " / " + b.SUMMARY; }

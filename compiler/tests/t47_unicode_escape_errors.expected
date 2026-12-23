@@ -1,0 +1,51 @@
+error: empty '\u{}'
+ --> tests/t47_unicode_escape_errors.mfox:4:11
+  |
+4 |     a := "\u{}";
+  |           ^^^^ for example \u{1F600} (mfox doc ref-lexical)
+error: too many digits in '\u{…}'
+ --> tests/t47_unicode_escape_errors.mfox:5:11
+  |
+5 |     b := "\u{1234567}";
+  |           ^^^^^^^^^^^ at most 6 hexadecimal digits (mfox doc ref-lexical)
+error: '\u{110000}' is beyond Unicode
+ --> tests/t47_unicode_escape_errors.mfox:6:11
+  |
+6 |     c := "\u{110000}";
+  |           ^^^^^^^^^^ the last code point is \u{10FFFF} (mfox doc ref-lexical)
+error: '\u{D800}' is a surrogate
+ --> tests/t47_unicode_escape_errors.mfox:7:11
+  |
+7 |     d := "\u{D800}";
+  |           ^^^^^^^^ D800 to DFFF are halves of UTF-16 pairs, not characters (mfox doc ref-lexical)
+error: '\u{DFFF}' is a surrogate
+ --> tests/t47_unicode_escape_errors.mfox:8:11
+  |
+8 |     e := '\u{DFFF}';
+  |           ^^^^^^^^ D800 to DFFF are halves of UTF-16 pairs, not characters (mfox doc ref-lexical)
+error: '\u' must be followed by '{'
+ --> tests/t47_unicode_escape_errors.mfox:9:11
+  |
+9 |     f := "\u41";
+  |           ^^ for example \u{1F600} (mfox doc ref-lexical)
+error: '\u{' not closed
+  --> tests/t47_unicode_escape_errors.mfox:10:11
+   |
+10 |     g := "\u{12x}";
+   |           ^^^^^^ 1 to 6 hexadecimal digits, then '}' (mfox doc ref-lexical)
+error: too many digits in '\u{…}'
+  --> tests/t47_unicode_escape_errors.mfox:11:12
+   |
+11 |     h := f"\u{FFFFFFFFFFFFFFFFFFFF}";
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^ at most 6 hexadecimal digits (mfox doc ref-lexical)
+error: '\u{' not closed
+  --> tests/t47_unicode_escape_errors.mfox:12:11
+   |
+12 |     i := "\u{41";
+   |           ^^^^^ 1 to 6 hexadecimal digits, then '}' (mfox doc ref-lexical)
+error: a character literal holds a single character
+  --> tests/t47_unicode_escape_errors.mfox:13:10
+   |
+13 |     j := '\u{0}\u{1}';
+   |          ^^^^^^^^^^^^ for text, use double quotes "…"
+[exit code: 1]

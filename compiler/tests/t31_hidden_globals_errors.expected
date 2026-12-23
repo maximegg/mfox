@@ -1,0 +1,51 @@
+error: 'Thing' hides the class 'Thing'
+  --> tests/t31_hidden_globals_errors.mfox:20:10
+   |
+20 | def take(Thing: int) {}
+   |          ^^^^^ declared on line 8: choose another name (mfox doc basics)
+error: 'helper' hides the function 'helper'
+  --> tests/t31_hidden_globals_errors.mfox:23:27
+   |
+23 |     f: (int) -> int = def(helper) => helper;
+   |                           ^^^^^^ declared on line 7: choose another name (mfox doc basics)
+error: 'Color' hides the enumeration 'Color'
+  --> tests/t31_hidden_globals_errors.mfox:24:5
+   |
+24 |     Color, b := pair();
+   |     ^^^^^ declared on line 13: choose another name (mfox doc basics)
+error: 'counter' hides the global 'counter'
+  --> tests/t31_hidden_globals_errors.mfox:25:9
+   |
+25 |     def counter() {}
+   |         ^^^^^^^ declared on line 16: choose another name (mfox doc basics)
+error: 'helper' hides the function 'helper'
+  --> tests/t31_hidden_globals_errors.mfox:29:5
+   |
+29 |     helper := 3;
+   |     ^^^^^^ declared on line 7: choose another name (mfox doc basics)
+error: 'Shape' hides the interface 'Shape'
+  --> tests/t31_hidden_globals_errors.mfox:30:5
+   |
+30 |     Shape := 4;
+   |     ^^^^^ declared on line 12: choose another name (mfox doc basics)
+error: 'Color' hides the enumeration 'Color'
+  --> tests/t31_hidden_globals_errors.mfox:31:5
+   |
+31 |     Color := "red";
+   |     ^^^^^ declared on line 13: choose another name (mfox doc basics)
+error: 'Score' hides the type alias 'Score'
+  --> tests/t31_hidden_globals_errors.mfox:32:5
+   |
+32 |     Score := 5;
+   |     ^^^^^ declared on line 14: choose another name (mfox doc basics)
+error: 'limit' hides the constant 'limit'
+  --> tests/t31_hidden_globals_errors.mfox:33:10
+   |
+33 |     for (limit in [1, 2]) {}
+   |          ^^^^^ declared on line 15: choose another name (mfox doc basics)
+error: 'counter' hides the global 'counter'
+  --> tests/t31_hidden_globals_errors.mfox:34:5
+   |
+34 |     counter := 0;
+   |     ^^^^^^^ declared on line 16: choose another name (mfox doc basics)
+[exit code: 1]

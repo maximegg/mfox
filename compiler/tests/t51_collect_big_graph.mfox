@@ -1,0 +1,116 @@
+// no stress
+// The cycle detector on a large graph in use (§15.1): a connected graph of a million nodes, made of
+// cycles (each edge holds its two nodes, each node its edges), is built then walked twice. Each
+// pass walks at most the objects reachable from its candidates, and the threshold follows the
+// objects that survived the last pass: the total work of the detector stays proportional to the
+// graph (here, objects marked gray over all passes, a few times the objects of the graph), not to
+// the graph times the number of passes. Then dead cycles of four objects, made in a loop, are still
+// freed as they go: the count of live objects stays bounded.
+// (no stress: a pass at each candidate would walk the whole graph each time.)
+import io;
+
+extern def mfox_live_objects() -> i64;
+extern def mfox_collect();
+extern def mfox_collect_visited() -> i64;
+
+class Node {
+    id: int;
+    edges: Edge[] = [];
+    seen: int = 0;
+    def __init__(self, id: int) { self.id = id; }
+}
+
+class Edge {
+    a: Node;
+    b: Node;
+    def __init__(self, a: Node, b: Node) { self.a = a; self.b = b; }
+    def other(self, n: Node) -> Node { return if (n.id == self.a.id) self.b else self.a; }
+}
+
+def link(a: Node, b: Node) {
+    e := Edge(a, b);
+    a.edges.push(e);
+    b.edges.push(e);
+}
+
+// Node k is linked to k - 1 and to an earlier node chosen by a fixed sequence: connected.
+def build(n: int) -> Node[] {
+    nodes: Node[] = [];
+    seed := 12345;
+    for (k in 0..n) {
+        c := Node(k);
+        nodes.push(c);
+        if (k > 0) {
+            link(nodes[k - 1], c);
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            link(nodes[seed % k], c);
+        }
+    }
+    return nodes;
+}
+
+// Breadth-first from node 0: the nodes reached.
+def walk(nodes: Node[], mark: int) -> int {
+    queue: Node[] = [nodes[0]];
+    nodes[0].seen = mark;
+    i := 0;
+    while (i < queue.len) {
+        c := queue[i];
+        i += 1;
+        for (e in c.edges) {
+            o := e.other(c);
+            if (o.seen != mark) {
+                o.seen = mark;
+                queue.push(o);
+            }
+        }
+    }
+    return queue.len;
+}
+
+class Ring {
+    next: Ring? = null;
+}
+
+// Rings of four objects, dropped one after the other: the largest count of live objects seen.
+def rings(n: int) -> int {
+    start := mfox_live_objects();
+    most := 0;
+    for (k in 0..n) {
+        a := Ring();
+        b := Ring();
+        c := Ring();
+        d := Ring();
+        a.next = b;
+        b.next = c;
+        c.next = d;
+        d.next = a;
+        if (k % 1000 == 0) {
+            live := mfox_live_objects() - start;
+            if (live > most) most = live;
+        }
+    }
+    return most;
+}
+
+// Built, walked twice, then dropped on return.
+def graph(n: int) {
+    start := mfox_live_objects();
+    before := mfox_collect_visited();
+    nodes := build(n);
+    objects := mfox_live_objects() - start;
+    io.print(f"graph: {walk(nodes, 1)} nodes reached, then {walk(nodes, 2)}");
+    work := mfox_collect_visited() - before;
+    io.print(f"detector work proportional to the graph: {work <= 4 * objects}");
+}
+
+def main() {
+    start := mfox_live_objects();
+    graph(1_000_000);
+    mfox_collect();
+    io.print(f"graph freed: {mfox_live_objects() - start == 0}");
+    most := rings(3_000_000);
+    io.print(f"rings: live objects stay bounded: {most < 4_000_000}");
+    mfox_collect();
+    io.print(f"left: {mfox_live_objects() - start}");
+}

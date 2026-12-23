@@ -1,0 +1,74 @@
+// options: --dump-ast
+// Full program of the spec (§2).
+import io;
+
+static parties_jouees: int = 0;              // private to this file
+
+class ErreurSauvegarde(Error) {
+    ligne: int;
+
+    def __init__(self, message: str, ligne: int) {
+        super.__init__(message);
+        self.ligne = ligne;
+    }
+}
+
+class Joueur {
+    nom: str;                                // public
+    _vie: int = 100;                         // protected
+    __id: int = 0;                           // private
+
+    def __init__(self, nom: str) {
+        self.nom = nom;
+    }
+
+    def subir(self, degats: int) -> bool {
+        self._vie -= degats;
+        return self._vie > 0;
+    }
+}
+
+class Mage(Joueur) {
+    mana: float = 50.0;
+
+    def soin(self) {
+        self._vie += 20;
+    }
+}
+
+type Transfo = (int) -> int;
+
+def appliquer(valeurs: int[], f: Transfo) -> int[] {
+    sortie: int[] = [];
+    for (i := 0; i < valeurs.len; i += 1) {
+        sortie.push(f(valeurs[i]));
+    }
+    return sortie;
+}
+
+def double(x: int) -> int { return x * 2; }
+
+def charger(chemin: str) -> Joueur! {
+    texte := try io.read_file(chemin);
+    if (texte == "") {
+        return ErreurSauvegarde("fichier vide", 1);
+    }
+    return Joueur(texte);
+}
+
+def main() -> int {
+    j := charger("partie.sav");
+    if (j is Error) {
+        io.print("Impossible de charger : " + j.message);
+        return 1;
+    }
+    io.print("Bon retour, " + j.nom);
+
+    cible: Joueur? = null;
+    if (cible != null) {
+        cible.subir(10);
+    }
+
+    r := appliquer([1, 2, 3], double);
+    return 0;
+}

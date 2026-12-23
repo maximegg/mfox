@@ -1,0 +1,200 @@
+// mfox standard library: the net module (§13.6). TCP, blocking: a client connects with
+// net.connect; a server listens with net.listen, then serve runs a function for each connection,
+// in a thread of its own (§13.5).
+// It wraps C (§14): the C part is in the runtime (runtime/mfox_rt.c).
+
+static extern def mfox_net_connect(host: cstr, port: i64) -> ptr;
+static extern def mfox_net_failure() -> cstr;
+static extern def mfox_net_listen(host: cstr, port: i64) -> ptr;
+static extern def mfox_net_port(listener: ptr) -> i64;
+static extern def mfox_net_listener_close(listener: ptr);
+static extern def mfox_net_read_line(conn: ptr, report: i32) -> i64;
+static extern def mfox_net_read_all(conn: ptr) -> i64;
+static extern def mfox_net_read(conn: ptr, max: i64) -> i64;
+static extern def mfox_net_byte(i: i64) -> byte;
+static extern def mfox_net_put(conn: ptr, bytes: cstr, n: i64);
+static extern def mfox_net_put_byte(conn: ptr, b: byte);
+static extern def mfox_net_flush(conn: ptr) -> i32;
+static extern def mfox_net_close(conn: ptr) -> i32;
+static extern def mfox_net_closed(conn: ptr) -> i32;
+static extern def mfox_net_remote(conn: ptr) -> cstr;
+static extern def mfox_net_set_timeout(conn: ptr, seconds: f64);
+static extern def mfox_net_message(conn: ptr) -> cstr;
+static extern def mfox_io_part(i: i64) -> cstr;
+static extern def mfox_io_bad_byte() -> i64;
+static extern def mfox_io_bad_line() -> i64;
+static extern def mfox_net_lines(conn: ptr) -> i64;
+
+// The text read, cut by the C part at its NUL bytes (as in io).
+static def text_read(parts: int) -> str {
+    if (parts == 1) return mfox_io_part(0);
+    pieces: str[] = [];
+    for (i := 0; i < parts; i += 1) pieces.push(mfox_io_part(i));
+    return "\0".join(pieces);
+}
+
+static def port_error(port: int, least: int) -> Error? {
+    if (port < least || port > 65535) return Error("port " + str(port) + " is out of range (" + str(least) + " to 65535)");
+    return null;
+}
+
+static def host_error(host: str) -> Error? {
+    if (host.len == 0) return Error("give the host: \"localhost\", or \"0.0.0.0\" (\"::\" for IPv6) to listen on every interface");
+    if (host.contains("\0")) return Error("a host cannot contain a NUL byte");
+    return null;
+}
+
+// A TCP connection (§13.6): read like an io.Reader (by lines, or bytes with read), written
+// like an io.Writer (c.write(x) and c.print(x), given by the compiler, buffered; the buffer is sent
+// by flush, before each read and by close). The first error (read, write, timeout) is kept:
+// for (line in c) stops there, the reads that follow return it, and close returns it if it was
+// never returned. A Conn of net.connect belongs to the program: an error never read panics when
+// it is freed. A Conn of serve belongs to serve, which closes it. Not Sendable: it stays in its thread.
+class Conn {
+    __conn: ptr;
+    __stopped: bool = false;   // a loop met an error of the connection: the loops end
+
+    def __init__(self, conn: ptr) { self.__conn = conn; }
+
+    // The next line of for (line in c) (§13.6), read from where the reading is: a line; an
+    // error for a line that is not valid UTF-8 (the loop goes on); an error of the connection,
+    // given once (kept, and counted as returned), then the loop ends; null at the end, and on a
+    // closed Conn.
+    def __line(self) -> str?! {
+        if (self.__stopped || mfox_net_closed(self.__conn) != 0) return null;
+        c := self.__conn;
+        parts := mfox_net_read_line(c, 1);
+        if (parts == -1) return null;
+        if (parts < 0) {
+            self.__stopped = true;
+            return self.__failure();
+        }
+        if (e := self.__invalid(mfox_net_lines(c))) return e;
+        return text_read(parts);
+    }
+
+    def __open(self, what: str) -> ptr {
+        if (mfox_net_closed(self.__conn) != 0) panic(what + ": the connection to " + mfox_net_remote(self.__conn) + " is closed");
+        return self.__conn;
+    }
+
+    def __failure(self) -> Error { return Error(mfox_net_message(self.__conn)); }
+
+    // The text just read is not valid UTF-8 (§4.2), from line `first`: an error for this read
+    // only, not kept as the error of the connection.
+    def __invalid(self, first: int) -> Error? {
+        at := mfox_io_bad_byte();
+        if (at < 0) return null;
+        return Error(mfox_net_remote(self.__conn) + ": line " + str(first + mfox_io_bad_line()) + ": invalid UTF-8 at byte " + str(at));
+    }
+
+    // A line, without its newline ('\n' or '\r\n'); null when the peer has closed.
+    def read_line(self) -> str?! {
+        c := self.__open("c.read_line");
+        parts := mfox_net_read_line(c, 1);
+        if (parts == -1) return null;
+        if (parts < 0) return self.__failure();
+        if (e := self.__invalid(mfox_net_lines(c))) return e;
+        return text_read(parts);
+    }
+
+    // All the rest, until the peer closes; it must be valid UTF-8.
+    def read_all(self) -> str! {
+        c := self.__open("c.read_all");
+        first := mfox_net_lines(c) + 1;
+        parts := mfox_net_read_all(c);
+        if (parts < 0) return self.__failure();
+        if (e := self.__invalid(first)) return e;
+        return text_read(parts);
+    }
+
+    // At most max bytes, as they are, as soon as some arrive; null when the peer has closed.
+    def read_bytes(self, max: int) -> byte[]?! {
+        if (max < 1) panic("c.read_bytes(" + str(max) + "): max must be at least 1");
+        c := self.__open("c.read_bytes");
+        n := mfox_net_read(c, max);
+        if (n == -1) return null;
+        if (n < 0) return self.__failure();
+        r: byte[] = [];
+        for (i := 0; i < n; i += 1) r.push(mfox_net_byte(i));
+        return r;
+    }
+
+    def __send(self, text: str, line: bool) {
+        what := "c.write";
+        if (line) what = "c.print";
+        c := self.__open(what);
+        mfox_net_put(c, text, text.len);
+        if (line) mfox_net_put(c, "\n", 1);
+    }
+
+    // Writes bytes as they are (buffered, like write).
+    def write_bytes(self, b: readonly byte[]) {
+        c := self.__open("c.write_bytes");
+        for (x in b) mfox_net_put_byte(c, x);
+    }
+
+    // Sends what was written; returns the first error kept.
+    def flush(self) -> Null! {
+        c := self.__open("c.flush");
+        if (mfox_net_flush(c) != 0) return self.__failure();
+    }
+
+    // Each read and each write waits at most `seconds` (0: no limit, the default); then it fails
+    // with "timed out". A server should set one: a client that says nothing keeps its thread.
+    def set_timeout(self, seconds: float) {
+        if (seconds < 0.0 || seconds != seconds) panic("c.set_timeout(" + str(seconds) + "): the delay cannot be negative");
+        mfox_net_set_timeout(self.__open("c.set_timeout"), seconds);
+    }
+
+    // The address of the peer: "1.2.3.4:5678", "[::1]:5678".
+    def remote(self) -> str { return mfox_net_remote(self.__conn); }
+
+    // Sends what was written, then closes; returns an error kept and never returned. A second
+    // close does nothing.
+    def close(self) -> Null! {
+        if (mfox_net_close(self.__conn) != 0) return self.__failure();
+    }
+}
+
+// A server listening on a port (§13.6). Sendable: its copy is the same server, so that
+// another thread can close it.
+class Listener(Sendable) {
+    __core: ptr;
+
+    def __init__(self, core: ptr) { self.__core = core; }
+
+    // The port listened on (the one chosen by the system for net.listen(host, 0)).
+    def port(self) -> int { return mfox_net_port(self.__core); }
+
+    // Runs handler(c) for each connection, in a thread of its own, which waits for the connection
+    // itself; handler follows the rules of thread.start (a lambda or a function named directly,
+    // each capture Sendable and copied for each connection). It may return Null!: its error is
+    // written on stderr with the address of the client, as an error of the connection never read;
+    // the server goes on. Returns once the server is closed and every connection has ended.
+    def serve(self, handler: (Conn) -> Null!) { panic("net: compiled by the compiler"); }
+
+    // Stops the server: serve accepts no more connections, and returns once those running have
+    // ended. A second close does nothing.
+    def close(self) { mfox_net_listener_close(self.__core); }
+}
+
+// Connects to host (a name, an IPv4 or IPv6 address) on port: the first of its addresses that
+// accepts, within 30 seconds in all.
+def connect(host: str, port: int) -> Conn! {
+    if (e := host_error(host)) return e;
+    if (e := port_error(port, 1)) return e;
+    c := mfox_net_connect(host, port);
+    if (c == null) return Error(mfox_net_failure());
+    return Conn(c);
+}
+
+// Listens on host (written out: "localhost", "0.0.0.0" for every IPv4 interface, "::" for every
+// interface) and port (0: chosen by the system, given by l.port()).
+def listen(host: str, port: int) -> Listener! {
+    if (e := host_error(host)) return e;
+    if (e := port_error(port, 0)) return e;
+    core := mfox_net_listen(host, port);
+    if (core == null) return Error(mfox_net_failure());
+    return Listener(core);
+}

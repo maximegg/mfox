@@ -1,0 +1,12 @@
+// Sending on a closed channel panics (§13.5).
+import io;
+import thread;
+from thread import Channel;
+
+def main() {
+    ch := Channel[str](4);
+    ch.send("one");
+    ch.close();
+    io.print(ch.receive() ?? "null");
+    ch.send("two");
+}

@@ -1,0 +1,9 @@
+// The declaration is the whole condition (§6.2): && or || cannot follow it.
+import io;
+
+def find(name: str) -> str? { return name; }
+
+def main() {
+    if (e := find("a") && e.len > 0) io.print(e);
+    while (l := find("b") || true) { break; }
+}

@@ -1,0 +1,12 @@
+// A closed Writer used (§13.3): a panic at the place of the call, a bug like an index out
+// of bounds; close and close again are fine.
+import io;
+
+def main() -> Null! {
+    w := try io.open_write("/dev/null");
+    w.print("fine");
+    try w.close();
+    try w.close();
+    io.print("closed twice");
+    w.print("too late");
+}

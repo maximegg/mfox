@@ -1,0 +1,16 @@
+class Pile[T]
+  field cells: T[] = (array)
+class Table[K: Hashable, V: Printable + Equatable](Base[K])
+def first[T](xs: T[]) -> T?
+  return null
+def main()
+  var p: Pile[Pile[int]]? = null
+  var a := (call (type-args first [int]) (array 1))
+  var b := (call (type-args first [int[], str?]) x)
+  var c := (call (type-args f [{str: int}]) y)
+  var d := (type-args g [(int) -> bool])
+  var e := (call (index fs k) x)
+  var h := (call (index f Joueur) x)
+  var i := (index t (- i 1))
+  var j := (index (index m (. jeu Joueur)) 0)
+  var k := (call (type-args Pile [(a: int, b: str)]))

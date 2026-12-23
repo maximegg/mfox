@@ -1,0 +1,2 @@
+tests/t7_panic_repetition_str.mfox:3:15: panic: a str cannot be repeated a negative number of times (-1)
+[exit code: 101]

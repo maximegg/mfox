@@ -1,0 +1,37 @@
+home	mfox	Home
+getting-started	Guide	1. Install and run
+basics	Guide	2. Variables and types
+control-flow	Guide	3. Conditions and loops
+functions	Guide	4. Functions and lambdas
+collections	Guide	5. Arrays, dictionaries, tuples
+strings	Guide	6. Strings and formatting
+classes	Guide	7. Classes and inheritance
+interfaces	Guide	8. Interfaces and generics
+null	Guide	9. The absence of a value: null
+errors	Guide	10. Errors and panics
+enums	Guide	11. Enumerations and match
+modules	Guide	12. Modules and projects
+files	Guide	13. Files
+threads	Guide	14. Threads and channels
+from-python	Guide	Coming from Python
+ref-lexical	Reference	Lexical structure
+ref-types	Reference	Types and conversions
+ref-operators	Reference	Operators and precedence
+ref-statements	Reference	Statements
+ref-classes	Reference	Classes: complete rules
+ref-memory	Reference	Memory
+ref-ffi	Reference	Calling C
+std-prelude	Standard library	Prelude (no import)
+std-str	Standard library	str and StrBuilder
+std-collections	Standard library	Arrays and dictionaries
+std-io	Standard library	io
+std-os	Standard library	os
+std-math	Standard library	math
+std-time	Standard library	time
+std-random	Standard library	random
+std-json	Standard library	json
+std-net	Standard library	net
+tools	Tools	The mfox command
+vscode	Tools	VS Code extension
+stability	Tools	What 1.0 promises
+versions	Tools	Versions

@@ -1,0 +1,6 @@
+// Three modules in a cycle (§12.2): x imports y, y imports z, z imports x.
+import cycle3.y;
+class A { def who(self) -> str { return "A"; } }
+const X0: int = y.Y0 + 1;                      // z.Z0, then y.Y0, then x.X0
+type Count = y.Number;
+def describe(c: y.B) -> str { return c.who() + " " + str(X0); }

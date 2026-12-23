@@ -1,0 +1,8 @@
+// Panic: index out of bounds in a str.
+extern def printf(format: cstr, ...) -> i32;
+def main() {
+    s := "abc";
+    for (i := 0; i <= s.len; i += 1) {
+        printf("%c\n", s[i]);
+    }
+}

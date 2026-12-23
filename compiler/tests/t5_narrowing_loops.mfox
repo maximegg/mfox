@@ -1,0 +1,102 @@
+// Kotlin-style narrowing (§7.4): assignment gives the type of the value, the body of a
+// while is narrowed by its condition, the false condition narrows what follows.
+extern def printf(format: cstr, ...) -> i32;
+
+class Noeud {
+    valeur: int;
+    suivant: Noeud?;
+    def __init__(self, valeur: int, suivant: Noeud?) {
+        self.valeur = valeur;
+        self.suivant = suivant;
+    }
+}
+
+class Animal {
+    nom: str;
+    def __init__(self, nom: str) { self.nom = nom; }
+}
+class Chat(Animal) {
+    vies: int = 9;
+}
+
+// Walking a linked list: in the body, cur is a Noeud.
+def somme(tete: Noeud?) -> int {
+    total := 0;
+    cur := tete;
+    while (cur != null) {
+        total += cur.valeur;
+        cur = cur.suivant;
+    }
+    return total;
+}
+
+def longueur(tete: Noeud?) -> int {
+    n := 0;
+    for (cur := tete; cur != null; cur = cur.suivant) { n += 1; }
+    return n;
+}
+
+tours: int = 0;
+def lire() -> str? {
+    tours += 1;
+    if (tours < 3) { return null; }
+    return "trouvé";
+}
+
+def essai(n: int) -> int! {
+    if (n < 0) { return Error("négatif"); }
+    return n * 2;
+}
+
+def main() {
+    liste := Noeud(1, Noeud(2, Noeud(3, null)));
+    printf("somme : %lld, longueur : %lld, vide : %lld\n", somme(liste), longueur(liste), somme(null));
+
+    // while (x == null): at the exit, x is a str
+    x: str? = null;
+    while (x == null) { x = lire(); }
+    printf("%s après %lld tours (%lld octets)\n", x, tours, x.len);
+
+    // assignment gives back the type of the value
+    y: str? = "abc";
+    printf("y : %lld\n", y.len);
+    y = null;
+    if (y == null) { printf("y vaut null\n"); }
+    y = "de";
+    y += "f";
+    printf("y : %s\n", y);
+
+    a: Animal = Chat("Tom");
+    printf("%s : %lld vies\n", a.nom, a.vies);
+    a = Animal("Rex");
+    if (a is Chat) { printf("chat\n"); } else { printf("%s n'est pas un chat\n", a.nom); }
+
+    // T!: after r = 5, r is an int; "r is Error" reads it again as an int!
+    r := essai(-1);
+    if (r is Error) { printf("erreur : %s\n", r.message); }
+    r = essai(4);
+    if (r is Error) { return; }
+    printf("r = %lld\n", r + 1);
+    r = 7;
+    printf("r = %lld\n", r);
+    printf("r ou 0 : %lld\n", r catch 0);
+
+    // a variable not assigned in the loop keeps its narrowing
+    s: str? = "ok";
+    n := 0;
+    while (n < s.len) { n += 1; }
+    printf("n = %lld\n", n);
+
+    // both branches of an if: only what holds on both stays
+    z: int? = null;
+    if (n > 1) { z = 1; } else { z = 2; }
+    printf("z = %lld\n", z + 1);
+
+    // break: the exit joins the state of the break
+    w: Noeud? = null;
+    while (true) {
+        w = liste;
+        break;
+    }
+    printf("w : %lld\n", w.valeur);
+}

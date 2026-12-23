@@ -1,0 +1,3 @@
+first transfer done
+tests/t68_shared_panic_order.mfox:14:9: panic: these Shareds are taken in both orders (the Shared made at tests/t68_shared_panic_order.mfox:19 then the one made at tests/t68_shared_panic_order.mfox:20, taken at tests/t68_shared_panic_order.mfox:14; the other order here): this can deadlock; share both values in one Shared (for example a Bank that holds the accounts) (in the thread started at tests/t68_shared_panic_order.mfox:24:15)
+[exit code: 101]

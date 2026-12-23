@@ -1,0 +1,85 @@
+// Slice 5: errors on T? (§10), T! (§11), try, catch, is, null (§7.3), extern (§14).
+extern def printf(format: cstr, ...) -> i32;
+extern def f1(x: int?);
+extern def f2() -> int!;
+extern def f3(s: cstr);
+
+class Joueur {
+    nom: str = "x";
+    r: int!;
+    def m(self) {}
+}
+class Abime(Error) {}
+
+g: int! = 0;
+
+def lire() -> int! { return 1; }
+def sauver() -> Null! {}
+def pas_ambigu() -> Error! { return Error("x"); }
+def double_option(x: int??) {}
+def option_null(x: Null?) {}
+def sans_valeur() -> int! { return; }
+def sans_retour(n: int) -> int! {
+    if (n > 0) { return 1; }
+}
+def entier(n: int) -> int { return n; }
+def peut_etre() -> int? { return 3; }
+def chercher() -> str? { return "a"; }
+
+def main() {
+    j: Joueur = null;
+    x := null;
+    o: Joueur? = null;
+    n := peut_etre();
+    m := n + 1;
+    a := o.nom;
+    o.m();
+    t: int[]? = null;
+    v := t[0];
+    entier(n);
+    k := 5;
+    if (k == null) {}
+    if (n < 3) {}                  // == is permitted on a T? (§7.3), but not <
+    printf("%lld\n", n);
+    s := chercher();
+    f3(s);
+    c := str(n);
+    if (n is Joueur) {}
+    if (o != null) { o = null; o.m(); }
+    tab := [null];
+
+    r := lire();
+    y := r + 1;
+    z := entier(r);
+    if (r is Joueur) {}
+    if (r == null) {}
+    w := try lire();
+    q := try 5;
+    u := 5 catch 0;
+    p := lire() catch "x";
+    sauver() catch 5;
+    o catch null;
+    lire();
+    e: int!;
+    b := e catch 0;
+}
+
+def boucles() {
+    // narrowed before the loop, set back to null inside: on the next iteration, it can be null (§7.4)
+    p := chercher();
+    if (p != null) {
+        while (true) {
+            x := p.len;
+            p = null;
+        }
+    }
+    q := chercher();
+    if (q == null) { return; }
+    for (i := 0; i < 3; i += 1) {
+        y := q + "!";
+        if (i == 1) { q = chercher(); }
+    }
+    // at the exit of the while, q is null
+    while (q != null) { q = chercher(); }
+    z := q.len;
+}

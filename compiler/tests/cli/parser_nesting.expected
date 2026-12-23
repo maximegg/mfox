@@ -1,0 +1,22 @@
+== dict_1000
+[exit 0]
+== dict_1001
+error: expression too deeply nested
+ --> dict_1001.mfox:1:4012
+  |
+1 | def f() { x := {1: {1: {1: {1: {1: {1: {1: {1: {1: {1: {1: {1: {1: {1: {1: {
+  |                                                                             
+[exit 1]
+== block_1000
+[exit 0]
+== block_1001
+error: expression too deeply nested
+ --> block_1001.mfox:1:1009
+  |
+1 | def f() {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{
+  |                                                                             
+[exit 1]
+== dict_100000
+1
+== block_100000
+1

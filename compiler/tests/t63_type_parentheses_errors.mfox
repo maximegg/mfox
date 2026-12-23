@@ -1,0 +1,32 @@
+// In a type, parentheses mean a function, which always has an arrow (§4.3), or a tuple, whose
+// fields always have names (§4.8). Reported where the type is written, once, whatever its place.
+import io;
+
+type Pair = (int, str);                        // an alias
+type Ping = (int);                             // one parameter, no arrow
+type Tick = ();                                // no parameter, no arrow
+type Ops = (str)[];                            // parentheses group only a function type
+
+class Holder {
+    pair: (int, str);                          // a field
+    three: (int, str, bool)[];                 // inside an array
+}
+
+def take(p: (int, str)) {}                     // a parameter
+
+def give() -> (int, float) {                   // a return type
+    return (a: 1, b: 2.5);
+}
+
+def main() {
+    v: (str, int)? = null;                     // a variable
+    d: {str: (int, int)} = {};                 // a dictionary value
+    t: (int, str)[] = [];                      // an array element
+    take((a: 1, b: "x"));                      // the use gives no second error
+    s := (a: 1, b: "x");
+    io.print(s.b);
+    ok: (int, str) -> Null = def(n, w) { io.print(f"{n} {w}"); };
+    ok(1, "y");
+    k := [(a: 1, b: 2)];
+    io.print(k[(0)].a);                        // parentheses in an expression still group
+}

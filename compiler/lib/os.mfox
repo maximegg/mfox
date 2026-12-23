@@ -1,0 +1,188 @@
+// mfox standard library: the os module (§13.1), to talk to the system: files, environment,
+// programs. It wraps C (§14); the C part is in the runtime (runtime/mfox_rt.c), which frees what C
+// allocates.
+
+from io import FileError, FileProblem;
+
+static extern def mfox_os_getenv(name: cstr) -> cstr?;
+static extern def remove as c_remove(path: cstr) -> i32;
+static extern def mfox_os_exists(path: cstr) -> bool;
+static extern def mfox_os_realpath(path: cstr) -> cstr?;
+static extern def mfox_os_command_new() -> ptr;
+static extern def mfox_os_command_arg(command: ptr, arg: cstr);
+static extern def mfox_os_command_run_as(command: ptr, program: cstr) -> i64;
+static extern def mfox_os_is_dir(path: cstr) -> bool;
+static extern def mfox_os_is_file(path: cstr) -> bool;
+static extern def mfox_os_make_temp_dir(dir: cstr) -> cstr?;
+static extern def rename as c_rename(from: cstr, to: cstr) -> i32;
+static extern def mfox_os_make_dir(path: cstr) -> i32;
+static extern def mfox_os_list_dir(path: cstr) -> i64;
+static extern def mfox_os_dir_name(i: i64) -> cstr;
+static extern def mfox_os_dir_bad() -> cstr;
+static extern def mfox_io_error(path: cstr) -> cstr;
+static extern def mfox_io_problem() -> i64;
+static extern def mfox_io_arg_count() -> i64;
+static extern def mfox_io_arg(i: i64) -> cstr;
+
+// A program that could not be run (§11.6).
+// FROZEN (§11.1): a program may inherit from it, so its fields and methods never change; a later
+// version only adds __x__ names.
+class RunError(Error) {
+    program: str;
+    def __init__(self, message: str, program: str) {
+        super.__init__(message);
+        self.program = program;
+    }
+}
+
+// The FileError of the C call that just failed on path.
+static def failure(path: str) -> FileError {
+    kind := FileProblem.from_int(mfox_io_problem()) ?? FileProblem.Other;
+    return FileError(mfox_io_error(path), path, kind);
+}
+
+// C stops a path at its first NUL byte: such a path names no file.
+static def has_nul(s: str) -> bool { return s.contains("\0"); }
+
+// The FileError of a path that holds a NUL byte, null if it holds none.
+static def nul_in_path(path: str) -> FileError? {
+    if (!has_nul(path)) return null;
+    return FileError(path + ": the path holds a NUL byte", path, FileProblem.Other);
+}
+
+// Whether the file or directory exists.
+def exists(path: str) -> bool {
+    if (has_nul(path)) return false;
+    return mfox_os_exists(path);
+}
+
+// Whether it is a directory (after following symbolic links).
+def is_dir(path: str) -> bool {
+    if (has_nul(path)) return false;
+    return mfox_os_is_dir(path);
+}
+
+// Whether it is a regular file (after following symbolic links).
+def is_file(path: str) -> bool {
+    if (has_nul(path)) return false;
+    return mfox_os_is_file(path);
+}
+
+// The value of an environment variable, or null if it is not set. A str is valid UTF-8 (§4.2):
+// each invalid byte of the value becomes U+FFFD.
+def get_env(name: str) -> str? {
+    if (has_nul(name)) return null;
+    return mfox_os_getenv(name);
+}
+
+// The absolute path, without '.', '..' or symbolic links. The error says why it is impossible
+// (missing file…); a path that is not valid UTF-8 is an error too (§4.2): a str could not hold it.
+def real_path(path: str) -> str! {
+    if (e := nul_in_path(path)) return e;
+    p := mfox_os_realpath(path);
+    if (p == null) {
+        e := failure(path);
+        if (e.kind == FileProblem.InvalidUtf8) {
+            return FileError(path + ": the absolute path is not valid UTF-8: " + mfox_os_dir_bad(), path, e.kind);
+        }
+        return e;
+    }
+    return p;
+}
+
+// The program arguments: args()[0] is the program itself (§8.4). A str is valid UTF-8 (§4.2):
+// each invalid byte of an argument becomes U+FFFD.
+def args() -> str[] {
+    r: str[] = [];
+    n := mfox_io_arg_count();
+    for (i := 0; i < n; i += 1) {
+        r.push(mfox_io_arg(i));
+    }
+    return r;
+}
+
+// Removes the file or the empty directory; the error says why it could not.
+def remove(path: str) -> Null! {
+    if (e := nul_in_path(path)) return e;
+    if (c_remove(path) != 0) return failure(path);
+}
+
+// Renames or moves `from` to `to`; a file already at `to` is replaced. Within one file system: a
+// move to another one is an error. The error names both paths; its path is `from`.
+def rename(from: str, to: str) -> Null! {
+    if (e := nul_in_path(from)) return e;
+    if (e := nul_in_path(to)) return e;
+    if (c_rename(from, to) != 0) {
+        kind := FileProblem.from_int(mfox_io_problem()) ?? FileProblem.Other;
+        return FileError(mfox_io_error(from + " -> " + to), from, kind);
+    }
+}
+
+// Creates the directory, and its parents if they are missing; no error if it already exists as a
+// directory.
+def make_dir(path: str) -> Null! {
+    if (e := nul_in_path(path)) return e;
+    if (mfox_os_make_dir(path) != 0) {
+        e := failure(path);
+        if (e.kind == FileProblem.AlreadyExists) {
+            return FileError(path + ": a file already exists there, not a directory", path, e.kind);
+        }
+        return e;
+    }
+}
+
+// The names in the directory, without . and .., sorted byte by byte (the order of str). A name
+// that is not valid UTF-8 is an error (§4.2): a str could not hold it.
+def list_dir(path: str) -> str[]! {
+    if (e := nul_in_path(path)) return e;
+    n := mfox_os_list_dir(path);
+    if (n == -2) return FileError(path + ": a name is not valid UTF-8: " + mfox_os_dir_bad(), path, FileProblem.InvalidUtf8);
+    if (n < 0) return failure(path);
+    names: str[] = [];
+    for (i := 0; i < n; i += 1) names.push(mfox_os_dir_name(i));
+    return names;
+}
+
+// The directory for temporary files: TMPDIR, otherwise /tmp (an empty TMPDIR counts as unset).
+def temp_dir() -> str {
+    d := get_env("TMPDIR");
+    if (d != null && d.len > 0) return d;
+    return "/tmp";
+}
+
+// Creates a private directory (mode 0700) with an unpredictable name in temp_dir(), and returns its
+// path. A name made up by the program could be taken first by another user.
+def make_temp_dir() -> str! {
+    dir := temp_dir();
+    if (e := nul_in_path(dir)) return e;
+    path := mfox_os_make_temp_dir(dir);
+    if (path == null) return failure(dir);
+    return path;
+}
+
+// Runs the program argv[0] (looked up in PATH if its name has no '/') with its arguments, without
+// a shell, and waits for it. Returns its exit code (128 + n if it was stopped by signal n), or
+// a RunError if it could not be started.
+def run(argv: readonly str[]) -> int! {
+    if (argv.len == 0) return RunError("os.run: no program to run", "");
+    return start("os.run", argv[0], argv);
+}
+
+// Like run, but runs `program` and passes it `argv` as they are: argv[0] is the name the program
+// receives.
+def run_as(program: str, argv: readonly str[]) -> int! {
+    if (argv.len == 0) return RunError("os.run_as: no argument (argv[0] is the name the program receives)", program);
+    if (has_nul(program)) return RunError("os.run_as: the program name holds a NUL byte", program);
+    return start("os.run_as", program, argv);
+}
+
+static def start(who: str, program: str, argv: readonly str[]) -> int! {
+    for (k := 0; k < argv.len; k += 1) {
+        if (has_nul(argv[k])) return RunError(who + ": argument " + str(k) + " holds a NUL byte", program);
+    }
+    command := mfox_os_command_new();
+    for (k := 0; k < argv.len; k += 1) mfox_os_command_arg(command, argv[k]);
+    code := mfox_os_command_run_as(command, program);
+    if (code < 0) return RunError(mfox_io_error(program), program);
+    return code;
+}

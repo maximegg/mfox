@@ -1,0 +1,14 @@
+// time.sleep named as a value: the panic shows the place where it is named, the only place of the
+// user's program that the call through the value knows (§11.4).
+import io;
+import math;
+import time;
+
+def apply(f: (float) -> Null, x: float) { f(x); }
+
+def main() {
+    nap := time.sleep;
+    apply(nap, 0.001);
+    io.print("slept");
+    apply(nap, math.NAN);
+}

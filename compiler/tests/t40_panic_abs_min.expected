@@ -1,0 +1,3 @@
+9223372036854775807
+tests/t40_panic_abs_min.mfox:8:18: panic: math.abs: -9223372036854775808 has no positive counterpart in an int
+[exit code: 101]

@@ -1,0 +1,6 @@
+error: type alias 'B' refers to itself: cyclebad.alias_b.B -> cyclebad.alias_a.A -> cyclebad.alias_b.B
+ --> tests/cyclebad/alias_b.mfox:2:6
+  |
+2 | type B = alias_a.A[];
+  |      ^ an alias gives another name to an existing type
+[exit code: 1]

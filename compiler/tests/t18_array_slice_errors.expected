@@ -1,0 +1,11 @@
+error: there is no method 'slice': use t[a..b]
+ --> tests/t18_array_slice_errors.mfox:4:7
+  |
+4 |     t.slice(1);
+  |       ^^^^^ t[a..b], t[a..] or t[..b] (mfox doc collections)
+error: bound of the slice: expected an int, but this value has type str
+ --> tests/t18_array_slice_errors.mfox:5:7
+  |
+5 |     t["a"..2];
+  |       ^^^
+[exit code: 1]

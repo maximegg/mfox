@@ -1,0 +1,48 @@
+// 's = s + …' in a loop (§4.2): a warning only in the evident case, a local str declared before the
+// loop and updated by s = s + … or s += … in a for or a while.
+import io;
+
+total: str = "";
+
+class Log { text: str = ""; }
+
+def main() {
+    words := ["a", "b", "c"];
+
+    // the warning
+    s := "";
+    for (w in words) s = s + w;
+    for (w in words) s += w + ",";
+    i := 0;
+    while (i < 2) {
+        s = s + "-" + str(i);
+        i += 1;
+    }
+    for (k := 0; k < 2; k += 1) {
+        for (w in words) s += w;     // declared before the inner loop
+    }
+    for (k in 0..2) s = s + "!";
+    io.print(s);
+
+    // no warning
+    for (w in words) total = total + w;           // not local: a global
+    log := Log();
+    for (w in words) log.text = log.text + w;     // not local: a field
+    t := "";
+    t = t + "out of a loop";
+    for (w in words) {
+        u := "";                                  // declared in the loop: one copy per turn
+        u = u + w;
+        t = w + t;                                // another operation: s is not first
+    }
+    r := "ab";
+    for (w in words) r = r * 2;                   // another operation
+    n := 0;
+    for (w in words) n = n + 1;                   // not a str
+    f := def() -> str {
+        v := "";
+        v = v + "lambda, out of a loop";
+        return v;
+    };
+    io.print(total + " " + log.text + " " + t + " " + str(r.len) + " " + str(n) + " " + f());
+}

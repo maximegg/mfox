@@ -1,0 +1,56 @@
+error: '__cmp__' is defined without Comparable (mfox doc classes)
+  --> tests/t30_comparable_errors.mfox:10:9
+   |
+10 |     def __cmp__(readonly self, other: readonly Loose) -> int { return 0; }
+   |         ^^^^^^^ write 'class Loose(…, Comparable)'
+error: t.sort() without a function sorts Comparable cells, not T cells
+  --> tests/t30_comparable_errors.mfox:17:5
+   |
+17 |     xs.sort();
+   |     ^^^^^^^^^ constrain it: [T: Comparable] (mfox doc interfaces)
+error: '<' compares two T, which is not Comparable
+  --> tests/t30_comparable_errors.mfox:18:14
+   |
+18 |     return a < b;
+   |              ^ constrain it: [T: Comparable] (mfox doc interfaces)
+error: t.sort() without a function sorts Comparable cells, not float cells
+  --> tests/t30_comparable_errors.mfox:23:5
+   |
+23 |     fs.sort();
+   |     ^^^^^^^^^ NaN has no place in an order: t.sort(def(a, b) => a < b) (mfox doc interfaces)
+error: t.sort() without a function sorts Comparable cells, not Plain cells
+  --> tests/t30_comparable_errors.mfox:25:5
+   |
+25 |     ps.sort();
+   |     ^^^^^^^^^ implement Comparable, or give the order: t.sort(def(a, b) => …)
+error: '<' compares two Plain, which is not Comparable
+  --> tests/t30_comparable_errors.mfox:26:26
+   |
+26 |     io.print(str(Plain() < Plain()));
+   |                          ^ implement Comparable: def __cmp__(readonly self, other: readonly Plain) -> int (mfox doc interfaces)
+error: float is not Comparable
+  --> tests/t30_comparable_errors.mfox:27:18
+   |
+27 |     io.print(str(largest([1.5])));
+   |                  ^^^^^^^ NaN equals nothing: a float is neither Equatable, Hashable nor Comparable (mfox doc interfaces)
+error: bool is not Comparable
+  --> tests/t30_comparable_errors.mfox:28:18
+   |
+28 |     io.print(str(largest([true])));
+   |                  ^^^^^^^ T of largest is constrained by Comparable (mfox doc interfaces)
+error: Suit is not Comparable
+  --> tests/t30_comparable_errors.mfox:29:5
+   |
+29 |     largest([Suit.Hearts]);
+   |     ^^^^^^^ T of largest is constrained by Comparable (mfox doc interfaces)
+error: t.sort() without a function sorts Comparable cells, not Suit cells
+  --> tests/t30_comparable_errors.mfox:31:5
+   |
+31 |     ss.sort();
+   |     ^^^^^^^^^ give the order: t.sort(def(a, b) => …)
+error: sort takes at most one argument, a (float, float) -> bool that says whether a goes before b
+  --> tests/t30_comparable_errors.mfox:32:5
+   |
+32 |     fs.sort(def(a, b) => a < b, 3);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ for example 't.sort(def(a, b) => a < b)'
+[exit code: 1]

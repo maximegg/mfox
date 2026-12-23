@@ -1,0 +1,17 @@
+2 pay ["open", "pay"] true 0
+slice: ["pay"] joined: open+pay
+grid: [[1, 2], [3]] [1, 2] 2 3
+copy: [[1, 2, 9], [3], [4]], original: [[1, 2], [3]]
+woof, woof
+ace/rex
+1
+[[7], [7]] [[7, 8], [7, 8]] [7, 8]
+{"a": ["x"]} {"a": ["x", "y"], "b": []} ["x"] 1
+[null, [1]] [null, [1, 2]]
+["open", "pay", "close", "end"] 2
+[[1, 2], [3]] 2
+[1, 2] 3
+[5, 6]
+true
+os.run: 0
+[] true true

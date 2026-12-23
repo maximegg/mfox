@@ -1,0 +1,13 @@
+warning: the result (Null!) is not used: if it is an error, the program will panic (mfox doc errors)
+  --> tests/t5_ignore_panic.mfox:11:5
+   |
+11 |     sauvegarder(1);
+   |     ^^^^^^^^^^^^^^ handle it (try, catch, 'is Error') or ignore it deliberately: '… catch null;'
+warning: the result (Null!) is not used: if it is an error, the program will panic (mfox doc errors)
+  --> tests/t5_ignore_panic.mfox:12:5
+   |
+12 |     sauvegarder(-1);
+   |     ^^^^^^^^^^^^^^^ handle it (try, catch, 'is Error') or ignore it deliberately: '… catch null;'
+sauvegardé : 1
+tests/t5_ignore_panic.mfox:12:5: panic: ignored error (Error): disque plein
+[exit code: 101]

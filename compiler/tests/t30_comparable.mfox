@@ -1,0 +1,88 @@
+// Comparable (§4.5, §9.8): int, str, char and byte by decree, objects through __cmp__ (<, <=, >,
+// >= and t.sort() without a function, stable), a T: Comparable in a generic, x.__cmp__(y) on a
+// base type; math.max and math.min for floats, which are not Comparable (NaN, as fmax and fmin).
+import io;
+import math;
+
+class Version(Comparable, Printable) {
+    major: int;
+    minor: int;
+    tag: str = "";
+    def __init__(self, major: int, minor: int) {
+        self.major = major;
+        self.minor = minor;
+    }
+    def __eq__(readonly self, other: readonly Version) -> bool { return self.major == other.major && self.minor == other.minor; }
+    def __cmp__(readonly self, other: readonly Version) -> int {
+        if (self.major != other.major) return self.major - other.major;
+        return self.minor - other.minor;
+    }
+    def __str__(readonly self) -> str { return str(self.major) + "." + str(self.minor) + self.tag; }
+}
+
+class Beta(Version) {
+    def __init__(self, major: int, minor: int) {
+        super.__init__(major, minor);
+        self.tag = "b";
+    }
+}
+
+def largest[T: Comparable](xs: T[]) -> T {
+    best := xs[0];
+    for (x in xs) {
+        if (x > best) best = x;
+    }
+    return best;
+}
+
+def sorted[T: Comparable](xs: T[]) -> T[] {
+    out := xs[0..];
+    out.sort();
+    return out;
+}
+
+def sign[T: Comparable](a: T, b: T) -> int {
+    c := a.__cmp__(b);
+    if (c < 0) return -1;
+    if (c > 0) return 1;
+    return 0;
+}
+
+def show[T: Printable](xs: T[]) -> str {
+    parts: str[] = [];
+    for (x in xs) parts.push(str(x));
+    return " ".join(parts);
+}
+
+def main() {
+    a := Version(1, 2);
+    b := Version(1, 10);
+    io.print(str(a < b) + " " + str(a >= b) + " " + str(b > a) + " " + str(a <= Version(1, 2)) + " " + str(a == Version(1, 2)));
+    v: Version = Beta(0, 9);
+    io.print(str(v < a) + " " + str(Beta(2, 0) > a));
+
+    vs := [Version(2, 0), Version(1, 5), Beta(1, 5), Version(0, 1)];
+    vs.sort();
+    io.print(show(vs));
+    ns := [3, 1, 2];
+    ns.sort();
+    io.print(show(ns));
+    ss := ["pear", "apple", "fig"];
+    ss.sort();
+    io.print(show(ss));
+    cs := ['c', 'a', 'b'];
+    cs.sort();
+    io.print(show(cs));
+    bs: byte[] = [200, 7, 100];
+    bs.sort();
+    io.print(show(bs));
+
+    io.print(str(largest([4, 9, 2])) + " " + str(largest(["b", "c", "a"])) + " " + str(largest([Version(3, 1), Version(3, 4)])));
+    io.print(show(sorted([5, 4, 6])) + " / " + show(sorted([Version(9, 9), Beta(1, 1)])));
+    io.print(str(sign(1, 2)) + " " + str(sign("b", "a")) + " " + str(sign('x', 'x')) + " " + str(sign(Version(1, 0), Version(0, 3))));
+    io.print(str(5.__cmp__(3)) + " " + str("a".__cmp__("b")) + " " + str('z'.__cmp__('z')));
+
+    nan := 0.0 / 0.0;
+    io.print(str(math.max(1.5, 2.5)) + " " + str(math.min(1.5, 2.5)) + " " + str(math.max(nan, 3.0)) + " " + str(math.min(3.0, nan)));
+    io.print(str(math.max(nan, nan) != math.max(nan, nan)));
+}

@@ -1,0 +1,21 @@
+error: a method cannot be generic (mfox doc interfaces)
+ --> tests/t28_generic_syntax_errors.mfox:5:12
+  |
+5 |     def map[U](self, f: (T) -> U) -> U[] { return []; }
+  |            ^^^ every method is virtual, and a virtual method cannot be copied for each type: write a generic function outside the class
+error: a C function is not generic (mfox doc ref-ffi)
+ --> tests/t28_generic_syntax_errors.mfox:8:15
+  |
+8 | extern def abs[T](x: int) -> int;
+  |               ^^^
+error: a generic has at least one type parameter (mfox doc interfaces)
+  --> tests/t28_generic_syntax_errors.mfox:10:9
+   |
+10 | def none[]() {}
+   |         ^^ for example '[T]'
+error: expected a type, found ']'
+  --> tests/t28_generic_syntax_errors.mfox:12:12
+   |
+12 | def bad[T: ](x: T) {}
+   |            ^
+[exit code: 1]

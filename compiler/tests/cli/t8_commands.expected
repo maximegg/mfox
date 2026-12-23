@@ -1,0 +1,82 @@
+$ mfox build hello.mfox
+[exit 0]
+hello from ./hello
+[exit 7]
+hello
+hello.mfox
+$ mfox build hello.mfox -o bin --emit-ll
+[exit 0]
+arg 1: x
+hello from ./bin
+[exit 7]
+bin.ll holds the LLVM IR
+$ mfox build hello.mfox -o out/prog
+[exit 0]
+hello from ./out/prog
+[exit 7]
+$ mfox run hello.mfox -- a b c
+arg 1: a b
+arg 2: c
+hello from hello.mfox
+[exit 7]
+$ mfox run hello.mfox --emit-ll
+hello from hello.mfox
+[exit 7]
+hello.ll kept
+$ mfox check hello.mfox
+[exit 0]
+$ mfox build hello.mfox -o missing/prog
+error: '-o missing/prog': directory 'missing' does not exist
+[exit 2]
+$ mfox build hello.mfox -o out
+error: '-o out': this is a directory; give the name of the executable
+[exit 2]
+$ mfox build hello.mfox -o hello.mfox
+error: '-o hello.mfox' would replace the source file
+[exit 2]
+$ mfox run hello.mfox -o x
+error: '-o' only applies to build (run compiles into a temporary directory)
+[exit 2]
+$ mfox check hello.mfox -o x
+error: '-o' only applies to build (check produces nothing)
+[exit 2]
+$ mfox check hello.mfox --emit-ll
+error: '--emit-ll' does not apply to check: it produces nothing
+[exit 2]
+$ mfox build hello.mfox --strict --allow-ignored-errors
+error: '--strict' and '--allow-ignored-errors' do not go together (mfox doc errors)
+[exit 2]
+$ mfox build
+error: missing the .mfox file to compile
+[exit 2]
+$ mfox build a.mfox b.mfox
+error: one file at a time ('a.mfox' then 'b.mfox')
+[exit 2]
+$ mfox build hello.mfox --frob
+error: unknown option '--frob'
+[exit 2]
+$ mfox frob hello.mfox
+error: unknown command 'frob'
+usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>]
+       mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [-- program arguments]
+       mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json]   checks the file without producing anything
+       mfox doc [topic…] [--lang fr] [--url] [--list]   opens the documentation in the browser
+       mfox --version
+
+  -o name         name of the executable (default: the file without .mfox)
+  --emit-ll       also keeps the LLVM IR: name.ll (build), or file.ll in the current directory (run)
+  --root <dir>    root of the project: imports are searched from it (default: the directory
+                  of the main file), then in the standard library (mfox doc modules)
+  --errors        check: one line per function that can fail, with the errors it can return (mfox doc errors)
+  --json          check: everything as JSON Lines on standard output, one object per line (mfox doc tools)
+  --url           doc: writes the address of the page instead of opening it
+  --list          doc: lists the pages of the documentation (id, part, title)
+  --lang fr       doc: the documentation in French (default: en, English)
+
+compiler debugging options:
+  --dump-tokens   prints the tokens produced by the lexer, then stops
+  --dump-ast      prints the syntax tree produced by the parser, then stops
+[exit 2]
+$ mfox build nothing.mfox
+error: cannot open 'nothing.mfox': file not found
+[exit 1]

@@ -1,0 +1,33 @@
+// Comparable (§4.5, §9.8): float, bool and the enumerations are not Comparable; objects are only
+// compared through __cmp__; __cmp__ needs Comparable; a T needs the constraint.
+import io;
+
+enum Suit { Hearts, Spades }
+
+class Plain {}
+
+class Loose {
+    def __cmp__(readonly self, other: readonly Loose) -> int { return 0; }
+}
+
+def largest[T: Comparable](xs: T[]) -> T { return xs[0]; }
+
+def bad[T](a: T, b: T) -> bool {
+    xs := [a, b];
+    xs.sort();
+    return a < b;
+}
+
+def main() {
+    fs := [2.5, 1.5];
+    fs.sort();
+    ps := [Plain()];
+    ps.sort();
+    io.print(str(Plain() < Plain()));
+    io.print(str(largest([1.5])));
+    io.print(str(largest([true])));
+    largest([Suit.Hearts]);
+    ss := [Suit.Spades];
+    ss.sort();
+    fs.sort(def(a, b) => a < b, 3);
+}

@@ -1,0 +1,56 @@
+// The errors of the standard library are precise (§11.6): FileError (path, kind) for io and os,
+// ParseError (text) for to_int, to_float and str.from_bytes, RunError (program) for os.run and
+// os.run_as. A simple "import io;" is enough to test io.FileError. Their
+// lists are known: no "r is Error" is needed.
+import io;
+import os;
+
+def show(path: str) -> str {
+    r := io.read_file(path);
+    if (r is io.FileError) return str(r.kind) + " '" + r.path + "': " + r.message;
+    return "read " + str(r.len) + " bytes";
+}
+
+def main() {
+    dir := os.make_temp_dir();
+    if (dir is io.FileError) {
+        io.print("no temp dir: " + dir.message);
+        return;
+    }
+    io.print(show(dir + "/missing.txt").replace(dir, "DIR"));
+    io.print(show(dir).replace(dir, "DIR"));
+    w := io.write_file(dir + "/a.txt", "hello");
+    if (w is io.FileError) io.print("write failed");
+    io.print(show(dir + "/a.txt"));
+    io.print(show(dir + "/a.txt/b").replace(dir, "DIR"));
+    w2 := io.write_file(dir + "/no/such/dir.txt", "x");
+    if (w2 is io.FileError) io.print(str(w2.kind) + " " + w2.path.replace(dir, "DIR"));
+
+    n := "12x".to_int();
+    if (n is ParseError) io.print("ParseError on '" + n.text + "': " + n.message);
+    else io.print(str(n + 1));
+    f := "2.5".to_float();
+    if (f is ParseError) io.print("no");
+    else io.print(str(f * 2.0));
+
+    bytes := [byte(104), byte(255), byte(105), byte(0xC3)];
+    t := str.from_bytes(bytes);
+    if (t is ParseError) io.print("ParseError: " + t.message + ", text '" + t.text + "'");
+    else io.print(t);
+    ok_bytes := str.from_bytes([byte(0xC3), byte(0xA9)]);
+    if (ok_bytes is ParseError) io.print("no");
+    else io.print(ok_bytes);
+
+    code := os.run(["/no/such/program", "a"]);
+    if (code is os.RunError) io.print("RunError for '" + code.program + "': " + code.message);
+    else io.print("exit " + str(code));
+    none := os.run([]);
+    if (none is os.RunError) io.print("RunError: " + none.message + " [" + none.program + "]");
+    else io.print("exit " + str(none));
+    ok := os.run(["true"]);
+    if (ok is os.RunError) io.print("cannot run true");
+    else io.print("true: exit " + str(ok));
+
+    os.remove(dir + "/a.txt") catch null;
+    os.remove(dir) catch null;
+}

@@ -1,0 +1,6 @@
+// options: --dump-ast
+def main() {
+    for (x in t) f(x);
+    for (k, v in g(d)) { f(k); }
+    for (b in s.bytes()) f(b);
+}

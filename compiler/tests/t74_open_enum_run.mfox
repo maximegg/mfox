@@ -1,0 +1,19 @@
+// A match on io.FileProblem with its else branch (§4.7): the values of today go to their cases.
+import io;
+from io import FileProblem, FileError;
+
+def kind(p: FileProblem) -> str {
+    match (p) {
+        FileProblem.NotFound => return "missing";
+        FileProblem.IsADirectory => return "a directory";
+        else => return "other: " + str(p);
+    }
+}
+
+def main() {
+    for (path in ["/no/such/file", "/"]) {
+        r := io.read_file(path);
+        if (r is FileError) io.print(path + ": " + kind(r.kind));
+    }
+    io.print(kind(FileProblem.InvalidUtf8));
+}

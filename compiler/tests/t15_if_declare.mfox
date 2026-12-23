@@ -1,0 +1,114 @@
+// if (e := v) and while (e := v) (§6.2, §6.3): v is a T?, e is a T in the block only.
+import io;
+
+class Player {
+    name: str;
+    life: int = 100;
+    target: Player? = null;
+    def __init__(self, name: str) { self.name = name; }
+    def hit(self, n: int) { self.life -= n; }
+}
+
+class Node {
+    value: int;
+    next: Node? = null;
+    def __init__(self, value: int) { self.value = value; }
+}
+
+class Queue {
+    elem: Node? = null;
+    // The field is set to null in the block: e keeps the node (it is a copy).
+    def take(self) -> int {
+        if (e := self.elem) {
+            self.elem = e.next;
+            self.elem = null;
+            return e.value;
+        }
+        return -1;
+    }
+}
+
+def find(players: Player[], name: str) -> Player? {
+    for (k := 0; k < players.len; k += 1) {
+        if (players[k].name == name) return players[k];
+    }
+    return null;
+}
+
+def load(players: Player[], name: str) -> Player?! {
+    if (name == "") return Error("no name");
+    return find(players, name);
+}
+
+def half(n: int) -> int? {
+    if (n % 2 != 0) return null;
+    return n / 2;
+}
+
+def main() -> Null! {
+    a := Player("Ayla");
+    b := Player("Bruno");
+    players := [a, b];
+
+    // A field: if (e := self.field).
+    a.target = b;
+    if (t := a.target) {
+        t.hit(10);
+        io.print(t.name + " " + str(t.life));
+    } else {
+        io.print("nobody");
+    }
+    if (t := b.target) io.print("never " + t.name);
+    else io.print(b.name + " has no target");
+
+    // else if with its own declaration, and the same name again after the if.
+    for (k := 0; k < 3; k += 1) {
+        names := ["Zed", "Bruno", "Ayla"];
+        if (p := find([b], names[k])) {
+            io.print("first: " + p.name);
+        } else if (p := find([a], names[k])) {
+            io.print("second: " + p.name);
+        } else {
+            io.print("none: " + names[k]);
+        }
+    }
+
+    // A T? of a base type.
+    for (n := 1; n <= 4; n += 1) {
+        if (h := half(n)) io.print(str(n) + " -> " + str(h));
+    }
+
+    // With try (the error is handled, a Player? remains) and with catch.
+    if (j := try load(players, "Ayla")) io.print("try: " + j.name);
+    if (j := try load(players, "Nobody")) io.print("never " + j.name);
+    else io.print("try: nobody");
+    if (j := load(players, "") catch null) io.print("never " + j.name);
+    else io.print("catch: nobody");
+
+    // while: a list, each iteration its own e.
+    first := Node(1);
+    second := Node(2);
+    second.next = Node(3);
+    first.next = second;
+    cur: Node? = first;
+    total := 0;
+    while (n := cur) {
+        total += n.value;
+        cur = n.next;
+    }
+    io.print("total " + str(total));
+
+    // break and continue release e.
+    cur = first;
+    while (n := cur) {
+        cur = n.next;
+        if (n.value == 2) continue;
+        if (n.value == 3) break;
+        io.print("node " + str(n.value));
+    }
+
+    q := Queue();
+    q.elem = first;
+    io.print(str(q.take()) + " " + str(q.take()));
+    return;
+}

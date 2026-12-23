@@ -1,0 +1,66 @@
+// Parentheses group a function type, and only it (§4.3), wherever a type is written: an optional
+// function, an array of functions, a dictionary of functions, a type argument. The arrow after
+// the parentheses decides: ((int) -> int) -> Null takes a function.
+import io;
+
+class Box[T] {
+    value: T;
+    def __init__(self, value: T) { self.value = value; }
+}
+
+class Button {
+    on_click: (() -> Null)? = null;                     // a field
+    handlers: ((str) -> Null)[] = [];
+    def click(self) {
+        if (f := self.on_click) f();
+        for (h in self.handlers) h("clicked");
+    }
+}
+
+def add(a: int, b: int) -> int { return a + b; }
+def mul(a: int, b: int) -> int { return a * b; }
+
+def find(name: str) -> ((int, int) -> int)? {             // a return type
+    if (name == "add") return add;
+    if (name == "mul") return mul;
+    return null;
+}
+
+def run(f: (() -> int)?) -> int {                          // a parameter
+    if (g := f) return g();
+    return -1;
+}
+
+def twice(f: ((int) -> int) -> Null) {                     // takes a function that takes a function
+    f(def(x) => x * 2);
+}
+
+def main() {
+    b := Button();
+    b.click();
+    b.on_click = def() { io.print("on_click"); };
+    b.handlers.push(def(s) { io.print(f"handler: {s}"); });
+    b.click();
+
+    if (op := find("mul")) io.print(f"mul: {op(6, 7)}");
+    io.print(str(find("pow") == null));
+
+    io.print(str(run(null)));
+    io.print(str(run(def() => 5)));
+    twice(def(g) { io.print(f"twice: {g(21)}"); });
+
+    table: {str: (int, int) -> int} = {"add": add};      // no parentheses needed in a dictionary
+    table["mul"] = mul;
+    io.print(f"table: {table["add"](1, 2)} {table["mul"](3, 3)}");
+
+    maybe: ((int) -> int)?[] = [null, def(x) => x + 1];  // cells that may be null
+    for (m in maybe) {
+        if (f := m) io.print(f"cell: {f(1)}");
+        else io.print("cell: null");
+    }
+
+    boxed := Box[(() -> str)?](def() => "boxed");         // a type argument
+    if (f := boxed.value) io.print(f());
+    local: (() -> int)? = null;                           // a variable
+    io.print(str(local == null));
+}

@@ -1,0 +1,40 @@
+// net (§13.6): a Conn and a Listener are not created directly nor extended; a Conn stays in
+// its thread; serve takes a lambda or a function named directly, whose captures are Sendable, and
+// which returns Null or Null!. c.read was renamed c.read_bytes. A Conn is not an Iterable.
+import io;
+import net;
+import thread;
+
+class Mine(net.Conn) {
+    def __init__(self) { super.__init__(null); }
+}
+
+class Holder {
+    n: int = 0;
+}
+
+def handle(c: net.Conn) { c.print("hi"); }
+
+def wrong(c: net.Conn) -> int { return 1; }
+
+def main() {
+    made := net.Conn(null);
+    l := net.Listener(null);
+    server := net.listen("localhost", 0) catch panic;
+    conn := net.connect("localhost", server.port()) catch panic;
+    t := thread.start(def() { conn.print("from another thread"); });
+    t.join();
+    f := def(c: net.Conn) { c.print("hi"); };
+    g: (net.Conn) -> Null = handle;
+    server.serve(g);
+    h := Holder();
+    server.serve(def(c: net.Conn) { c.print(str(h.n)); });
+    server.serve(wrong);
+    server.serve(def(x: int) { io.print(str(x)); });
+    server.serve(handle);
+    server.serve(f);
+    conn.print(42, 43);
+    conn.read_line() catch null;
+    conn.read(4) catch null;
+    lines: Iterable[str] = conn;
+}

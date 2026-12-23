@@ -1,0 +1,3 @@
+avant
+tests/t1_panic_addition.mfox:6:11: panic: integer overflow (+)
+[exit code: 101]

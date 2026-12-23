@@ -1,0 +1,12 @@
+on_click
+handler: clicked
+mul: 42
+true
+-1
+5
+twice: 42
+table: 3 9
+cell: null
+cell: 2
+boxed
+true

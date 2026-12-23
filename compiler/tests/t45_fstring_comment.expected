@@ -1,0 +1,6 @@
+error: comment in an f-string
+ --> tests/t45_fstring_comment.mfox:6:19
+  |
+6 |     io.print(f"{x // the value}");
+  |                   ^^ an f-string holds no comment (mfox doc strings)
+[exit code: 1]

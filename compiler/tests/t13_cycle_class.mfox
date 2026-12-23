@@ -1,0 +1,3 @@
+// Circular imports are allowed, but not a cycle of parent classes (§12.2): the message gives its path.
+import cyclebad.class_a;
+def main() {}

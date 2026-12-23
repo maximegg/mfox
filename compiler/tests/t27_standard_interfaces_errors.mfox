@@ -1,0 +1,41 @@
+// The standard interfaces (§9.8): the refusals.
+import io;
+
+class NoEq {
+    def __eq__(readonly self, other: readonly NoEq) -> bool { return true; }
+    def __hash__(readonly self) -> int { return 0; }
+    def __str__(readonly self) -> str { return ""; }
+    def __cmp__(readonly self, other: readonly NoEq) -> int { return 0; }
+}
+
+class HalfKey(Hashable) {
+    def __eq__(readonly self, other: readonly HalfKey) -> bool { return true; }
+}
+
+class WrongEq(Equatable) {
+    def __eq__(readonly self, other: int) -> bool { return true; }
+}
+
+class Plain {}
+
+interface Shape {
+    def area(self) -> int;
+}
+
+def eq_value(e: Equatable) {}
+
+def hash_value(h: Hashable?) {}
+
+def main() {
+    io.print(str(Plain()));
+    d: {Plain: int} = {};
+    f: {float: int} = {};
+    s: {Shape: int} = {};
+    t: {(p: Plain, n: int): int} = {};
+    u := {1.5: "x"};
+    x := (a: 1.0, b: 2);
+    io.print(str(x == x));             // permitted: == compares two fields (§4.8), even if not Equatable
+    y := (p: Plain(), n: 1);
+    io.print(str(y == y));
+    v := {x: 1};                       // but not Hashable (§9.8)
+}

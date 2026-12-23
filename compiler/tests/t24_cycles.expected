@@ -1,0 +1,12 @@
+two nodes: 3 -> 0
+parent and children: 8 -> 0
+array: 6 -> 0
+dictionary: 3 -> 0
+tuple field: 6 -> 0
+lambda in a field: 4 -> 0
+array of lambdas: 2 -> 0
+held: 2 -> 2
+node true
+held lambda: 6 -> 6
+42
+broken by hand: 6 -> 6

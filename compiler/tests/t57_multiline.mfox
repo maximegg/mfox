@@ -1,0 +1,51 @@
+// Multiline strings (§3.5): """ ends its line, the closing """ is alone on its line and its
+// indentation is removed from every line; no newline before the closing """ (a blank line before it
+// gives one); escapes, quotes, a \ at the end of a line joins the next one; f"""…""" (§7.7).
+import io;
+
+def main() {
+    help := """
+        usage: mfox run file.mfox
+          --strict   more warnings
+        """;
+    io.print(help);
+    io.print(str([help]));
+    ended := """
+        one line, then a newline
+
+        """;
+    io.print(str([ended]));
+    io.print(str(["""
+        a "quoted" word, \"""three\""", \t tab, \u{1F600}
+        joined \
+        here
+        """]));
+    blank := """
+        before
+
+            indented more
+        after
+        """;
+    io.print(str([blank]));
+    tabs := """
+		by tabs
+			and one more
+		""";
+    io.print(str([tabs]));
+    name := "Ann";
+    n := 3;
+    io.print(f"""
+        Hello {name}, {n:>4} {{braces}}
+        {str([n, n]) + "!"} "q"
+        """);
+    io.print(str([f"""
+        x{n}
+        """, f"""
+            {n}
+            """]));
+    io.print(str("""
+        abc
+        """.len) + " " + str("""
+        abc
+        """ == "abc"));
+}

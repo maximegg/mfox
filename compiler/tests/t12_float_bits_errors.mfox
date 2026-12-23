@@ -1,0 +1,13 @@
+// Errors on the bits of a float (§4.6).
+def main() {
+    f := 1.5;
+    a := f.to_bits(3);
+    b := float.from_bits();
+    c := float.from_bits(1.5);
+    d := float.to_bits(f);
+    e := float.pi;
+    g := f.to_bits;
+    h := f.bits();
+    i: int = float.from_bits(3);
+    j := (3).to_bits();
+}

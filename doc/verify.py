@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Compiles and runs each ```mfox run block of the documentation with `mfox run` (the first mfox
+in PATH). If the next block is ```out, the output (stdout then stderr) must be identical to it.
+A line "// code: N" in the program sets the expected exit code (101 for a panic).
+A line "// file: name.mfox" (or "// fichier: name.mfox") stores the block in that file without
+running it: a module imported by the programs that follow.
+
+    python3 verify.py                       checks source.en.md and source.fr.md
+    python3 verify.py source.fr.md          checks only the given sources
+"""
+import pathlib, re, subprocess, sys, tempfile
+
+HERE = pathlib.Path(__file__).parent
+SOURCES = sys.argv[1:] or ['source.en.md', 'source.fr.md']
+
+def blocks_of(name):
+    lines = (HERE / name).read_text(encoding='utf-8').split('\n')
+    blocks, page, i = [], '?', 0
+    while i < len(lines):
+        m = re.match(r'^@page ([\w-]+)', lines[i])
+        if m:
+            page = m.group(1)
+        m = re.match(r'^```(\w+)?\s*(\w+)?', lines[i])
+        if m:
+            j = i + 1
+            code = []
+            while not lines[j].startswith('```'):
+                code.append(lines[j])
+                j += 1
+            blocks.append((m.group(1), m.group(2), '\n'.join(code), page, i + 1))
+            i = j
+        i += 1
+    return blocks
+
+def verify(name):
+    blocks = blocks_of(name)
+    failures, count = 0, 0
+    with tempfile.TemporaryDirectory() as d:
+        d = pathlib.Path(d)
+        for k, (lang, mode, code, page, line) in enumerate(blocks):
+            if lang != 'mfox' or mode != 'run':
+                continue
+            fm = re.search(r'^// (?:file|fichier): (\S+)', code, re.M)
+            if fm:
+                (d / fm.group(1)).parent.mkdir(parents=True, exist_ok=True)
+                (d / fm.group(1)).write_text(code + '\n')
+                continue
+            count += 1
+            f = d / f'ex{k}.mfox'
+            f.write_text(code + '\n')
+            expected_code = int((re.search(r'// code: (\d+)', code) or [0, 0])[1])
+            r = subprocess.run(['mfox', 'run', f.name], cwd=d, capture_output=True, text=True, timeout=60)
+            output = (r.stdout + r.stderr).replace(f.name, 'main.mfox')
+            expected = blocks[k + 1][2] if k + 1 < len(blocks) and blocks[k + 1][0] == 'out' else None
+            ok = r.returncode == expected_code
+            if expected is not None and output.rstrip('\n') != expected.rstrip('\n'):
+                ok = False
+            if not ok:
+                failures += 1
+                print(f'--- FAILED: {name}, page {page}, line {line} (exit code {r.returncode})')
+                print(output)
+                if expected is not None:
+                    print('--- expected:')
+                    print(expected)
+    print(f'{name}: {count} programs, {failures} failed')
+    return failures
+
+if __name__ == '__main__':
+    sys.exit(1 if sum(verify(name) for name in SOURCES) else 0)

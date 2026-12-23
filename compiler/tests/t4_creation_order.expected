@@ -1,0 +1,12 @@
+Boite(vivants(…), vivants(…)) :
+  1er argument : 0 objets vivants
+  2e argument : 0 objets vivants
+  __init__ : 1 objets vivants
+a = 0, b = 0
+Paire(Boite(…), Boite(…)) :
+  gauche : 1 objets vivants
+  __init__ : 2 objets vivants
+  droite : 2 objets vivants
+  __init__ : 3 objets vivants
+gauche.a = 1, droite.a = 2
+fin : 4 objets vivants

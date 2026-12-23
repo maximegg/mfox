@@ -1,0 +1,29 @@
+lines: 200000, sum: 19999900000
+[one]
+[two]
+[]
+[four]
+true
+first: one, rest: ["two\n\nfour"]
+at the end: [""]
+a12.5ctrue
+    [1, 2]|x  |
+{"k": [(x: 1, y: "y")]}
+total: 42
+first
+second
+flush: /dev/full: no space left on device
+close: /dev/full: no space left on device
+second close: true
+1: started
+2: stopped
+after: in a cycle
+
+NotFound
+IsADirectory
+NUL: Other
+1 2 3
+4
+total: 7
+true true
+still open after close: a standard stream is only flushed

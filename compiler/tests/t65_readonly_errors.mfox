@@ -1,0 +1,91 @@
+// What would change a readonly view is refused where it is written (§4.9), with a copy as the way out.
+import random;
+
+class Animal {}
+class Dog(Animal) {}
+class Point {
+    x: int;
+    def __init__(self, x: int) { self.x = x; }
+}
+
+class Account {
+    __log: str[] = [];
+    def log(self) -> readonly str[] { return self.__log; }
+    def leak(self) -> str[] { return self.log(); }               // a view does not become an array
+}
+
+def fill(t: int[]) { t.push(1); }
+
+def main() {
+    a := Account();
+    a.log().push("x");                                          // each method that changes
+    v := a.log();
+    v.pop();
+    v.insert(0, "y");
+    v.remove(0);
+    v.clear();
+    v.extend(["z"]);
+    v.sort();
+    v.reverse();
+    v[0] = "w";                                                 // a cell
+    v[0] += "!";
+    v[0], v[1] = (v[1], v[0]);
+    d: readonly {str: int[]} = {};
+    d["k"] = [1];                                               // a key
+    d.remove("k");
+    d["k"].push(2);                                             // through the dictionary
+    g: readonly int[][] = [[1]];
+    g[0][0] = 2;                                                // through the array
+    g[0].push(3);
+    nums: readonly int[] = [1];
+    fill(nums);                                                 // an argument that can change
+    mine: int[] = nums;                                         // a variable
+    random.shuffle(nums);                                       // a generic that changes its argument
+    rows: int[][] = [];
+    rows.push(g[0]);                                            // a view in an array that can change
+    rows.extend(g);
+    animals: Animal[] = [Dog()];                                // covariance: only for a view
+    dogs: Dog[] = [Dog()];
+    more: Animal[] = dogs;
+    pets: {str: Animal} = {"rex": Dog()};
+    mine_pets: {str: Dog} = {"rex": Dog()};
+    zoo: {str: Animal} = mine_pets;
+    v.map(1);                                                   // the note lists only what reads
+    d.values();
+}
+
+def types() {
+    a: readonly int = 1;                                        // nothing to protect
+    b: readonly Point = Point(1);                               // allowed: a view of the object
+    c: readonly readonly int[] = [];                            // once is enough
+}
+
+// A copy of a view holds views of its objects: they are shared, not copied.
+def objects(v: readonly Point[], w: Point[], d: readonly {str: Point}) {
+    v.copy()[0].x = 1;
+    (v + w)[0].x = 1;
+    (w + v)[0].x = 1;
+    d.copy()["k"].x = 1;
+    v.copy().push(Point(2));                                    // allowed: the copy is a new array
+}
+
+// Iterable (§9.8): a readonly int[][] is an Iterable[readonly int[]], never an Iterable[int[]];
+// inference, the iterator of __iter__() and the loop give views of the cells.
+def first[T](c: Iterable[T]) -> T? {
+    for (x in c) return x;
+    return null;
+}
+def walk(c: Iterable[int[]]) {}
+
+def iterables() {
+    g: readonly int[][] = [[1]];
+    if (r := first(g)) r.push(2);                               // T = readonly int[]
+    s: Iterable[int[]] = g;
+    walk(g);
+    views: Iterable[readonly int[]] = g;                        // allowed
+    for (row in views) row.push(3);
+    it := g.__iter__();
+    while (row := it.__next__()) row.clear();
+    d: readonly {str: int[][]} = {"k": [[1]]};
+    keys: Iterable[str] = d;                                    // its keys: allowed
+}

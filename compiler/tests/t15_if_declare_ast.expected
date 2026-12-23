@@ -1,0 +1,8 @@
+def main()
+  if e := (call f)
+    (call g e)
+  else
+    if h := (call f)
+      (call g h)
+  while l := (call f)
+    (call g l)

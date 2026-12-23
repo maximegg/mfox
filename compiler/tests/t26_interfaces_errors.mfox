@@ -1,0 +1,101 @@
+// Interfaces (§9.8): the refusals.
+import io;
+
+interface Shape {
+    def area(self) -> int;
+    def perimeter(self) -> int;
+    def label(self) -> str { return "shape " + str(self.area()); }
+}
+
+interface Labelled {
+    def label(self) -> str { return "labelled"; }
+}
+
+interface Same {
+    def same(self, other: Self) -> bool;
+}
+
+class Base {}
+
+// Two methods missing.
+class Square(Shape) {
+    side: int = 2;
+}
+
+// A method with another signature.
+class Circle(Shape) {
+    def area(self) -> float { return 3.0; }
+    def perimeter(self) -> int { return 6; }
+}
+
+// Two defaults for label: the class must choose.
+class Tag(Shape, Labelled) {
+    def area(self) -> int { return 1; }
+    def perimeter(self) -> int { return 4; }
+}
+
+// The parent class comes first.
+class Wrong(Shape, Base) {
+    def area(self) -> int { return 1; }
+    def perimeter(self) -> int { return 4; }
+}
+
+class Twice(Base, Base) {}
+
+interface FromClass(Base) {}
+
+interface Bad {
+    size: int;
+    def __init__(self) {}
+    def make() -> int;
+    def _hidden(self);
+    def __str__(readonly self) -> str;
+}
+
+interface Loop1(Loop2) {}
+interface Loop2(Loop1) {}
+
+static interface Secret {
+    def code(self) -> int;
+}
+
+class Leak(Secret) {
+    def code(self) -> int { return 1; }
+}
+
+interface Peek {
+    def x(self) -> int { return self.value; }
+}
+
+class Plain {
+    def label(self) -> str { return Labelled.label(self); }
+    def other(self) -> str { return Shape.area(self); }
+}
+
+class Reuser(Labelled) {
+    def label(self) -> str { return Labelled.label(); }
+    def label2(self) -> str { return Labelled.missing(self); }
+}
+
+class Uses {
+    def f(self) -> Self { return self; }
+}
+
+def take(s: Same) {}
+
+def area_of(s: Shape) -> int {
+    io.print(str(s.side));
+    return s.volume();
+}
+
+def main() {
+    s := Shape();
+    b: Shape = Base();
+    c: Shape? = null;
+    l: Labelled = Tag();
+    io.print(str(Base() == l));     // a class and an unrelated interface: refused
+    match (c) {
+        is Square => io.print("square");
+        null => io.print("none");
+    }
+}

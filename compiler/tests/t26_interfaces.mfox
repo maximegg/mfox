@@ -1,0 +1,143 @@
+// Interfaces (§9.8): nominal conformance, default methods (compiled for each class, their calls
+// through the vtable), I.m(self) to reuse a default, interfaces that extend others, values of an
+// interface ({object, itable}, A.5), I? and I[], conversions, is in both directions, == by identity.
+import io;
+
+interface Named {
+    def name(self) -> str;
+    def title(self) -> str { return "[" + self.name() + "]"; }
+    def shout(self, times: int) -> str { return self.title() * times; }
+}
+
+interface Scored(Named) {
+    def score(self) -> int;
+    def report(self) -> str { return self.title() + " " + str(self.score()); }
+}
+
+interface Greeter {
+    def greet(self) -> str { return "hello"; }
+}
+
+class Animal {
+    sound: str = "...";
+    def speak(self) -> str { return self.sound; }
+}
+
+class Dog(Animal, Scored) {
+    nick: str;
+    def __init__(self, nick: str) {
+        self.nick = nick;
+        self.sound = "woof";
+    }
+    def name(self) -> str { return self.nick; }
+    def score(self) -> int { return self.nick.len; }
+}
+
+// Overrides a method used by the defaults: they call it through the vtable.
+class Puppy(Dog) {
+    def __init__(self) { super.__init__("pup"); }
+    def name(self) -> str { return "little " + self.nick; }
+}
+
+// Defines a method that has a default, and reuses the default.
+class Robot(Named, Greeter) {
+    def name(self) -> str { return "R2"; }
+    def title(self) -> str { return "<" + Named.title(self) + ">"; }
+    def greet(self) -> str { return Greeter.greet(self) + " from " + self.name(); }
+}
+
+class Stone {
+    weight: int = 3;
+}
+
+def show(n: Named) -> str { return n.title(); }
+
+def best(xs: Scored[]) -> Scored? {
+    r: Scored? = null;
+    for (x in xs) {
+        if (r == null || x.score() > r.score()) r = x;
+    }
+    return r;
+}
+
+def describe(a: Animal) -> str {
+    if (a is Named) return "named " + a.title();
+    return "anonymous " + a.speak();
+}
+
+def kind(n: Named) -> str {
+    match (n) {
+        is Puppy => return "puppy " + n.speak();
+        is Dog => return "dog " + str(n.score());
+        else => return "other " + n.name();
+    }
+}
+
+def titled(n: Named?) -> str { return n?.title() ?? "null"; }
+
+def reported(s: Scored?) -> str { return s?.report() ?? "null"; }
+
+def main() {
+    d := Dog("rex");
+    io.print(d.title());
+    io.print(d.shout(2));
+    io.print(d.report());
+    io.print(show(d));
+
+    p := Puppy();
+    io.print(p.title());
+    io.print(show(p));
+    s: Scored = p;
+    io.print(s.report());
+    n: Named = s;              // to the interface it extends
+    io.print(n.title());
+
+    r := Robot();
+    io.print(r.title());
+    io.print(r.greet());
+    g: Greeter = r;
+    io.print(g.greet());
+    io.print(show(r));
+
+    xs: Scored[] = [d, p, Dog("barnabe")];
+    if (b := best(xs)) io.print("best " + b.name());
+    named: Named[] = [r, d];
+    named.push(p);
+    for (x in named) io.print(x.title());
+
+    io.print(titled(null));
+    io.print(titled(r));
+    md: Dog? = d;
+    io.print(reported(md));    // Dog? -> Scored?
+    md = null;
+    io.print(reported(md));
+
+    io.print(describe(d));
+    io.print(describe(Animal()));
+    io.print(kind(d));
+    io.print(kind(p));
+    io.print(kind(r));
+
+    x: Named = d;
+    if (x is Dog) io.print("x is a dog: " + x.speak());
+    if (x is Scored) io.print("x is scored: " + str(x.score()));
+    if (x is Greeter) io.print("never");
+    y: Named = r;
+    if (y is Greeter) io.print("y greets: " + y.greet());
+    st := Stone();
+    io.print(str(st.weight));
+
+    io.print(str(x == d));
+    io.print(str(x == y));
+    io.print(str(n == p));
+    io.print(str(x != n));
+
+    // Two unrelated interfaces compare by identity too: one object can implement both.
+    io.print(str(y == g));
+    io.print(str(x == g));
+    mg: Greeter? = g;
+    mn: Named? = null;
+    io.print(str(mg == y));
+    io.print(str(mn == mg));
+    io.print(str(g != y));
+}

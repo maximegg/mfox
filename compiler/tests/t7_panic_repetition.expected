@@ -1,0 +1,2 @@
+tests/t7_panic_repetition.mfox:4:14: panic: an array cannot be repeated a negative number of times (-2)
+[exit code: 101]

@@ -1,0 +1,9 @@
+// options: --dump-ast
+def f(p: (q: int, r: int?)[], g: ((a: str, b: int)) -> (q: int, r: int)!) -> (q: int, r: int) {
+    t := (q: 1, r: 2);
+    u: (a: int, b: int) = (3, x + 1);
+    a, _ := f(t);
+    a, b = (q: 1, r: 2);
+    for (_, v in d) {}
+    return (t.q, t.r);
+}

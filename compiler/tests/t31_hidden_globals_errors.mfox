@@ -1,0 +1,37 @@
+// A local named like a name declared at the top of the module would hide it (§5.1): a function, a
+// class, an interface, an enumeration, a type alias, a constant, a global; as a variable, a
+// parameter, a loop variable, a lambda parameter, a destructured name, a nested function. Fields
+// and methods may reuse these names: they are always reached through self. or an object.
+import io;
+
+def helper() -> int { return 1; }
+class Thing {
+    helper: int = 0;                       // a field: allowed
+    def limit(self) -> int { return 2; }   // a method: allowed
+}
+interface Shape { def area(self) -> int; }
+enum Color { Red, Green }
+type Score = int;
+const limit: int = 10;
+counter: int = 0;
+
+def pair() -> (a: int, b: int) { return (a: 1, b: 2); }
+
+def take(Thing: int) {}
+
+def more() {
+    f: (int) -> int = def(helper) => helper;
+    Color, b := pair();
+    def counter() {}
+}
+
+def main() {
+    helper := 3;
+    Shape := 4;
+    Color := "red";
+    Score := 5;
+    for (limit in [1, 2]) {}
+    counter := 0;
+    ok := Thing().helper + Thing().limit();
+    io.print(str(ok));
+}

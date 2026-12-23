@@ -1,0 +1,36 @@
+// Bodies without braces and misleading indentation (§6.2).
+def main() {
+    if (vie <= 0) return 1;
+
+    if (vie <= 0)
+        return 1;
+
+    if (vie <= 0)
+
+        return 1;
+
+    if (vie <= 0)
+        io.print("perdu");
+        return 1;
+
+    if (a) if (b) x(); else y();
+
+    while (a) n := 1;
+
+    for (;;) const X: int = 1;
+
+    if (a)
+        x();
+    else
+        y();
+        z();
+
+    if (a) {
+        x();
+    } else
+        y();
+    z();
+
+    if (a);
+    ok();
+}

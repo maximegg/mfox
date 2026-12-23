@@ -1,0 +1,2 @@
+tests/t1_panic_negation.mfox:2:36: panic: integer overflow (-)
+[exit code: 101]

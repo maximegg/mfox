@@ -1,0 +1,71 @@
+// A pass in the middle of an expression that holds borrows (§15.2): a local variable, a parameter
+// or self read without +1 is always covered by a counted root, so the pass leaves it alone even
+// when the only references to its cycle are internal ones.
+import io;
+
+extern def mfox_collect();
+extern def mfox_live_objects() -> i64;
+
+class Node {
+    next: Node? = null;
+    name: str;
+    action: () -> str = def() => "";
+    def __init__(self, name: str) { self.name = name; }
+
+    // self is borrowed from the caller during the call
+    def collect_then_name(self) -> str {
+        mfox_collect();
+        if (n := self.next) return n.name + "<" + self.name;
+        return self.name;
+    }
+}
+
+// A cycle that only its own references hold, once returned.
+def ring(name: str) -> Node {
+    a := Node(name);
+    b := Node(name + "'");
+    a.next = b;
+    b.next = a;
+    a.action = def() => a.name + "!";      // and an environment in the cycle
+    return a;
+}
+
+def collect_now() -> str {
+    mfox_collect();
+    return "pass";
+}
+
+// p is borrowed from the caller for the whole call
+def use_after_pass(p: Node) -> str {
+    mfox_collect();
+    if (n := p.next) {
+        if (m := n.next) return m.name + " " + p.action();
+    }
+    return "?";
+}
+
+def pair(a: Node, s: str, b: Node) -> str { return a.name + " " + s + " " + b.name; }
+
+def main() {
+    start := mfox_live_objects();
+    // Temporaries: the ring is owned by the expression until the call returns
+    io.print(ring("t1").collect_then_name());
+    io.print(use_after_pass(ring("t2")));
+    io.print(ring("t3").action() + " " + collect_now());
+
+    // A local borrowed as an argument while a later argument runs a pass
+    x := ring("x");
+    io.print(pair(x, collect_now(), x));
+    io.print(use_after_pass(x));
+    io.print(x.collect_then_name() + " " + collect_now() + " " + x.name);
+
+    // A lambda whose environment is in a cycle, called while a pass runs inside it
+    y := ring("y");
+    y.action = def() => collect_now() + " in " + y.name;
+    io.print(y.action());
+
+    // Narrowed field read again after a pass
+    if (n := x.next) io.print(collect_now() + " " + n.name);
+    mfox_collect();
+    io.print("still held: " + str(mfox_live_objects() - start > 0));
+}

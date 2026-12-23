@@ -1,0 +1,37 @@
+error: invalid byte: the file is not valid UTF-8
+ --> tests/lexer_limits.mfox:7:7
+  |
+7 | z := "�t�";
+  |       ^
+error: unknown character '@'
+ --> tests/lexer_limits.mfox:6:9
+  |
+6 | 	if (x)	@
+  | 	      	^
+3:1     identifier    max
+3:5     operator      :=
+3:8     integer       9223372036854775807
+3:27    punctuation   ;
+4:1     identifier    moins_min
+4:11    operator      :=
+4:14    integer       9223372036854775808
+4:33    punctuation   ;
+5:1     identifier    hexa
+5:6     operator      :=
+5:9     integer       0x7FFF_FFFF_FFFF_FFFF  = 9223372036854775807
+5:30    punctuation   ;
+6:2     keyword       if
+6:5     punctuation   (
+6:6     identifier    x
+6:7     punctuation   )
+6:9     error         @
+7:1     identifier    z
+7:3     operator      :=
+7:6     string        "�t�"  (7 bytes)
+7:11    punctuation   ;
+8:1     identifier    fin
+8:5     operator      :=
+8:8     integer       1
+8:9     punctuation   ;
+9:1     end
+[exit code: 1]

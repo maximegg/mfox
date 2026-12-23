@@ -1,0 +1,18 @@
+// Cycles left at the end of the program, without an explicit pass: with MFOX_COLLECT_AT_EXIT=1
+// (set by make asan), passes at exit free them, so the leak check stays quiet (§15.2).
+import io;
+
+class Node {
+    next: Node? = null;
+    def __init__(self) {}
+}
+
+def main() {
+    for (k := 0; k < 100; k += 1) {
+        a := Node();
+        b := Node();
+        a.next = b;
+        b.next = a;
+    }
+    io.print("done");
+}

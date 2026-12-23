@@ -1,0 +1,7 @@
+// Slices (§7.6): ..= is refused in a slice, and so is t[..] alone (a copy is t[0..]).
+def main() {
+    t := [1, 2, 3];
+    a := t[0..=1];
+    b := t[..];
+    c := t[0..];
+}

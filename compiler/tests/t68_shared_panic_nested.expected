@@ -1,0 +1,3 @@
+outer
+tests/t68_shared_panic_nested.mfox:14:9: panic: this Shared is already held by this thread: a with inside its own with would wait forever
+[exit code: 101]

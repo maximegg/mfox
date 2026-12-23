@@ -1,0 +1,20 @@
+exit code: 0
+--- stdout
+while the mute one waits: echo hello
+mute: closed by the server
+garbled: closed by the server
+bad: closed by the server
+last: echo still serving?
+serve returned
+--- stderr
+net: ADDR: timed out
+net: ADDR: the peer closed the connection
+net: ADDR: line 1: invalid UTF-8 at byte 1
+net: ADDR: "x" is not an int
+exit code: 101
+the loop gives the error once: ADDR: timed out
+the loop stopped at the delay
+written, never read
+unread.mfox:13:10: panic: this connection had an error that was never read (read it with close): ADDR: the peer closed the connection
+exit code: 101
+closed.mfox:7:5: panic: c.print: the connection to ADDR is closed

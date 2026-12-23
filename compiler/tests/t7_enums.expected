@@ -1,0 +1,15 @@
+Plus 2 +
+true true
+Panic 101 -4
+-5 -> Negative
+-4 -> After
+0 -> Ok
+1 -> Failure
+42 -> null
+Ident 'x'
+Plus '+'
+Integer '1'
+Minus Ident 3
+identifier false
+Integer
+Minus

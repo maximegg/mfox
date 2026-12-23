@@ -1,0 +1,9 @@
+// The split operation panics (§4.2).
+import io;
+
+def main() -> int {
+    s := "a,b";
+    io.print("before");
+    io.print(str(s.split("").len));
+    return 0;
+}

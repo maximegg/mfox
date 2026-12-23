@@ -1,0 +1,14 @@
+// The same operations, just below the limits: no panic.
+extern def printf(format: cstr, ...) -> i32;
+extern def abs(x: i32) -> i32;
+def main() -> int {
+    a := 9223372036854775800 + 7;
+    b := -9223372036854775807 - 1;
+    c := 3037000499 * 3037000499;
+    d := -9223372036854775808 % -1;
+    e := 1 << 63;
+    f := int(-9.2e18);
+    g := abs(-2147483647);
+    printf("%lld %lld %lld %lld %lld %lld %lld\n", a, b, c, d, e, f, g);
+    return 0;
+}

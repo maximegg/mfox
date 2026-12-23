@@ -1,0 +1,3 @@
+// options: --root tests/nowhere
+// Slice 6: --root must name a directory (§16.1).
+def main() {}

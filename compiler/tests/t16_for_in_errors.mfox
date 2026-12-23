@@ -1,0 +1,26 @@
+// Refusals of for (… in …) (§6.4): a str, a T[]?, a T!, another type; the variables cannot be
+// assigned, exist only in the body, and cannot shadow.
+import io;
+
+def maybe() -> int[]? { return null; }
+def load() -> int[]! { return [1]; }
+
+def main() {
+    for (c in "été") io.print(str(c));
+    for (x in maybe()) io.print(str(x));
+    for (x in load()) io.print(str(x));
+    for (x in 42) io.print(str(x));
+
+    t := [1, 2];
+    for (x in t) x = 3;
+    for (k, x in t) k += 1;
+    d := {"a": 1};
+    for (k, v in d) v = 2;
+    for (k in d) k = "b";
+    io.print(str(x));
+
+    for (t in [3]) io.print(str(t));
+    for (y in t) {
+        y := 4;
+    }
+}

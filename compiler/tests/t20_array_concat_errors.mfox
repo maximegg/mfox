@@ -1,0 +1,16 @@
+// Refusals of t + u and t.extend(u) (§4.2).
+class A {}
+class B(A) {}
+
+def main() {
+    t := [1, 2];
+    t += [3];                          // ambiguous: in place or a new array?
+    u := t + ["a"];                    // other element type
+    v := t + 3;                        // not an array
+    xs: A[] = [];
+    ys: B[] = [];
+    w := xs + ys;                      // B[] is not A[]
+    t.extend();                        // one argument
+    t.extend(["x"]);                   // other element type
+    t.extend(t, t);
+}

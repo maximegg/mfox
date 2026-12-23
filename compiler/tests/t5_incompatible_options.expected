@@ -1,0 +1,2 @@
+error: '--strict' and '--allow-ignored-errors' do not go together (mfox doc errors)
+[exit code: 2]

@@ -1,0 +1,13 @@
+// §7.2: floats never panic (IEEE 754).
+extern def printf(format: cstr, ...) -> i32;
+def main() -> int {
+    zero := 0.0;
+    inf := 1.0 / zero;
+    printf("%f %f\n", inf, -1.0 / zero);
+    nan1 := zero / zero;
+    nan2 := 7.5 % zero;
+    printf("%d %d\n", nan1 != nan1, nan2 != nan2);
+    printf("%d %d\n", inf > 1.0e308, inf * 0.0 != inf * 0.0);
+    printf("%.1f %.1f\n", 7.5 % 2.0, -7.5 % 2.0);
+    return 0;
+}

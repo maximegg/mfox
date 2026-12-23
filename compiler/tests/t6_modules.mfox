@@ -1,0 +1,55 @@
+// Slice 6: modules (§12) — import, as, from, static, qualified names, inheritance across modules.
+import jeu.joueur;
+import jeu.inventaire as inv;
+import jeu.outils;
+from jeu.joueur import Mage as Sorcier, compteur, ErreurJeu;
+
+extern def printf(format: cstr, ...) -> i32; // also declared in jeu.joueur: a single declare
+extern def mfox_live_objects() -> i64;
+
+class Paladin(joueur.Joueur) {
+    foi: int = 3;
+    def decrire(self) -> str { return "paladin " + super.decrire() + ", foi " + str(self.foi); }
+}
+
+def presenter(j: joueur.Joueur) {
+    printf("%s\n", j.decrire()); // virtual call: the method of the subclass, whatever its module
+}
+
+def jouer() {
+    a := joueur.Joueur("Ana");
+    b := Sorcier("Merlin");
+    c := Paladin("Arthur");
+    d := joueur.Joueur.creer("Bob"); // static method of a class of another module
+    equipe: joueur.Joueur[] = [a, b, c, d];
+    for (i := 0; i < equipe.len; i += 1) { presenter(equipe[i]); }
+    x := equipe[1];
+    if (x is joueur.Mage) { printf("mana : %lld\n", x.mana); }
+    y: joueur.Joueur = c;
+    if (y is Sorcier) { printf("erreur\n"); } else { printf("Arthur n'est pas un mage\n"); }
+
+    // a global of another module: the same one, whether named joueur.compteur or compteur
+    printf("compteur : %lld, %lld\n", joueur.compteur, compteur);
+    joueur.compteur = 100;
+    compteur += 1;
+    printf("compteur : %lld\n", joueur.compteur);
+
+    o := inv.Objet("épée");
+    inv.donner(o, c);
+    p := o.proprio;
+    if (p != null) { printf("%s a l'%s\n", p.nom, o.nom); }
+
+    r := joueur.charger("");
+    if (r is ErreurJeu) { printf("erreur : %s\n", r.message); }
+    r = joueur.charger("Zoé");
+    if (r is Error) { return; }
+    printf("chargé : %s\n", r.nom);
+    printf("secret : %lld\n", joueur.secret());
+    printf("%s\n", outils.encadrer("fin"));
+}
+
+def main() {
+    jouer();
+    printf("vivants : %lld\n", mfox_live_objects());
+    printf("%lld\n", joueur.diviser(1, 0)); // the panic gives the file of the module
+}

@@ -1,0 +1,54 @@
+// Slice 3: str (§4.2, §7.2, §7.3), conversions to str (§4.6), passing to C (§14).
+extern def printf(format: cstr, ...) -> i32;
+extern def puts(s: cstr) -> i32;
+extern def strchr(s: cstr, c: i32) -> cstr?;   // NULL possible: str? (§14)
+
+def saluer(nom: str) -> str {
+    return "Bonjour, " + nom + " !";
+}
+
+def repeter(s: str, n: int) -> str {
+    r := StrBuilder();
+    for (i := 0; i < n; i += 1) { r.add(s); }
+    return str(r);
+}
+
+def main() -> int {
+    s := saluer("Ayla");
+    puts(s);
+    printf("%s (%lld octets)\n", s, s.len);
+
+    // Comparison by contents
+    a := "ab" + "c";
+    printf("%d %d %d %d\n", a == "abc", a != "abc", a == "abd", "" == "");
+
+    // .len counts the UTF-8 bytes; s[i] gives a byte
+    e := "été";
+    printf("%lld %lld %d %d\n", e.len, "".len, int(e[0]), int(e[1]));
+    printf("%d\n", int("A"[0]) + 1);
+
+    // Escape sequences
+    printf("[%s] %lld\n", "tab\tguillemet\"barre\\", "\n".len);
+
+    // Conversions to str
+    puts(str(42) + " " + str(-7) + " " + str(9223372036854775807));
+    puts(str(true) + " " + str(false));
+    puts(str(0.1) + " " + str(3.0) + " " + str(-2.5) + " " + str(1e16) + " " + str(1.5e-7) + " " + str(123456.789));
+    puts(str(1.0 / 0.0) + " " + str(0.1 + 0.2));
+    puts(str('x') + str('é') + str('€') + str(char(128512)));
+    puts(str(byte(255)) + " " + str("déjà"));
+
+    // Building a string piece by piece
+    puts(repeter("-=", 5));
+    ligne: str;                           // without a value: ""
+    ligne += "a";
+    ligne = ligne + "b";
+    puts(ligne);
+
+    // A cstr returned by C is copied into a str
+    trouve := strchr("bonjour", 106);
+    if (trouve != null) { puts(trouve); }
+    absent := strchr("abc", 122);
+    if (absent == null) { printf("[]\n"); }   // NULL gives null
+    return 0;
+}

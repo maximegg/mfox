@@ -1,0 +1,19 @@
+3
+error: module 'json' of this project masks the standard module json
+ --> app.mfox:2:8
+  |
+2 | import json;
+  |        ^^^^ here, 'json' is json.mfox of this project: rename the file to keep the standard module (mfox doc modules)
+[exit 1]
+error: module json has no 'parse'
+ --> bad.mfox:3:18
+  |
+3 | from json import parse;
+  |                  ^^^^^ json.mfox of this project masks the standard module json (mfox doc modules)
+error: module json has no 'parse'
+ --> bad.mfox:4:28
+  |
+4 | def main() { io.print(json.parse("1")); }
+  |                            ^^^^^ json.mfox of this project masks the standard module json (mfox doc modules)
+[exit 1]
+[exit 0]

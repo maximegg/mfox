@@ -1,0 +1,2 @@
+tests/t11_panic_insert.mfox:3:5: panic: insert(3): position out of bounds (length 2)
+[exit code: 101]

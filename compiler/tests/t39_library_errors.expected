@@ -1,0 +1,12 @@
+NotFound 'DIR/missing.txt': DIR/missing.txt: file not found
+IsADirectory 'DIR': DIR: is a directory
+read 5 bytes
+NotADirectory 'DIR/a.txt/b': DIR/a.txt/b: a component of the path is not a directory
+NotFound DIR/no/such/dir.txt
+ParseError on '12x': "12x" is not an int
+5.0
+ParseError: invalid UTF-8 at byte 1, text 'h�i�'
+é
+RunError for '/no/such/program': /no/such/program: file not found
+RunError: os.run: no program to run []
+true: exit 0

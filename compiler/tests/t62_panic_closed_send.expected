@@ -1,0 +1,3 @@
+one
+tests/t62_panic_closed_send.mfox:11:5: panic: send on a closed channel
+[exit code: 101]

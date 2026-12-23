@@ -1,0 +1,72 @@
+// Interfaces (§9.8): 'interface' is a name outside the head of a declaration (§3.4); Self in a
+// default method (an object of the class it is compiled for); a lambda inside a default (its calls
+// on self find the itable at run time); self converted into a value of the interface; "x is I"
+// on an object whose class only implements I in a subclass.
+import io;
+
+class Config {
+    interface: str = "eth0";              // a field
+}
+
+def interface(x: int) -> int { return x + 1; }        // a function (a local cannot hide it, §5.1)
+
+interface Keyed {
+    def key(self) -> int;
+    def same(self, other: Self) -> bool { return self.key() == other.key(); }
+    def twin(self) -> Self { return self; }
+}
+
+interface Named {
+    def name(self) -> str;
+    def me(self) -> Named { return self; }
+    def later(self) -> () -> str { return def() => "later " + self.name(); }
+}
+
+class Item(Keyed, Named) {
+    k: int;
+    def __init__(self, k: int) { self.k = k; }
+    def key(self) -> int { return self.k; }
+    def name(self) -> str { return "item " + str(self.k); }
+}
+
+class Special(Item) {
+    def __init__(self) { super.__init__(7); }
+    def name(self) -> str { return "special"; }
+}
+
+class Plain {
+    def hello(self) -> str { return "plain"; }
+}
+
+class Fancy(Plain, Named) {
+    def name(self) -> str { return "fancy"; }
+}
+
+def test(p: Plain) -> str {
+    if (p is Named) return p.name();
+    return p.hello();
+}
+
+def maybe(p: Plain?) -> str {
+    if (p is Named) return "named " + p.name();
+    return "not named";
+}
+
+def main() {
+    c := Config();
+    got := interface(41);
+    io.print(c.interface + " " + str(got));
+
+    a := Item(1);
+    b := Item(1);
+    s := Special();
+    io.print(str(a.same(b)) + " " + str(a.same(s)) + " " + str(a.twin() == a));
+    n := s.me();
+    io.print(n.name());
+    f := s.later();
+    io.print(f());
+    g := a.later();
+    io.print(g());
+    io.print(test(Plain()) + ", " + test(Fancy()));
+    io.print(maybe(null) + ", " + maybe(Plain()) + ", " + maybe(Fancy()));
+}

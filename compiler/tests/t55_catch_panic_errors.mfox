@@ -1,0 +1,22 @@
+// Refusals around x catch panic (§11.2): only on a T!; 'panic' alone is the fallback: a call
+// panic("…") is refused, with a value or for a Null! (its message would hide the error); 'panic'
+// is no value elsewhere.
+import io;
+
+def find(k: str) -> int! { return 1; }
+def save() -> Null! { return null; }
+
+def main() {
+    n := 1;
+    m: int? = null;
+    a := n catch panic;
+    b := m catch panic;
+    c := find("x") catch panic("lost");
+    save() catch panic("cannot save");
+    d := m ?? panic;
+    io.print(str(a));
+    // catch takes all that follows: parentheses proposed
+    e := find("x") catch panic == find("y") catch panic;
+    f := find("x") catch panic + 1;
+    g := find("x") catch panic.to_bits();
+}

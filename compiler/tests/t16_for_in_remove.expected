@@ -1,0 +1,3 @@
+a
+tests/t16_for_in_remove.mfox:5:5: panic: the dictionary was modified during the loop (its length changed)
+[exit code: 101]

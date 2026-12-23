@@ -1,0 +1,61 @@
+error: parentheses group only a function type or a readonly type
+ --> tests/t64_grouped_function_errors.mfox:8:10
+  |
+8 | type A = (int)?;                                // an alias
+  |          ^^^^^ write 'int' without them; for a function, '(int) -> Null' (mfox doc ref-types)
+error: parentheses group only a function type or a readonly type
+ --> tests/t64_grouped_function_errors.mfox:9:10
+  |
+9 | type B = ((int));                               // grouping a type that is not a function
+  |          ^^^^^^^ write 'int' without them; for a function, '(int) -> Null' (mfox doc ref-types)
+error: a function type has an arrow (mfox doc ref-types)
+  --> tests/t64_grouped_function_errors.mfox:10:11
+   |
+10 | type C = ((int)) -> int;                        // the arrow decides: a function, whose parameter has no arrow
+   |           ^^^^^ write '(int) -> Null' for a function that returns nothing
+error: parentheses group only a function type or a readonly type
+  --> tests/t64_grouped_function_errors.mfox:11:11
+   |
+11 | type D = (((str)));                             // one error, however deep
+   |           ^^^^^^^ write 'str' without them; for a function, '(str) -> Null' (mfox doc ref-types)
+error: tuple fields need names
+  --> tests/t64_grouped_function_errors.mfox:12:11
+   |
+12 | type E = ((str, int))[];                        // one error: the tuple
+   |           ^^^^^^^^^^ write '(a: str, b: int)' (mfox doc collections); for a function, '(str, int) -> Null' (mfox doc ref-types)
+error: parentheses group only a function type or a readonly type
+  --> tests/t64_grouped_function_errors.mfox:15:8
+   |
+15 |     a: (Box[int])?;                             // a field
+   |        ^^^^^^^^^^ write 'Box[int]' without them; for a function, '(Box[int]) -> Null' (mfox doc ref-types)
+error: parentheses group only a function type or a readonly type
+  --> tests/t64_grouped_function_errors.mfox:18:13
+   |
+18 | def take(x: (int)[]) {}                         // a parameter
+   |             ^^^^^ write 'int' without them; for a function, '(int) -> Null' (mfox doc ref-types)
+error: parentheses group only a function type or a readonly type
+  --> tests/t64_grouped_function_errors.mfox:20:15
+   |
+20 | def give() -> (str)! {                          // a return type
+   |               ^^^^^ write 'str' without them; for a function, '(str) -> Null' (mfox doc ref-types)
+error: parentheses group only a function type or a readonly type
+  --> tests/t64_grouped_function_errors.mfox:25:8
+   |
+25 |     v: (float)? = null;                         // a variable
+   |        ^^^^^^^ write 'float' without them; for a function, '(float) -> Null' (mfox doc ref-types)
+error: parentheses group only a function type or a readonly type
+  --> tests/t64_grouped_function_errors.mfox:26:14
+   |
+26 |     d: {str: (int)[]} = {};                     // a dictionary value
+   |              ^^^^^ write 'int' without them; for a function, '(int) -> Null' (mfox doc ref-types)
+error: parentheses group only a function type or a readonly type
+  --> tests/t64_grouped_function_errors.mfox:27:12
+   |
+27 |     b: Box[(int)?]? = null;                     // a type argument
+   |            ^^^^^ write 'int' without them; for a function, '(int) -> Null' (mfox doc ref-types)
+error: parentheses group only a function type or a readonly type
+  --> tests/t64_grouped_function_errors.mfox:28:14
+   |
+28 |     c := Box[(bool)?](true);                    // a type argument read in an expression
+   |              ^^^^^^ write 'bool' without them; for a function, '(bool) -> Null' (mfox doc ref-types)
+[exit code: 1]

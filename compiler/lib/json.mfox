@@ -1,0 +1,572 @@
+// mfox standard library: the json module (§13.4). A JSON text (RFC 8259) is read into a
+// tree of Json values, examined with match … is or with the reading helpers, and written back.
+//
+//     cfg := try json.parse(io.read_file("config.json"));
+//     port := cfg.get("server")?.get("port")?.as_int() ?? 8080;
+//
+// Numbers: an integer written without '.' or exponent that fits in an int is a JInt; any other
+// number is a JFloat. An integer too large for an int (18446744073709551615) is a JFloat, rounded:
+// valid JSON, read as well as a float can hold it.
+// Refused when reading (a JsonError, with its line and column): duplicate keys, more than 512
+// levels of nesting, invalid UTF-8, a lone surrogate (\ud800), a number too large for a float.
+// Panics when writing: NaN or an infinity, a str that is not valid UTF-8, more than 512 levels
+// (an array that holds itself).
+
+static const MAX_DEPTH: int = 512;
+
+// A JSON text refused by json.parse: the message ends with the place, "(line 3, column 5)";
+// columns count characters from 1, like the messages of the compiler.
+// FROZEN (§11.1): a program may inherit from it, so its fields and methods never change; a later
+// version only adds __x__ names.
+class JsonError(ParseError) {
+    line: int;
+    column: int;
+    def __init__(self, message: str, text: str, line: int, column: int) {
+        super.__init__(message, text);
+        self.line = line;
+        self.column = column;
+    }
+}
+
+// A JSON value. Printable (its compact text), Equatable (deep: the order of the keys of an object
+// does not count, and JInt(1) is not JFloat(1.0)) and Sendable (a copy goes to another thread, §13.5).
+// The reading helpers give null when the value is not of the kind asked for, so that they chain:
+// cfg.get("server")?.get("port")?.as_int() ?? 8080.
+sealed class Json(Printable, Equatable, Sendable) {
+    def __str__(readonly self) -> str { return write(self); }
+    def __eq__(readonly self, other: readonly Json) -> bool { return equal(self, other, 1); }
+
+    // The value of `key`, for an object.
+    def get(readonly self, key: str) -> Json? { return null; }
+    // The cell i (from 0), for an array.
+    def at(readonly self, i: int) -> Json? { return null; }
+    def as_str(readonly self) -> str? { return null; }
+    // For a JInt only: a JFloat, even 8080.0, gives null.
+    def as_int(readonly self) -> int? { return null; }
+    // For a JFloat or a JInt.
+    def as_float(readonly self) -> float? { return null; }
+    def as_bool(readonly self) -> bool? { return null; }
+}
+
+class JNull(Json) {
+    def __init__(self) {}
+}
+
+class JBool(Json) {
+    value: bool;
+    def __init__(self, value: bool) { self.value = value; }
+    def as_bool(readonly self) -> bool? { return self.value; }
+}
+
+class JInt(Json) {
+    value: int;
+    def __init__(self, value: int) { self.value = value; }
+    def as_int(readonly self) -> int? { return self.value; }
+    def as_float(readonly self) -> float? { return float(self.value); }
+}
+
+class JFloat(Json) {
+    value: float;
+    def __init__(self, value: float) { self.value = value; }
+    def as_float(readonly self) -> float? { return self.value; }
+}
+
+class JStr(Json) {
+    value: str;
+    def __init__(self, value: str) { self.value = value; }
+    def as_str(readonly self) -> str? { return self.value; }
+}
+
+class JArr(Json) {
+    items: Json[];
+    def __init__(self, items: Json[]) { self.items = items; }
+    def at(readonly self, i: int) -> Json? {
+        if (i < 0 || i >= self.items.len) return null;
+        return self.items[i];
+    }
+}
+
+// The keys keep the order in which they were read or added.
+class JObj(Json) {
+    fields: {str: Json};
+    def __init__(self, fields: {str: Json}) { self.fields = fields; }
+    def get(readonly self, key: str) -> Json? { return self.fields.get(key); }
+}
+
+// Reads a JSON text: one value, with blanks (space, tab, line ends) around it; a BOM at the start
+// is skipped.
+def parse(text: str) -> Json! {
+    p := Parser(text);
+    if (text.len >= 3 && text[0] == 0xEF && text[1] == 0xBB && text[2] == 0xBF) p.i = 3;
+    v := try p.value(0);
+    p.blank();
+    if (p.i < p.n) return p.expected("the end of the text");
+    return v;
+}
+
+// The compact text of v: no blanks.
+def write(v: readonly Json) -> str {
+    b := StrBuilder();
+    put(b, v, 0, false);
+    return str(b);
+}
+
+// The text of v indented by 2 spaces, one value per line; an empty array or object stays [] or {}.
+def pretty(v: readonly Json) -> str {
+    b := StrBuilder();
+    put(b, v, 0, true);
+    return str(b);
+}
+
+// ---------- Reading
+
+static class Parser {
+    s: str;
+    n: int;
+    i: int = 0;
+
+    def __init__(self, s: str) {
+        self.s = s;
+        self.n = s.len;
+    }
+
+    // The error at byte `at`, with its line and column (in characters, from 1).
+    def fail(self, at: int, what: str) -> JsonError {
+        line := 1;
+        start := 0;
+        for (k in 0..at) {
+            if (self.s[k] == 10) {
+                line += 1;
+                start = k + 1;
+            }
+        }
+        column := 1;
+        for (k in start..at) {
+            if (self.s[k] & 0xC0 != 0x80) column += 1;
+        }
+        return JsonError(f"{what} (line {line}, column {column})", self.s, line, column);
+    }
+
+    def expected(self, what: str) -> JsonError {
+        return self.fail(self.i, f"expected {what}, found {self.found()}");
+    }
+
+    // What is at the current place, for a message.
+    def found(self) -> str {
+        if (self.i >= self.n) return "the end of the text";
+        d := decode(self.s, self.i);
+        if (d.cp < 0) return "invalid UTF-8";
+        if (d.cp < 0x20 || d.cp == 0x7F) return "the control character " + code(d.cp);
+        return "'" + str(char(d.cp)) + "'";
+    }
+
+    def blank(self) {
+        while (self.i < self.n) {
+            c := self.s[self.i];
+            if (c != 32 && c != 9 && c != 10 && c != 13) return;
+            self.i += 1;
+        }
+    }
+
+    def at_char(self, c: char) -> bool { return self.i < self.n && char(self.s[self.i]) == c; }
+
+    def digit(self) -> bool { return self.i < self.n && self.s[self.i] >= 48 && self.s[self.i] <= 57; }
+
+    def word(self, w: str) -> bool {
+        if (self.i + w.len > self.n || self.s[self.i..self.i + w.len] != w) return false;
+        self.i += w.len;
+        return true;
+    }
+
+    // A value; `depth`: the arrays and objects around it.
+    def value(self, depth: int) -> Json! {
+        self.blank();
+        if (self.i >= self.n) return self.expected("a value");
+        c := char(self.s[self.i]);
+        if (c == '{') return self.object(depth + 1);
+        if (c == '[') return self.array(depth + 1);
+        if (c == '"') {
+            t := try self.string();
+            return JStr(t);
+        }
+        if (c == '-' || (c >= '0' && c <= '9')) return self.number();
+        if (self.word("true")) return JBool(true);
+        if (self.word("false")) return JBool(false);
+        if (self.word("null")) return JNull();
+        return self.expected("a value");
+    }
+
+    def too_deep(self, depth: int) -> JsonError? {
+        if (depth <= MAX_DEPTH) return null;
+        return self.fail(self.i, "nested too deep (more than " + str(MAX_DEPTH) + " levels)");
+    }
+
+    def array(self, depth: int) -> Json! {
+        if (e := self.too_deep(depth)) return e;
+        self.i += 1;
+        items: Json[] = [];
+        self.blank();
+        if (self.at_char(']')) {
+            self.i += 1;
+            return JArr(items);
+        }
+        while (true) {
+            v := try self.value(depth);
+            items.push(v);
+            self.blank();
+            if (self.at_char(',')) {
+                self.i += 1;
+                continue;
+            }
+            if (self.at_char(']')) {
+                self.i += 1;
+                return JArr(items);
+            }
+            return self.expected("',' or ']'");
+        }
+    }
+
+    def object(self, depth: int) -> Json! {
+        if (e := self.too_deep(depth)) return e;
+        self.i += 1;
+        fields: {str: Json} = {};
+        self.blank();
+        if (self.at_char('}')) {
+            self.i += 1;
+            return JObj(fields);
+        }
+        while (true) {
+            self.blank();
+            if (!self.at_char('"')) return self.expected("a key in quotes");
+            at := self.i;
+            key := try self.string();
+            if (fields.contains(key)) return self.fail(at, "duplicate key " + quoted(key));
+            self.blank();
+            if (!self.at_char(':')) return self.expected("':'");
+            self.i += 1;
+            v := try self.value(depth);
+            fields[key] = v;
+            self.blank();
+            if (self.at_char(',')) {
+                self.i += 1;
+                continue;
+            }
+            if (self.at_char('}')) {
+                self.i += 1;
+                return JObj(fields);
+            }
+            return self.expected("',' or '}'");
+        }
+    }
+
+    // -?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?
+    def number(self) -> Json! {
+        a := self.i;
+        if (self.at_char('-')) self.i += 1;
+        if (!self.digit()) return self.expected("a digit");
+        if (self.at_char('0')) {
+            self.i += 1;
+            if (self.digit()) return self.fail(a, "a number does not start with 0: write 7, not 07");
+        } else {
+            while (self.digit()) self.i += 1;
+        }
+        exact := true;
+        if (self.at_char('.')) {
+            exact = false;
+            self.i += 1;
+            if (!self.digit()) return self.expected("a digit after '.'");
+            while (self.digit()) self.i += 1;
+        }
+        if (self.at_char('e') || self.at_char('E')) {
+            exact = false;
+            self.i += 1;
+            if (self.at_char('+') || self.at_char('-')) self.i += 1;
+            if (!self.digit()) return self.expected("a digit in the exponent");
+            while (self.digit()) self.i += 1;
+        }
+        text := self.s[a..self.i];
+        if (exact) {
+            n := text.to_int() catch null;
+            if (k := n) return JInt(k);
+            // too large for an int: a JFloat, rounded
+        }
+        f := text.to_float() catch null;
+        if (x := f) return JFloat(x);
+        return self.fail(a, "number too large for a float: " + text);
+    }
+
+    // A string, from its opening quote.
+    def string(self) -> str! {
+        open := self.i;
+        self.i += 1;
+        run := self.i;
+        out := StrBuilder();
+        escaped := false;
+        while (true) {
+            if (self.i >= self.n) return self.fail(open, "string not closed");
+            c := int(self.s[self.i]);
+            if (c == 34) {
+                piece := self.s[run..self.i];
+                self.i += 1;
+                if (!escaped) return piece;
+                out.add(piece);
+                return str(out);
+            }
+            if (c == 92) {
+                out.add(self.s[run..self.i]);
+                escaped = true;
+                try self.escape(out);
+                run = self.i;
+                continue;
+            }
+            if (c < 0x20) return self.fail(self.i, "the control character " + code(c) + " in a string: write it with \\ (\\n, \\t, \\u00XX)");
+            if (c < 0x80) {
+                self.i += 1;
+                continue;
+            }
+            d := decode(self.s, self.i);
+            if (d.cp < 0) return self.fail(self.i, "invalid UTF-8 in a string");
+            self.i += d.len;
+        }
+    }
+
+    // An escape, from its \, added to out.
+    def escape(self, out: StrBuilder) -> Null! {
+        at := self.i;
+        self.i += 1;
+        if (self.i >= self.n) return self.fail(self.i, "string not closed");
+        c := char(self.s[self.i]);
+        self.i += 1;
+        match (c) {
+            '"' => out.add('"');
+            '\\' => out.add('\\');
+            '/' => out.add('/');
+            'b' => out.add(char(8));
+            'f' => out.add(char(12));
+            'n' => out.add('\n');
+            'r' => out.add('\r');
+            't' => out.add('\t');
+            'u' => {
+                cp := try self.hex4(at);
+                if (cp >= 0xDC00 && cp <= 0xDFFF) return self.fail(at, "lone surrogate \\u" + hex4(cp) + ": a low surrogate comes after a high one");
+                if (cp >= 0xD800 && cp <= 0xDBFF) {
+                    if (!self.word("\\u")) return self.fail(at, "lone surrogate \\u" + hex4(cp) + ": a high surrogate is followed by \\uDC00 to \\uDFFF");
+                    low := try self.hex4(self.i - 2);
+                    if (low < 0xDC00 || low > 0xDFFF) return self.fail(at, "lone surrogate \\u" + hex4(cp) + ": a high surrogate is followed by \\uDC00 to \\uDFFF");
+                    cp = 0x10000 + (cp - 0xD800) * 0x400 + (low - 0xDC00);
+                }
+                out.add(char(cp));
+            }
+            else => return self.fail(at, "invalid escape: \\ is followed by one of \" \\ / b f n r t u");
+        }
+        return null;
+    }
+
+    // Four hexadecimal digits of a \u escape that starts at byte `at`.
+    def hex4(self, at: int) -> int! {
+        v := 0;
+        for (k in 0..4) {
+            if (self.i >= self.n) return self.fail(at, "\\u is followed by 4 hexadecimal digits");
+            c := int(self.s[self.i]);
+            d := -1;
+            if (c >= 48 && c <= 57) d = c - 48;
+            else if (c >= 97 && c <= 102) d = c - 87;
+            else if (c >= 65 && c <= 70) d = c - 55;
+            if (d < 0) return self.fail(at, "\\u is followed by 4 hexadecimal digits");
+            v = v * 16 + d;
+            self.i += 1;
+        }
+        return v;
+    }
+}
+
+// The character that starts at byte `at` of s, and its length in bytes; cp is -1 when the bytes
+// are not valid UTF-8 (too long a form, a surrogate, beyond U+10FFFF, a missing byte).
+static def decode(s: str, at: int) -> (cp: int, len: int) {
+    b0 := int(s[at]);
+    if (b0 < 0x80) return (cp: b0, len: 1);
+    n := 0;
+    cp := 0;
+    low := 0x80;
+    high := 0xBF;
+    if (b0 >= 0xC2 && b0 <= 0xDF) {
+        n = 2;
+        cp = b0 & 0x1F;
+    } else if (b0 >= 0xE0 && b0 <= 0xEF) {
+        n = 3;
+        cp = b0 & 0x0F;
+        if (b0 == 0xE0) low = 0xA0;
+        if (b0 == 0xED) high = 0x9F;
+    } else if (b0 >= 0xF0 && b0 <= 0xF4) {
+        n = 4;
+        cp = b0 & 0x07;
+        if (b0 == 0xF0) low = 0x90;
+        if (b0 == 0xF4) high = 0x8F;
+    } else {
+        return (cp: -1, len: 1);
+    }
+    if (at + n > s.len) return (cp: -1, len: 1);
+    for (k in 1..n) {
+        b := int(s[at + k]);
+        if (k == 1 && (b < low || b > high)) return (cp: -1, len: 1);
+        if (k > 1 && (b < 0x80 || b > 0xBF)) return (cp: -1, len: 1);
+        cp = cp * 64 + (b & 0x3F);
+    }
+    return (cp: cp, len: n);
+}
+
+// Four hexadecimal digits: capitals in the messages (U+001B, \uD800), small letters when
+// writing (\u001b, like most writers).
+static def hex4(n: int) -> str {
+    h := f"{n:X}";
+    while (h.len < 4) h = "0" + h;
+    return h;
+}
+
+static def code(n: int) -> str { return "U+" + hex4(n); }
+
+static def quoted(s: str) -> str {
+    b := StrBuilder();
+    put_str(b, s);
+    return str(b);
+}
+
+// ---------- Writing
+
+static def too_deep_to_write(depth: int) {
+    if (depth > MAX_DEPTH) panic("json.write: nested too deep (more than " + str(MAX_DEPTH) + " levels): does an array or an object hold itself?");
+}
+
+static def new_line(b: StrBuilder, depth: int) {
+    b.add('\n');
+    for (k in 0..depth) b.add("  ");
+}
+
+// v at `depth` arrays and objects; `indented`: one value per line (json.pretty).
+static def put(b: StrBuilder, v: readonly Json, depth: int, indented: bool) {
+    match (v) {
+        is JNull => b.add("null");
+        is JBool => b.add(v.value);
+        is JInt => b.add(v.value);
+        is JFloat => {
+            f := v.value;
+            if (f != f) panic("json.write: NaN is not a JSON number");
+            if (f - f != 0.0) panic("json.write: " + str(f) + " is not a JSON number");
+            b.add(f);
+        }
+        is JStr => put_str(b, v.value);
+        is JArr => {
+            too_deep_to_write(depth + 1);
+            if (v.items.len == 0) {
+                b.add("[]");
+                return;
+            }
+            b.add('[');
+            for (k, x in v.items) {
+                if (k > 0) b.add(',');
+                if (indented) new_line(b, depth + 1);
+                put(b, x, depth + 1, indented);
+            }
+            if (indented) new_line(b, depth);
+            b.add(']');
+        }
+        is JObj => {
+            too_deep_to_write(depth + 1);
+            if (v.fields.len == 0) {
+                b.add("{}");
+                return;
+            }
+            b.add('{');
+            first := true;
+            for (key, x in v.fields) {
+                if (!first) b.add(',');
+                first = false;
+                if (indented) new_line(b, depth + 1);
+                put_str(b, key);
+                if (indented) b.add(": ");
+                else b.add(':');
+                put(b, x, depth + 1, indented);
+            }
+            if (indented) new_line(b, depth);
+            b.add('}');
+        }
+    }
+}
+
+// s in quotes: ", \ and the control characters escaped, the rest as is. Panic if s is not valid
+// UTF-8 (a slice cut inside a character).
+static def put_str(b: StrBuilder, s: str) {
+    b.add('"');
+    run := 0;
+    i := 0;
+    while (i < s.len) {
+        c := int(s[i]);
+        if (c >= 0x80) {
+            d := decode(s, i);
+            if (d.cp < 0) panic("json.write: invalid UTF-8 at byte " + str(i) + " of a string");
+            i += d.len;
+            continue;
+        }
+        if (c >= 0x20 && c != 34 && c != 92) {
+            i += 1;
+            continue;
+        }
+        b.add(s[run..i]);
+        if (c == 34) b.add("\\\"");
+        else if (c == 92) b.add("\\\\");
+        else if (c == 10) b.add("\\n");
+        else if (c == 13) b.add("\\r");
+        else if (c == 9) b.add("\\t");
+        else if (c == 8) b.add("\\b");
+        else if (c == 12) b.add("\\f");
+        else b.add("\\u" + hex4(c).lower());
+        i += 1;
+        run = i;
+    }
+    b.add(s[run..]);
+    b.add('"');
+}
+
+// ---------- Equality
+
+// a == b, deep; `depth`: the arrays and objects around them.
+static def equal(a: readonly Json, b: readonly Json, depth: int) -> bool {
+    if (depth > MAX_DEPTH) panic("json: nested too deep to compare (more than " + str(MAX_DEPTH) + " levels): does an array or an object hold itself?");
+    match (a) {
+        is JNull => return b is JNull;
+        is JBool => {
+            if (b is JBool) return a.value == b.value;
+            return false;
+        }
+        is JInt => {
+            if (b is JInt) return a.value == b.value;
+            return false;
+        }
+        is JFloat => {
+            if (b is JFloat) return a.value == b.value;
+            return false;
+        }
+        is JStr => {
+            if (b is JStr) return a.value == b.value;
+            return false;
+        }
+        is JArr => {
+            if (!(b is JArr)) return false;
+            if (a.items.len != b.items.len) return false;
+            for (k, x in a.items) {
+                if (!equal(x, b.items[k], depth + 1)) return false;
+            }
+            return true;
+        }
+        is JObj => {
+            if (!(b is JObj)) return false;
+            if (a.fields.len != b.fields.len) return false;
+            for (key, x in a.fields) {
+                y := b.fields.get(key);
+                if (y == null) return false;
+                if (!equal(x, y, depth + 1)) return false;
+            }
+            return true;
+        }
+    }
+}

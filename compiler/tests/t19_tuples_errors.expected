@@ -1,0 +1,161 @@
+error: the field 'a' appears twice in the tuple (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:10:28
+   |
+10 | def bad_fields(x: (a: int, a: str)) {}                 // a field twice
+   |                            ^
+error: a tuple field cannot have type Null
+  --> tests/t19_tuples_errors.mfox:11:29
+   |
+11 | def bad_null(x: (a: int, b: Null)) {}                  // a Null field
+   |                             ^^^^
+error: a tuple field cannot be a T! (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:12:31
+   |
+12 | def bad_result(x: (a: int, b: int!)) {}                // a T! field
+   |                               ^^^^ handle the error, then store the value; or make the whole tuple a T!
+error: a (a: int, b: float) cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t19_tuples_errors.mfox:13:17
+   |
+13 | def bad_key(d: {(a: int, b: float): int}) {}           // a float field: not Hashable
+   |                 ^^^^^^^^^^^^^^^^^^ its field float is not a key: a float is not Hashable: NaN equals nothing, a dictionary would lose it (mfox doc interfaces)
+error: '_a': the name of a tuple field cannot start with '_' (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:14:19
+   |
+14 | def bad_under(x: (_a: int, b: int)) {}                 // a field starting with '_'
+   |                   ^^
+warning: 'r' receives the field 'q', not the field 'r'
+  --> tests/t19_tuples_errors.mfox:17:5
+   |
+17 |     r, q := divmod(7, 2);                              // warning: inversion
+   |     ^^^^^^^^ the fields are taken in order, not by name: write 'q, r' (mfox doc collections)
+error: 3 names for 2 fields (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:19:5
+   |
+19 |     a, b, c := divmod(7, 2);                           // 3 names for 2 fields
+   |     ^^^^^^^^^^^ the tuple (q: int, r: int) has 2 fields; '_' ignores one
+error: 'x' already exists: ':=' declares only new names (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:21:5
+   |
+21 |     x, y := divmod(7, 2);                              // x already exists
+   |     ^ give it another name: ':=' and '=' do not mix in a destructuring
+error: 'x2' already exists: ':=' declares only new names (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:25:5
+   |
+25 |     x2, y2 := divmod(7, 2);                            // both exist: '=' was meant
+   |     ^^ write 'x2, y2 = …' to assign existing variables
+error: 'y2' already exists: ':=' declares only new names (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:25:9
+   |
+25 |     x2, y2 := divmod(7, 2);                            // both exist: '=' was meant
+   |         ^^ write 'x2, y2 = …' to assign existing variables
+error: 'new1' is not declared: '=' assigns only existing variables (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:26:5
+   |
+26 |     new1, new2 = divmod(7, 2);                         // none exists: ':=' was meant
+   |     ^^^^ write 'new1, new2 := …' to declare new names
+error: 'new2' is not declared: '=' assigns only existing variables (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:26:11
+   |
+26 |     new1, new2 = divmod(7, 2);                         // none exists: ':=' was meant
+   |           ^^^^ write 'new1, new2 := …' to declare new names
+error: 'w' is not declared: '=' assigns only existing variables (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:27:8
+   |
+27 |     z, w = divmod(7, 2);                               // w is not declared
+   |        ^ declare it first: ':=' and '=' do not mix in a destructuring
+error: only a tuple can be destructured: this value has type int (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:28:15
+   |
+28 |     n1, n2 := 5;                                       // not a tuple
+   |               ^
+error: this value has type (q: int, r: int)? and can be null
+  --> tests/t19_tuples_errors.mfox:29:15
+   |
+29 |     m1, m2 := maybe();                                 // a T? not checked
+   |               ^^^^^^^ check '!= null' first: then it is a T (mfox doc null)
+error: this value has type (q: int, r: int)!; handle the error before using its value
+  --> tests/t19_tuples_errors.mfox:30:15
+   |
+30 |     l1, l2 := load();                                  // a T! not handled
+   |               ^^^^^^ handle it with try, catch or 'is Error' (mfox doc errors)
+error: 'd1' appears twice in the destructuring
+  --> tests/t19_tuples_errors.mfox:31:9
+   |
+31 |     d1, d1 := divmod(1, 1);                            // a name twice
+   |         ^^
+error: '_' only ignores a value: it cannot be read (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:32:18
+   |
+32 |     io.print(str(_));                                  // '_' cannot be read
+   |                  ^ give the value a name to read it
+error: '_' cannot be the name of a variable (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:33:5
+   |
+33 |     _ := 3;                                            // '_' is not a variable name
+   |     ^ '_' alone only ignores a value: in a destructuring 'a, _ := f();' or a loop 'for (_, v in d)'
+error: the type of a tuple without names cannot be guessed (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:34:10
+   |
+34 |     t := (1, 2);                                       // positional without expected type
+   |          ^^^^^^ name its fields, '(q: 7, r: 1)', or write the expected type: 'res: (q: int, r: int) = (7, 1);'
+error: expected a (q: int, r: int), with 2 fields, but this tuple has 3
+  --> tests/t19_tuples_errors.mfox:35:27
+   |
+35 |     u: (q: int, r: int) = (1, 2, 3);                   // wrong count
+   |                           ^^^^^^^^^
+error: declaration: expected a (q: int, r: int), but this value has type (a: int, b: int)
+  --> tests/t19_tuples_errors.mfox:36:27
+   |
+36 |     v: (q: int, r: int) = (a: 1, b: 2);                // other names
+   |                           ^^^^^^^^^^^^
+error: field 'q': expected an int, but this value has type str
+  --> tests/t19_tuples_errors.mfox:37:28
+   |
+37 |     s: (q: int, r: int) = ("1", 2);                    // wrong field type
+   |                            ^^^
+error: the fields of a tuple cannot be modified: a tuple is a value (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:39:5
+   |
+39 |     res.q = 3;                                         // fields cannot be modified
+   |     ^^^^^ build a new tuple: 'res = (q: …, r: res.r);'
+error: the tuple (q: int, r: int) has no field 's'
+  --> tests/t19_tuples_errors.mfox:40:22
+   |
+40 |     io.print(str(res.s));                              // no such field
+   |                      ^ its fields: q, r
+error: the type of the field 'p' cannot be guessed from null
+  --> tests/t19_tuples_errors.mfox:43:14
+   |
+43 |     e := (p: null, k: 1);                              // null field: type cannot be guessed
+   |              ^^^^ write the type of the tuple: 'res: (j: Joueur?, n: int) = (null, 0);'
+error: a tuple field cannot be a T! (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:44:14
+   |
+44 |     f := (p: load(), k: 1);                            // T! field
+   |              ^^^^^^ handle the error first: 'try …'
+error: the field 'k' appears twice in the tuple (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:45:17
+   |
+45 |     g := (k: 1, k: 2);                                 // a field twice
+   |                 ^
+error: a tuple has at least two fields (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:46:10
+   |
+46 |     h := (k: 1);                                       // a single field: parenthesized? no, named
+   |          ^^^^^^ use the value itself
+error: a for (… in …) loop needs an array, a dictionary, an io.Reader or a Channel, not a (q: int, r: int) (mfox doc control-flow)
+  --> tests/t19_tuples_errors.mfox:51:19
+   |
+51 |     for (k, v2 in res) {}                              // a tuple is not iterated
+   |                   ^^^
+error: 'p' already exists: ':=' declares only new names (mfox doc collections)
+  --> tests/t19_tuples_errors.mfox:55:5
+   |
+55 |     p, k := divmod(1, 1);                              // p is a parameter: already exists
+   |     ^ give it another name: ':=' and '=' do not mix in a destructuring
+error: 'p' is a parameter: it cannot be reassigned (mfox doc functions)
+  --> tests/t19_tuples_errors.mfox:61:5
+   |
+61 |     p, k = divmod(1, 1);                               // p is a parameter: cannot be reassigned
+   |     ^ copy it into a local variable: 'p2 := p;'
+[exit code: 1]

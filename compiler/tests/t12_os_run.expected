@@ -1,0 +1,23 @@
+before
+in the child: zero a b
+exit code 3
+exit code 0
+signal: 137
+mfox-no-such-program: file not found
+os.run: no program to run
+os.run: argument 1 holds a NUL byte
+/no/such/dir/prog: file not found
+true true
+true ok false NotFound (file not found)
+Other (the path holds a NUL byte)
+argv[0]: my-name
+exit code 4
+os.run_as: no argument (argv[0] is the name the program receives)
+os.run_as: the program name holds a NUL byte
+os.run_as: argument 2 holds a NUL byte
+mfox-no-such-program: file not found
+true true true
+700
+true false false true
+false false false false
+NotEmpty (the directory is not empty) | ok | ok | false | ok

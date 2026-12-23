@@ -1,0 +1,90 @@
+// Generic classes and the cycle detector (§15.2, §4.5): each instance is a class of its own, with
+// its own description (fields, refs); a cycle through instances is found and freed, an instance
+// that cannot hold a cycle is freed by its count alone.
+import io;
+import os;
+
+extern def mfox_live_objects() -> i64;
+extern def mfox_collect();
+
+class Node[T] {
+    value: T;
+    next: Node[T]? = null;
+    def __init__(self, v: T) { self.value = v; }
+}
+
+class Holder[T] {
+    items: T[] = [];
+}
+
+class Back {
+    owner: Holder[Back]? = null;
+}
+
+class Box[T] {
+    value: T;
+    def __init__(self, v: T) { self.value = v; }
+}
+
+stress := false;
+
+def check(what: str, start: int, alive: int) {
+    before := mfox_live_objects() - start;
+    mfox_collect();
+    after := mfox_live_objects() - start;
+    if (stress && before < alive) before = alive;
+    io.print(what + ": " + str(before) + " -> " + str(after));
+}
+
+def int_nodes() {
+    a := Node(1);
+    b := Node(2);
+    a.next = b;
+    b.next = a;
+    io.print(str(a.value + b.value));
+}
+
+def str_nodes() {
+    a := Node("x");
+    b := Node("y");
+    a.next = b;
+    b.next = a;
+    io.print(a.value + b.value);
+}
+
+def holder() {
+    h := Holder[Back]();
+    for (k := 0; k < 2; k += 1) {
+        x := Back();
+        x.owner = h;
+        h.items.push(x);
+    }
+    io.print(str(h.items.len));
+}
+
+def boxes() {
+    b := Box(Box(3));
+    io.print(str(b.value.value));
+}
+
+def kept() -> Node[int] {
+    a := Node(5);
+    a.next = a;
+    return a;
+}
+
+def main() {
+    stress = os.get_env("MFOX_COLLECT_ALWAYS") == "1";
+    start := mfox_live_objects();
+    int_nodes();
+    check("two Node[int]", start, 2);
+    str_nodes();
+    check("two Node[str]", start, 2);
+    holder();
+    check("a Holder[Back] and its items", start, 4);
+    boxes();
+    check("Box[Box[int]], without a cycle", start, 0);
+    n := kept();
+    check("held from outside", start, 1);
+    io.print(str(n.value));
+}

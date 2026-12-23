@@ -1,0 +1,10 @@
+// A long chain of '+' with an int in the middle: one error, one note (a doubled note seen once came
+// from two commands whose outputs were glued, not from the compiler).
+class C {
+    def terminate(self, s: str) {}
+    def m(self, present: int, absent: int) {
+        lyes := 3;
+        self.terminate("br i1 " + present + ", label %L" + str(lyes) + ", label %L" + str(absent));
+    }
+}
+def main() {}

@@ -1,0 +1,2 @@
+tests/t11_panic_pop.mfox:4:5: panic: pop on an empty array
+[exit code: 101]

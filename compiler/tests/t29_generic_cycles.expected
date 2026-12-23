@@ -1,0 +1,10 @@
+3
+two Node[int]: 2 -> 0
+xy
+two Node[str]: 2 -> 0
+2
+a Holder[Back] and its items: 4 -> 0
+3
+Box[Box[int]], without a cycle: 0 -> 0
+held from outside: 1 -> 1
+5

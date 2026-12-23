@@ -1,0 +1,9 @@
+// The length of the dictionary changes during for (… in …): panic (§6.4).
+import io;
+def main() {
+    d := {"a": 1, "b": 2, "c": 3};
+    for (k, v in d) {
+        io.print(k);
+        if (k == "a") d.remove("c");
+    }
+}

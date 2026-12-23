@@ -1,0 +1,3 @@
+// Circular imports (§12.2): tests/cycle/a and tests/cycle/b import each other.
+import cycle.a;
+def main() { a.run(); }

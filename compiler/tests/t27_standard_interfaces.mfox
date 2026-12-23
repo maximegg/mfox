@@ -1,0 +1,95 @@
+// The standard interfaces (§9.8): Equatable gives == its __eq__, Hashable makes an object a
+// dictionary key, Printable gives str(x) its __str__; tuples of keys are keys, and have ==.
+import io;
+
+class Point(Hashable, Printable) {
+    x: int;
+    y: int;
+    def __init__(self, x: int, y: int) {
+        self.x = x;
+        self.y = y;
+    }
+    def __eq__(readonly self, other: readonly Point) -> bool { return self.x == other.x && self.y == other.y; }
+    def __hash__(readonly self) -> int { return self.x * 31 + self.y; }
+    def __str__(readonly self) -> str { return "(" + str(self.x) + ", " + str(self.y) + ")"; }
+}
+
+// Equal by value, a subclass: still a Point for == and for the keys.
+class Pixel(Point) {
+    color: str = "red";
+    def __str__(readonly self) -> str { return "pixel " + self.color; }
+}
+
+class Money(Equatable) {
+    cents: int;
+    def __init__(self, cents: int) { self.cents = cents; }
+    def __eq__(readonly self, other: readonly Money) -> bool { return self.cents == other.cents; }
+}
+
+class Plain {}
+
+interface Shown(Printable) {
+    def tag(self) -> str { return "<" + str(self) + ">"; }
+}
+
+class Label(Shown) {
+    text: str;
+    def __init__(self, text: str) { self.text = text; }
+    def __str__(readonly self) -> str { return self.text; }
+}
+
+enum Suit { Hearts, Spades }
+
+def same(a: Point?, b: Point?) -> bool { return a == b; }
+
+def main() {
+    a := Point(1, 2);
+    b := Point(1, 2);
+    c := Point(2, 1);
+    io.print(str(a == b) + " " + str(a != b) + " " + str(a == c));
+    io.print(str(Money(5) == Money(5)) + " " + str(Money(5) != Money(6)));
+    p := Plain();
+    q := Plain();
+    io.print(str(p == q) + " " + str(p == p));        // identity without Equatable
+    io.print(str(same(a, b)) + " " + str(same(null, null)) + " " + str(same(a, null)));
+    io.print(str(a) + " " + str(Pixel(3, 4)));
+    px: Point = Pixel(1, 2);
+    io.print(str(px == a) + " " + str(px));
+
+    seen: {Point: str} = {};
+    seen[a] = "first";
+    seen[b] = "second";        // equal to a: the same key
+    seen[c] = "third";
+    seen[Pixel(2, 1)] = "fourth";
+    io.print(str(seen.len) + " " + seen[Point(1, 2)] + " " + seen[c]);
+    io.print(str(seen.contains(Point(9, 9))) + " " + str(seen.get(Point(2, 1)) != null));
+    for (k, v in seen) io.print(str(k) + " -> " + v);
+    keys := seen.keys();
+    io.print(str(keys.len) + " " + str(keys[1]));
+    seen.remove(Point(1, 2));
+    io.print(str(seen.len));
+
+    grid: {(r: int, c: int): str} = {(r: 0, c: 0): "origin"};
+    grid[(r: 1, c: 2)] = "a";
+    grid[(r: 1, c: 2)] = "b";
+    io.print(str(grid.len) + " " + grid[(r: 1, c: 2)] + " " + grid[(r: 0, c: 0)]);
+    for (k, v in grid) io.print(str(k.r) + "," + str(k.c) + " " + v);
+    named: {(name: str, suit: Suit, at: Point): int} = {};
+    named[(name: "x", suit: Suit.Hearts, at: a)] = 1;
+    named[(name: "x", suit: Suit.Hearts, at: Point(1, 2))] += 10;
+    io.print(str(named[(name: "x", suit: Suit.Hearts, at: b)]));
+    for (k in named.keys()) io.print(k.name + " " + str(k.at));
+
+    t1 := (n: 1, s: "a", p: a);
+    t2 := (n: 1, s: "a", p: b);
+    io.print(str(t1 == t2) + " " + str(t1 != t2) + " " + str(t1 == (n: 1, s: "b", p: a)));
+    o1: (n: int, s: str)? = (n: 1, s: "x");
+    io.print(str(o1 == (n: 1, s: "x")));
+
+    l := Label("hi");
+    io.print(l.tag());
+    sh: Shown = l;
+    io.print(str(sh) + " " + sh.tag());
+    pr: Printable = a;
+    io.print(str(pr));
+}

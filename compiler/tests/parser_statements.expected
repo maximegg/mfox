@@ -1,0 +1,45 @@
+def instructions() -> int
+  var vie: int = 100
+  var message: str
+  var total := 0
+  const VIE_MAX: int = 100
+  (= vie 50)
+  (+= vie 10)
+  (-= vie 1)
+  (*= vie 2)
+  (/= vie 3)
+  (%= vie 4)
+  (= (. self nom) nom)
+  (= (index t 0) 5)
+  (+= (index (index grille i) j) 1)
+  if (<= vie 0)
+    (call (. io print) "perdu")
+  else
+    if (< vie 20)
+      (call (. io print) "attention")
+    else
+      (call (. io print) "ok")
+  if (<= vie 0)
+    return 1
+  if (<= vie 0)
+    return 1
+  if a
+    (call x)
+  else
+    (call y)
+  while (call (. j subir) 30)
+    (call (. io print) "encore debout")
+  while true
+    break
+  for i := 0 ; (< i 10) ; (+= i 1)
+    if (== i 5)
+      continue
+  for  ;  ; 
+    break
+  for (= i 0) ;  ; (+= i 1)
+  for k: int = 1 ; (< k 100) ; (*= k 2)
+    (call (. io print) (call str k))
+  block
+    var imbrique := 1
+  (catch (call sauvegarder j) null)
+  return

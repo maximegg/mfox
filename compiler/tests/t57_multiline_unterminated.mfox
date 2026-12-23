@@ -1,0 +1,5 @@
+// A multiline string never closed (§3.5): the error points at its opening """.
+def main() {
+    s := """
+        never closed
+}

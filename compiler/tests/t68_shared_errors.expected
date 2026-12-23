@@ -1,0 +1,66 @@
+error: a Shared[int] would give s.with a copy of its value, which it could not change (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:29:10
+   |
+29 |     n := thread.Shared(5);
+   |          ^^^^^^^^^^^^^ share an object, an array or a dictionary: 'class Counter(Sendable) { n: int; }'
+error: a Shared[readonly str[]] could never be changed: a Shared holds a value that s.with changes (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:31:11
+   |
+31 |     ro := thread.Shared(view);
+   |           ^^^^^^^^^^^^^ share a copy that can change: 'thread.Shared(t.copy())'
+error: a Shared holds an object, an array or a dictionary, not a value of an interface (Named) (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:32:12
+   |
+32 |     named: thread.Shared[Named]? = null;
+   |            ^^^^^^^^^^^^^^^^^^^^ share an object of a class that implements Named: 'thread.Shared[C](c)'
+error: s.with takes a function (Stats) -> R, not an int
+  --> tests/t68_shared_errors.mfox:36:16
+   |
+36 |     stats.with(5);
+   |                ^ for example: 'stats.with(def(v: Stats) => …)' (mfox doc threads)
+error: s.with takes a function (Stats) -> R, not a (Point) -> Null
+  --> tests/t68_shared_errors.mfox:37:16
+   |
+37 |     stats.with(def(s: Point) { });
+   |                ^^^^^^^^^^^^^^^^^ for example: 'stats.with(def(v: Stats) => …)' (mfox doc threads)
+error: the function of with captures 'out', a Writer, which cannot be copied into a Shared (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:39:16
+   |
+39 |     stats.with(def(s: Stats) { out.print("x"); });
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ an io.Writer stays in the thread that made it (mfox doc threads)
+error: the function of with returns a Holder, which cannot be copied out of the Shared (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:40:21
+   |
+40 |     h := stats.with(def(s: Stats) => Holder(io.stderr()));
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ make Holder implement Sendable: 'class Holder(Sendable)'; its fields are then copied (mfox doc threads)
+error: 'found' is captured by the function of with: push would change only its copy (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:44:50
+   |
+44 |     stats.with(def(s: Stats) { for (k in s.hits) found.push(k); });
+   |                                                  ^^^^^^^^^^^^^ a capture is a copy: return the value instead: 'found := stats.with(def(s: Stats) => …);'
+error: 'p' is captured by the function of with: assigning its field 'x' would change only its copy (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:46:32
+   |
+46 |     stats.with(def(s: Stats) { p.x = s.hits.len; });
+   |                                ^^^ a capture is a copy: return the value instead: 'p := stats.with(def(s: Stats) => …);'
+error: argument 1 of 'fill': expected a str[], but this value has type readonly str[]
+  --> tests/t68_shared_errors.mfox:47:37
+   |
+47 |     stats.with(def(s: Stats) { fill(found); });
+   |                                     ^^^^^ 'found' is captured, a read-only copy: take a readonly str[] there, or pass a copy, 'found.copy()' (mfox doc threads)
+error: 'list' is captured by the thread: push would change only its copy (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:49:31
+   |
+49 |     t := thread.start(def() { list.push(5); });
+   |                               ^^^^^^^^^^^^ a capture is a copy: return the value and read it with join(), or change a copy made in the thread: 'list2 := list.copy();'
+error: 'seen' is captured by the function of each connection: assigning a key would change only its copy (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:53:37
+   |
+53 |     server.serve(def(c: net.Conn) { seen[c.remote()] = true; });
+   |                                     ^^^^^^^^^^^^^^^^ a capture is a copy, one for each connection: send the value on a channel, or change a copy made there: 'seen2 := seen.copy();'
+error: s.with takes a lambda written here, or a function that captures nothing: this nested function captures 'found', which would be a copy (mfox doc threads)
+  --> tests/t68_shared_errors.mfox:57:16
+   |
+57 |     stats.with(gather);
+   |                ^^^^^^ write the lambda here, 's.with(def(v) => …)', or name a function: 's.with(count)'
+[exit code: 1]

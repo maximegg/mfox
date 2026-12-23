@@ -1,0 +1,63 @@
+// Refusals of named tuples (§4.8), and the warning on destructuring names in another order.
+import io;
+
+class Player {}
+
+def divmod(a: int, b: int) -> (q: int, r: int) { return (a / b, a % b); }
+def maybe() -> (q: int, r: int)? { return null; }
+def load() -> (q: int, r: int)! { return (1, 2); }
+
+def bad_fields(x: (a: int, a: str)) {}                 // a field twice
+def bad_null(x: (a: int, b: Null)) {}                  // a Null field
+def bad_result(x: (a: int, b: int!)) {}                // a T! field
+def bad_key(d: {(a: int, b: float): int}) {}           // a float field: not Hashable
+def bad_under(x: (_a: int, b: int)) {}                 // a field starting with '_'
+
+def main() {
+    r, q := divmod(7, 2);                              // warning: inversion
+    io.print(str(q + r));
+    a, b, c := divmod(7, 2);                           // 3 names for 2 fields
+    x := 1;
+    x, y := divmod(7, 2);                              // x already exists
+    z := 0;
+    x2 := 0;
+    y2 := 0;
+    x2, y2 := divmod(7, 2);                            // both exist: '=' was meant
+    new1, new2 = divmod(7, 2);                         // none exists: ':=' was meant
+    z, w = divmod(7, 2);                               // w is not declared
+    n1, n2 := 5;                                       // not a tuple
+    m1, m2 := maybe();                                 // a T? not checked
+    l1, l2 := load();                                  // a T! not handled
+    d1, d1 := divmod(1, 1);                            // a name twice
+    io.print(str(_));                                  // '_' cannot be read
+    _ := 3;                                            // '_' is not a variable name
+    t := (1, 2);                                       // positional without expected type
+    u: (q: int, r: int) = (1, 2, 3);                   // wrong count
+    v: (q: int, r: int) = (a: 1, b: 2);                // other names
+    s: (q: int, r: int) = ("1", 2);                    // wrong field type
+    res := divmod(7, 2);
+    res.q = 3;                                         // fields cannot be modified
+    io.print(str(res.s));                              // no such field
+    fl := (x: 1.5, n: 2);
+    io.print(str(fl == fl));                           // a float field: compared, NaN equals nothing (§4.8)
+    e := (p: null, k: 1);                              // null field: type cannot be guessed
+    f := (p: load(), k: 1);                            // T! field
+    g := (k: 1, k: 2);                                 // a field twice
+    h := (k: 1);                                       // a single field: parenthesized? no, named
+    pa := 1;
+    pa = 2;
+    pa2, pb2 := divmod(1, 1);
+    io.print(str(pa + pa2 + pb2));
+    for (k, v2 in res) {}                              // a tuple is not iterated
+}
+
+def param(p: int) {
+    p, k := divmod(1, 1);                              // p is a parameter: already exists
+    io.print(str(k));
+}
+
+def assign_param(p: int) {
+    k := 0;
+    p, k = divmod(1, 1);                               // p is a parameter: cannot be reassigned
+    io.print(str(k));
+}

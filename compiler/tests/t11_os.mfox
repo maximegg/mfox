@@ -1,0 +1,16 @@
+// The os module (§13.1): exists, get_env, real_path. No C memory is left behind.
+import io;
+import os;
+
+def main() {
+    io.print(str(os.exists("/")) + " " + str(os.exists("/no/such/file")) + " " + str(os.exists("/\0")));
+    if (os.get_env("MFOX_SURELY_NOT_SET") == null) io.print("not set");
+    if (os.get_env("PATH") != null) io.print("PATH is set");
+    if (os.get_env("PA\0TH") == null) io.print("a name with NUL is never set");
+    io.print(os.real_path("/tmp/../") catch "?");
+    missing := os.real_path("/no/such/file");
+    if (missing is io.FileError) io.print(f"{missing.message} ({missing.kind})");
+    nul := os.real_path("/\0");
+    if (nul is io.FileError) io.print(f"{nul.message} ({nul.kind})");
+    for (i := 0; i < 1000; i += 1) os.real_path("/tmp/..") catch null;
+}

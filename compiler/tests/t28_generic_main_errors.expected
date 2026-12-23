@@ -1,0 +1,6 @@
+error: main is not generic (mfox doc getting-started)
+ --> tests/t28_generic_main_errors.mfox:2:5
+  |
+2 | def main[T]() {}
+  |     ^^^^
+[exit code: 1]

@@ -1,0 +1,14 @@
+// cstr? at the C boundary (§14): a NULL return becomes null, and null is passed as NULL.
+extern def printf(format: cstr, ...) -> i32;
+extern def getenv(nom: cstr) -> cstr?;
+extern def setlocale(categorie: i32, locale: cstr?) -> cstr?;
+
+def main() {
+    absent := getenv("MFOX_VARIABLE_QUI_N_EXISTE_PAS");
+    if (absent == null) { printf("variable absente\n"); }
+    l := setlocale(6, null);          // LC_ALL: NULL queries the locale without changing it
+    if (l != null) { printf("locale : %s\n", l); }
+    nom: str? = "C";
+    l2 := setlocale(6, nom);
+    if (l2 != null) { printf("locale : %s\n", l2); }
+}

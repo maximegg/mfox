@@ -1,0 +1,2 @@
+tests/t3_panic_char_conversion.mfox:4:16: panic: impossible conversion: this number is not a Unicode character
+[exit code: 101]

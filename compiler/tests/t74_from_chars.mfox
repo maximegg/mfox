@@ -1,0 +1,21 @@
+// str.from_chars(cs) (§4.2): the str of these characters, the inverse of s.chars(). A char is
+// always a Unicode character, so it cannot fail.
+import io;
+
+def main() {
+    s := "Zoé 🦊, été";
+    cs := s.chars();
+    back := str.from_chars(cs);
+    io.print(back);
+    io.print(back == s);
+    io.print(str.from_chars([]).len);
+    io.print(str.from_chars(['a', char(0x7F), char(0x80), char(0x7FF), char(0x800), char(0xFFFF), char(0x10000), char(0x10FFFF)]).len);
+    reversed := cs.copy();
+    reversed.reverse();
+    io.print(str.from_chars(reversed));
+    view: readonly char[] = cs;
+    io.print(str.from_chars(view));
+    upper: char[] = [];
+    for (c in "abc".chars()) upper.push(char(int(c) - 32));
+    io.print(str.from_chars(upper));
+}

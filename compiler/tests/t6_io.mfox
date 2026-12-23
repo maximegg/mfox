@@ -1,0 +1,33 @@
+// options: -- un deux
+// Slice 6: the io module of the standard library (§12.1), which wraps C (§14).
+import io;
+import os;
+from io import print, FileError;
+
+def main() -> int {
+    io.write("sans ");
+    io.write("retour\n");
+    print("avec print");
+
+    a := os.args(); // a[0]: the program; the rest comes from "mfox run … -- un deux"
+    print("programme : " + a[0]);
+    for (i := 1; i < a.len; i += 1) { print("argument : " + a[i]); }
+
+    t := io.read_file("tests/donnees/texte.txt");
+    if (t is Error) { return 1; }
+    io.write(t);
+    print(str(t.len) + " octets");
+
+    m := io.read_file("tests/donnees/absent.txt");
+    if (m is FileError) { io.eprint("FileError : " + m.message); }
+    d := io.read_file("tests/donnees");
+    if (d is Error) { io.eprint(d.message); }
+    w := io.write_file("tests/donnees", "x");
+    if (w is Error) { io.eprint(w.message); }
+
+    r := io.write_file("build/t6_io.txt", "écrit, puis relu\n");
+    if (r is Error) { return 1; }
+    io.write(io.read_file("build/t6_io.txt") catch "?");
+    print("fin");
+    return 0;
+}

@@ -1,0 +1,17 @@
+// A deadlock panics (§13.5): the worker waits for a value that main never sends, and main waits for
+// the worker. The panic shows where the main thread waits, whichever thread came to wait last.
+import io;
+import thread;
+from thread import Channel;
+
+def main() {
+    numbers := Channel[int](0);
+    worker := thread.start(def() -> int {
+        sum := 0;
+        for (x in numbers) sum += x;        // numbers is never closed
+        return sum;
+    });
+    numbers.send(1);
+    numbers.send(2);
+    io.print(f"sum: {worker.join()}");
+}

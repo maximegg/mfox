@@ -1,0 +1,18 @@
+// options: --dump-tokens
+// The tokens of f"…" (§7.7), which the VS Code extension follows: text ({{ and }} give a brace),
+// { expression : format }, nested strings and f-strings, levels of ( [ {; the braces of \u{…} belong
+// to the escape, they open no expression. Multiline strings (§3.5): """…""" is one string token from
+// its opening to its closing """; f"""…""" gives the tokens of an f"…", its text spanning lines
+// (indentation included in the span, removed from the contents); quotes and \""" inside the text.
+x := f"a{{b}} {n + g(1)} {d["k"]:>5} {h({1: 2})} {f"{y}"}\n";
+z := f"\u{7b}{n}\u{1F600}";
+y := f "not an f-string" + elif"x";
+m := """
+    one "two" \"""
+      three \
+    four
+    """;
+w := f"""
+    a {n:>3} "q"
+    {{b}} {f"{y}"}
+    """ + "end";

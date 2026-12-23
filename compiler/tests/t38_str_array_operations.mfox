@@ -1,0 +1,125 @@
+// The operations of §4.2 added for str and arrays: contains, trim, replace, lines, lower, upper;
+// t.contains(x), t.find(x), t.reverse(); d.contains(k) for a dictionary (§4.5).
+import io;
+
+enum Color { Red, Green, Blue }
+
+class Money(Equatable) {
+    cents: int;
+    def __init__(self, cents: int) { self.cents = cents; }
+    def __eq__(readonly self, other: readonly Money) -> bool { return self.cents == other.cents; }
+}
+
+// An __eq__ that empties the array it is searched in: the cell stays alive during the call.
+class Greedy(Equatable) {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+    def __eq__(readonly self, other: readonly Greedy) -> bool {
+        victims.clear();
+        return self.name == other.name;
+    }
+}
+
+victims: Greedy[] = [];
+
+class Plain {}
+
+interface Shape {
+    def sides(self) -> int;
+}
+
+class Square(Shape) {
+    def sides(self) -> int { return 4; }
+}
+
+def show(t: str[]) -> str {
+    b := StrBuilder();
+    b.add("[");
+    for (k, x in t) {
+        if (k > 0) b.add(", ");
+        b.add("'");
+        b.add(x.replace("\r", "\\r"));
+        b.add("'");
+    }
+    b.add("]");
+    return str(b);
+}
+
+def position(p: int?) -> str { return str(p ?? -1); }
+
+def count_in[T: Equatable](t: T[], x: T) -> int {
+    n := 0;
+    if (t.contains(x)) n = 1;
+    return n;
+}
+
+def main() {
+    // str
+    s := "  hello world \t\r\n";
+    io.print("[" + s.trim() + "]");
+    io.print("[" + "".trim() + "] [" + " \n ".trim() + "] [" + "x".trim() + "]");
+    io.print("[" + " nbsp ".trim() + "]");         // only ASCII spaces
+    io.print(str("hello".contains("ell")) + " " + str("hello".contains("")) + " " + str("hello".contains("xyz")));
+    io.print("a-b-c".replace("-", "+") + " " + "aaaa".replace("aa", "b") + " " + "abc".replace("x", "y") + " " + "abc".replace("b", ""));
+    io.print("été".replace("é", "e"));
+    io.print(show("a\nb\r\nc".lines()) + " " + show("a\n".lines()) + " " + show("".lines()) + " " + show("\n".lines()));
+    io.print(show("a\n\nb\n\n".lines()) + " " + show("x\r".lines()) + " " + show("\r\n\r\n".lines()));
+
+    // lower, upper: the simple mapping of Unicode, one letter for one letter
+    io.print("Élodie".upper() + " " + "ÉLODIE".lower() + " " + "Hello, World!".upper() + " " + "Hello, World!".lower());
+    io.print("straße".upper() + " " + "STRASSE".lower() + " " + "ẞ".lower());     // ß has no simple upper case
+    io.print("ΟΔΥΣΣΕΥΣ".lower() + " " + "όσος".upper() + " " + "ǅ".lower() + " " + "ǅ".upper());
+    // the final sigma: Σ becomes ς after a letter and not before one (Final_Sigma of Unicode)
+    io.print("ΟΔΥΣΣΕΥΣ".lower() + " " + "Σ".lower() + " " + "ΣΑΣ".lower() + " " + "ΑΣ'".lower() + " " + "ΑΣ'Α".lower());
+    io.print("ΤΙ ΕΙΣΑΙ; ΕΙΜΑΙ Ο ΟΔΥΣΣΕΑΣ, ΑΠΟ ΤΗΝ ΙΘΑΚΗ.".lower() + " " + "ΑΣ!".lower() + " " + "ΑΣ1".lower() + " " + "'Σ".lower());
+    io.print("ΑΣ́".lower() + " " + "ΣΣ".lower());
+    io.print("İstanbul".lower() + " " + "ıi".upper());                         // no rule for a language
+    io.print("日本 123 ★ ⅷ ⓐ".upper() + " " + "Ⓐ Ⅷ".lower() + " " + "ﬁ".upper());   // without case, or not changed
+    io.print("Ⱥ".lower() + " " + "ⱥ".upper() + " " + str("Ⱥ".lower().len) + " " + str("ⱥ".upper().len));   // the length changes
+
+    // arrays
+    n := [3, 1, 4, 1, 5];
+    io.print(str(n.contains(4)) + " " + str(n.contains(9)) + " " + position(n.find(1)) + " " + position(n.find(9)));
+    n.reverse();
+    io.print(str(n[0]) + str(n[1]) + str(n[2]) + str(n[3]) + str(n[4]));
+    empty: int[] = [];
+    empty.reverse();
+    io.print(str(empty.contains(0)) + " " + position(empty.find(0)));
+    words := ["un", "deux", "trois"];
+    io.print(str(words.contains("deux")) + " " + position(words.find("trois")) + " " + position(words.find("quatre")));
+    words.reverse();
+    io.print(show(words));
+    colors := [Color.Red, Color.Blue];
+    io.print(str(colors.contains(Color.Blue)) + " " + str(colors.contains(Color.Green)));
+    flags := [false, false, true];
+    io.print(position(flags.find(true)) + " " + str([byte(97), byte(122)].contains(byte(122))) + " " + str(['x', 'é'].find('é') ?? -1));
+    pairs := [(n: 1, s: "a"), (n: 2, s: "b")];
+    io.print(position(pairs.find((2, "b"))) + " " + str(pairs.contains((2, "a"))));
+    money := [Money(100), Money(250)];
+    io.print(position(money.find(Money(250))) + " " + str(money.contains(Money(1))));
+    one := [Money(5)];
+    one.reverse();
+    io.print(str(one[0].cents) + " " + str(count_in([1, 2], 2)) + " " + str(count_in(["a"], "b")));
+    victims = [Greedy("a"), Greedy("b")];
+    io.print(position(victims.find(Greedy("b"))) + " " + str(victims.len));
+
+    plain_square := Square();
+    // contains and find compare like ==: NaN equals nothing, an object without __eq__ is itself
+    nan := 0.0 / 0.0;
+    io.print(str([1.5, nan].contains(nan)) + " " + position([1.5, nan, 2.5].find(2.5)));
+    plain := Plain();
+    plains := [Plain(), plain];
+    io.print(position(plains.find(plain)) + " " + str(plains.contains(Plain())));
+    maybe: int?[] = [1, null, 3];
+    io.print(position(maybe.find(null)) + " " + position(maybe.find(3)) + " " + str(maybe.contains(2)));
+    named: str?[] = ["a", null];
+    io.print(position(named.find("a")) + " " + position(named.find(null)));
+    shapes: Shape[] = [Square(), plain_square];
+    io.print(position(shapes.find(plain_square)) + " " + str(shapes.contains(Square())));
+    some: Money?[] = [null, Money(7)];
+    io.print(position(some.find(Money(7))) + " " + position(some.find(null)));
+
+    // dictionaries
+    d := {"a": 1, "b": 2};
+    io.print(str(d.contains("a")) + " " + str(d.contains("z")));
+}

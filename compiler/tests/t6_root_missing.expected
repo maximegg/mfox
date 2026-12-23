@@ -1,0 +1,2 @@
+error: '--root tests/nowhere': not a directory
+[exit code: 2]

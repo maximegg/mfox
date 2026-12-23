@@ -1,0 +1,22 @@
+join: 42
+named function captured nothing: 81
+worked
+parse: 12 -1
+a!
+bb!
+ccc!
+after close: null
+sum: 5050
+answer on a channel sent: 42
+shared kept: true, distinct from the original: true
+cycle kept: true
+original: a
+subclass: here 1 2
+interface: 9
+tuple: {"one": [1], "two": [2, 2]} Green 2.5 null
+json: {"a":[1,2.5,null,true],"b":{"c":"d"}} equal true
+builder: abc (original ab)
+block ends, thread done
+squares: 55
+silent threads: 600
+live objects: 0

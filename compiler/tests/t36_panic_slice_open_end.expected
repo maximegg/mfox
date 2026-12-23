@@ -1,0 +1,3 @@
+before
+tests/t36_panic_slice_open_end.mfox:7:18: panic: slice [4..]: 4 is out of bounds (length 3)
+[exit code: 101]

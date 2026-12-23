@@ -1,0 +1,13 @@
+// Refusals of sort and generate (§4.2).
+def load(k: int) -> int! { return k; }
+def main() {
+    t := [1, 2];
+    t.sort(def(a, b) => a < b, 1);                 // at most one argument
+    t.sort(def(a, b) => a + b);                    // not a bool
+    t.sort(def(a: str, b: str) => a < b);          // other cell type
+    u := array.generate(3);
+    w := array.generate(3, def(k: int) { });       // returns Null
+    x := array.generate("3", def(k: int) => k);
+    y := array.make(3);
+    z := array.generate(2, load);                  // T!
+}

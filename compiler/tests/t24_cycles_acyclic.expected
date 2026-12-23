@@ -1,0 +1,5 @@
+acyclic kinds, passes: 0
+cyclic kind, passes: true
+held by the box: 6, after: 3
+subclass: 4
+6 6

@@ -1,0 +1,126 @@
+error: missing ';' at the end of the statement
+ --> tests/parser_recovery.mfox:5:11
+  |
+5 |     x := 1
+  |           ^ add ';' here
+error: expected an expression, found ';'
+ --> tests/parser_recovery.mfox:7:15
+  |
+7 |     z := (3 + ;
+  |               ^
+error: missing ';' at the end of the statement
+ --> tests/parser_recovery.mfox:9:19
+  |
+9 |     io.print("ok")
+  |                   ^ add ';' here
+error: parameter 'a' must have a type (mfox doc functions)
+  --> tests/parser_recovery.mfox:12:14
+   |
+12 | def deuxieme(a, self, b: int) -> int {
+   |              ^ for example 'a: int'
+error: 'self' is only allowed as the first parameter of a method (mfox doc ref-classes)
+  --> tests/parser_recovery.mfox:12:17
+   |
+12 | def deuxieme(a, self, b: int) -> int {
+   |                 ^^^^
+error: expected an expression, found ';'
+  --> tests/parser_recovery.mfox:13:15
+   |
+13 |     return a +;
+   |               ^
+error: 'static' is not allowed inside a class (mfox doc ref-classes)
+  --> tests/parser_recovery.mfox:17:5
+   |
+17 |     static def f() {}
+   |     ^^^^^^ a method without self is already static
+error: the type of a field must be written (mfox doc ref-classes)
+  --> tests/parser_recovery.mfox:18:9
+   |
+18 |     vie := 100;
+   |         ^^ for example 'vie: int = 100;'
+error: missing ';' at the end of the statement
+  --> tests/parser_recovery.mfox:19:13
+   |
+19 |     nom: str
+   |             ^ add ';' here
+error: 'self' is written without a type: it is always the class (mfox doc ref-classes)
+  --> tests/parser_recovery.mfox:20:22
+   |
+20 |     def __init__(self: Joueur) {}
+   |                      ^^^^^^^^ just write 'self'
+error: expected a field (name: type;) or a method (def), found '+'
+  --> tests/parser_recovery.mfox:21:5
+   |
+21 |     + ;
+   |     ^
+error: a statement must be inside a function
+  --> tests/parser_recovery.mfox:25:1
+   |
+25 | print("hors fonction");
+   | ^^^^^ for example in 'def main() { … }'
+error: this block is never closed
+  --> tests/parser_recovery.mfox:28:12
+   |
+28 |     if (a) {
+   |            ^ missing '}'
+error: this block is never closed
+  --> tests/parser_recovery.mfox:27:17
+   |
+27 | def troisieme() {
+   |                 ^ missing '}'
+error: an enumeration must have at least one value
+  --> tests/parser_recovery.mfox:35:1
+   |
+35 | enum Vide {}
+   | ^^^^
+error: the type of a constant must be written (mfox doc basics)
+  --> tests/parser_recovery.mfox:36:17
+   |
+36 | const SANS_TYPE = 3;
+   |                 ^ for example 'const MAX_LIFE: int = 100;'
+error: a global variable must receive a value (mfox doc modules)
+  --> tests/parser_recovery.mfox:37:1
+   |
+37 | global: int;
+   | ^^^^^^ for example 'compteur: int = 0;'
+error: an extern function has no body (mfox doc ref-ffi)
+  --> tests/parser_recovery.mfox:38:22
+   |
+38 | extern def g(x: int) { }
+   |                      ^ an extern function is written in C
+error: '...' is only allowed in an extern function (mfox doc ref-ffi)
+  --> tests/parser_recovery.mfox:39:7
+   |
+39 | def h(...) {}
+   |       ^^^
+error: imports go at the top of the file
+  --> tests/parser_recovery.mfox:40:1
+   |
+40 | import tard;
+   | ^^^^^^ move it to the top of the file
+error: imports go at the top of the file
+  --> tests/parser_recovery.mfox:41:1
+   |
+41 | from jeu import Joueur;
+   | ^^^^ move it to the top of the file
+error: imports go at the top of the file
+  --> tests/parser_recovery.mfox:42:1
+   |
+42 | import jeu.x as y;
+   | ^^^^^^ move it to the top of the file
+error: module 'tard' not found
+  --> tests/parser_recovery.mfox:40:8
+   |
+40 | import tard;
+   |        ^^^^ searched in the directory of the main file, then in the standard library (mfox doc modules)
+error: module 'jeu' not found
+  --> tests/parser_recovery.mfox:41:6
+   |
+41 | from jeu import Joueur;
+   |      ^^^ searched in the directory of the main file, then in the standard library (mfox doc modules)
+error: module 'jeu.x' not found
+  --> tests/parser_recovery.mfox:42:8
+   |
+42 | import jeu.x as y;
+   |        ^^^^^ searched in the directory of the main file, then in the standard library (mfox doc modules)
+[exit code: 1]

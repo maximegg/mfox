@@ -1,0 +1,6 @@
+// Panic: a negative index is out of bounds (no index from the end).
+def main() {
+    t := ["a", "b"];
+    i := -1;
+    t[i] = "c";
+}

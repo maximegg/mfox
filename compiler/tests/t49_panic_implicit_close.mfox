@@ -1,0 +1,15 @@
+// An implicit close that fails (§13.3): the Writer goes away with an error kept, a panic at
+// the place where the file was opened, as an ignored result (§11.5). What io.print wrote first is
+// flushed.
+import io;
+
+def save(text: str) -> Null! {
+    w := try io.open_write("/dev/full");
+    w.print(text);
+}
+
+def main() -> Null! {
+    io.print("saving");
+    try save("lost");
+    io.print("never");
+}

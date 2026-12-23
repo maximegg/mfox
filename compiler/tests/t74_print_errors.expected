@@ -1,0 +1,41 @@
+error: 'x' has type int? and can be null: print takes a value
+  --> tests/t74_print_errors.mfox:10:14
+   |
+10 |     io.print(x);
+   |              ^ give the text for null with ??: io.print(x ?? …) (mfox doc ref-operators)
+error: 'r' has type int!; handle the error before using its value
+  --> tests/t74_print_errors.mfox:11:14
+   |
+11 |     io.write(r);
+   |              ^ handle it with try, catch or 'is Error' (mfox doc errors)
+error: eprint does not take a Plain, which is not Printable
+  --> tests/t74_print_errors.mfox:12:15
+   |
+12 |     io.eprint(plain);
+   |               ^^^^^ implement Printable (mfox doc interfaces)
+error: print: a Plain[] is not Printable: Plain is not
+  --> tests/t74_print_errors.mfox:13:14
+   |
+13 |     io.print(t);
+   |              ^ implement Printable (mfox doc interfaces)
+error: print does not take a () -> Null, which is not Printable
+  --> tests/t74_print_errors.mfox:14:14
+   |
+14 |     io.print(def() {});
+   |              ^^^^^^^^ it takes what str(x) converts (mfox doc ref-types)
+error: 'print' expects 1 argument, but receives 2
+  --> tests/t74_print_errors.mfox:15:5
+   |
+15 |     io.print(1, 2);
+   |     ^^^^^^^^^^^^^^
+error: 'print' expects 1 argument, but receives 0
+  --> tests/t74_print_errors.mfox:16:5
+   |
+16 |     io.print();
+   |     ^^^^^^^^^^
+error: print does not take a T, which is not Printable
+  --> tests/t74_print_errors.mfox:19:27
+   |
+19 | def g[T](x: T) { io.print(x); }
+   |                           ^ constrain it: [T: Printable] (mfox doc interfaces)
+[exit code: 1]

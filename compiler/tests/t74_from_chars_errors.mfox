@@ -1,0 +1,11 @@
+// The errors of str.from_chars (§4.2): a char[], not bytes nor a str.
+import io;
+
+def main() {
+    a := str.from_chars("abc");
+    b := str.from_chars("abc".bytes());
+    c := str.from_chars();
+    d := str.from_chars;
+    e := str.from_bytes;
+    io.print(str.from_char(['a']));
+}

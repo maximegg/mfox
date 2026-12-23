@@ -1,0 +1,93 @@
+// Slice 7: dictionaries {K: V} (§4.5).
+import io;
+extern def printf(format: cstr, ...) -> i32;
+extern def mfox_live_objects() -> i64;
+
+class Player {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+enum Suit { Hearts, Spades }
+
+class Registry {
+    players: {str: Player};          // without a value: an empty dictionary
+    def add(self, p: Player) { self.players[p.name] = p; }
+}
+
+def keys_text(d: {str: int}) -> str {
+    k := d.keys();
+    s := StrBuilder();
+    for (i := 0; i < k.len; i += 1) {
+        if (i > 0) s.add(" ");
+        s.add(k[i]);
+        s.add("=");
+        s.add(d[k[i]]);
+    }
+    return str(s);
+}
+
+def run() {
+    scores := {"Ayla": 85, "Bran": 40};
+    scores["Cleo"] = 70;
+    scores["Ayla"] = 90;                  // replaces
+    scores["Bran"] += 5;
+    io.print(keys_text(scores) + " (len " + str(scores.len) + ")");
+    v := scores.get("Dana");
+    if (v == null) io.print("Dana: null");
+    w := scores.get("Cleo");
+    if (w != null) io.print("Cleo: " + str(w));
+    io.print(str(scores.contains("Ayla")) + " " + str(scores.contains("Zed")));
+    io.print(str(scores.remove("Ayla")) + " " + str(scores.remove("Nobody"))); // absent: false, no panic
+    scores.remove("Cleo");                // the result can be ignored
+    scores["Cleo"] = 70;
+    scores["Ayla"] = 1;                   // added again: at the end
+    io.print(keys_text(scores));
+
+    // many keys: growth, removals, order kept
+    big: {int: int} = {};
+    for (i := 0; i < 1000; i += 1) big[i * 7] = i;
+    for (i := 0; i < 1000; i += 2) big.remove(i * 7);
+    for (i := 1000; i < 1100; i += 1) big[i * 7] = i;
+    k := big.keys();
+    io.print(str(big.len) + " " + str(k.len) + " " + str(k[0]) + " " + str(k[499]) + " " + str(k[500]) + " " + str(big[7693]));
+
+    // other kinds of keys
+    c: {char: int} = {'a': 1, 'é': 2};
+    b: {bool: str} = {true: "yes", false: "no"};
+    y: {byte: int} = {255: 1};
+    s: {Suit: int} = {Suit.Spades: 3};
+    io.print(str(c['é']) + " " + b[1 > 0] + " " + str(y[255]) + " " + str(s[Suit.Spades]));
+    ck := c.keys();
+    io.print(str(ck[1]) + " " + str(b.keys()[1]) + " " + str(y.keys()[0]));
+
+    // values that are references
+    r := Registry();
+    r.add(Player("Ayla"));
+    r.add(Player("Bran"));
+    r.add(Player("Ayla"));                // replaces (the first is freed)
+    io.print(str(r.players.len) + " " + r.players["Bran"].name);
+    lists: {str: int[]} = {"a": [1, 2]};
+    lists["a"].push(3);
+    lists["b"] = [];
+    io.print(str(lists["a"].len) + " " + str(lists["b"].len));
+    nested := {"x": {"y": 1}};
+    nested["x"]["z"] = 2;
+    io.print(str(nested["x"].len));
+    opt: {str: int?} = {"n": null, "v": 4};
+    g := opt.get("n");
+    io.print(str(g == null) + " " + str(opt.contains("n")));
+    dup := {"a": 1, "b": 2, "a": 3};      // warning: the last value wins
+    io.print(str(dup.len) + " " + str(dup["a"]) + " " + dup.keys()[0]);
+    codes := {Suit.Hearts: 1, Suit.Spades: 2, Suit.Hearts: 3};
+    ints := {-1: 1, 1: 2, -1: 3};
+    io.print(str(codes[Suit.Hearts] + ints[-1]));
+    keys := {"a" + "b": 1};
+    keys["ab"] += 1;
+    io.print(str(keys["a" + "b"]));
+}
+
+def main() {
+    run();
+    printf("live: %lld\n", mfox_live_objects());
+}

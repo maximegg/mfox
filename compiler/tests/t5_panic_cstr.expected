@@ -1,0 +1,2 @@
+tests/t5_panic_cstr.mfox:5:10: panic: the C function getenv returned NULL; if this is expected, declare it '-> cstr?' (mfox doc ref-ffi)
+[exit code: 101]

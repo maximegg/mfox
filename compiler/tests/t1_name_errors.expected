@@ -1,0 +1,96 @@
+error: 'double' is already declared on line 4
+ --> tests/t1_name_errors.mfox:5:5
+  |
+5 | def double(y: int) -> int { return y; }
+  |     ^^^^^^
+error: '_aide': a name starting with '_' is only allowed inside a class (mfox doc ref-lexical)
+  --> tests/t1_name_errors.mfox:24:5
+   |
+24 | def _aide() {}
+   |     ^^^^^ '_' and '__' mark the visibility of class members
+error: a 'return' is missing at the end of 'sans_return', which returns an int
+ --> tests/t1_name_errors.mfox:9:1
+  |
+9 | }
+  | ^ every path must end with a return (mfox doc ref-statements)
+error: 'rien' returns nothing (Null): no value after return (mfox doc ref-statements)
+  --> tests/t1_name_errors.mfox:12:12
+   |
+12 |     return 5;
+   |            ^ write 'return;'
+error: the value is missing: 'manque_valeur' returns an int (mfox doc ref-statements)
+  --> tests/t1_name_errors.mfox:16:5
+   |
+16 |     return;
+   |     ^^^^^^^
+error: 'x' is a parameter: it cannot be reassigned (mfox doc functions)
+  --> tests/t1_name_errors.mfox:20:5
+   |
+20 |     x = 2;
+   |     ^ copy it into a local variable: 'x2 := x;'
+error: 'x' is a parameter: it cannot be reassigned (mfox doc functions)
+  --> tests/t1_name_errors.mfox:21:5
+   |
+21 |     x += 1;
+   |     ^ copy it into a local variable: 'x2 := x;'
+error: 'inconnu' is not declared
+  --> tests/t1_name_errors.mfox:27:5
+   |
+27 |     inconnu(1);
+   |     ^^^^^^^
+error: 'z' is not declared
+  --> tests/t1_name_errors.mfox:28:10
+   |
+28 |     y := z + 1;
+   |          ^
+error: 'a' is already declared in this block (line 29)
+  --> tests/t1_name_errors.mfox:30:5
+   |
+30 |     a := 2;
+   |     ^
+error: 'a' would shadow the variable declared on line 30 (mfox doc basics)
+  --> tests/t1_name_errors.mfox:32:9
+   |
+32 |         a := 3;
+   |         ^ choose another name
+error: 'i' would shadow the variable declared on line 34 (mfox doc basics)
+  --> tests/t1_name_errors.mfox:35:9
+   |
+35 |         i := 5;
+   |         ^ choose another name
+error: 'break' outside a loop
+  --> tests/t1_name_errors.mfox:37:5
+   |
+37 |     break;
+   |     ^^^^^^
+error: 'continue' outside a loop
+  --> tests/t1_name_errors.mfox:38:5
+   |
+38 |     continue;
+   |     ^^^^^^^^^
+error: 'double' is a function: it cannot be assigned a value
+  --> tests/t1_name_errors.mfox:39:5
+   |
+39 |     double = 3;
+   |     ^^^^^^
+error: this expression produces no value (it has type Null)
+  --> tests/t1_name_errors.mfox:40:10
+   |
+40 |     v := rien();
+   |          ^^^^^^
+error: '_cache': a name starting with '_' is only allowed inside a class (mfox doc ref-lexical)
+  --> tests/t1_name_errors.mfox:42:5
+   |
+42 |     _cache := 1;
+   |     ^^^^^^ '_' and '__' mark the visibility of class members
+error: main takes no parameter (mfox doc getting-started)
+  --> tests/t1_name_errors.mfox:26:10
+   |
+26 | def main(argc: int) -> float {
+   |          ^ the arguments are obtained with os.args()
+error: main returns an int (the exit code) or nothing, with or without '!' (mfox doc getting-started)
+  --> tests/t1_name_errors.mfox:26:24
+   |
+26 | def main(argc: int) -> float {
+   |                        ^^^^^
+[exit code: 1]

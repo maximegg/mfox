@@ -1,0 +1,86 @@
+error: 'get' of Wrong does not match Source[int].get(self) -> int
+ --> tests/t66_generic_interfaces_errors.mfox:8:9
+  |
+8 |     def get(self) -> str { return ""; }                 // not the signature of Source[int]
+  |         ^^^ an implementation keeps exactly the parameters and the return type (mfox doc interfaces)
+error: Twice implements both Source[int] and Source[str]: a generic interface only once
+  --> tests/t66_generic_interfaces_errors.mfox:11:7
+   |
+11 | class Twice(Source[int], Source[str]) {                 // a generic interface only once
+   |       ^^^^^ keep one of them: their methods would have the same names (mfox doc interfaces)
+error: Both extends both Source[int] and Source[T]: a generic interface only once
+  --> tests/t66_generic_interfaces_errors.mfox:15:11
+   |
+15 | interface Both[T](Source[int], Source[T]) {}            // the same, for an interface
+   |           ^^^^ keep one of them: their methods would have the same names (mfox doc interfaces)
+error: 'Source' is generic: write its type arguments Source[T] (mfox doc interfaces)
+  --> tests/t66_generic_interfaces_errors.mfox:17:12
+   |
+17 | class Bare(Source) {}                                   // its type arguments must be written
+   |            ^^^^^^ for example Source[int]
+error: '__next__' is defined without Iterator[int] (mfox doc classes)
+  --> tests/t66_generic_interfaces_errors.mfox:20:9
+   |
+20 |     def __next__(self) -> int? { return null; }         // without Iterator[int]
+   |         ^^^^^^^^ write 'class Loose(…, Iterator[int])'
+error: '__iter__' is defined without Iterable[str] (mfox doc classes)
+  --> tests/t66_generic_interfaces_errors.mfox:21:9
+   |
+21 |     def __iter__(self) -> Iterator[str] { return ["a"].__iter__(); }
+   |         ^^^^^^^^ write 'class Loose(…, Iterable[str])'
+error: 'Source' is generic: write its type arguments Source[T] (mfox doc interfaces)
+  --> tests/t66_generic_interfaces_errors.mfox:40:8
+   |
+40 |     a: Source = Wrong();
+   |        ^^^^^^ for example Source[int]
+error: 'Source' takes 1 type argument, not 2
+  --> tests/t66_generic_interfaces_errors.mfox:41:8
+   |
+41 |     b: Source[int, str]? = null;
+   |        ^^^^^^^^^^^^^^^^ its parameters: Source[T]
+error: an Iterable cannot give an int?: __next__() gives null when nothing is left (mfox doc interfaces)
+  --> tests/t66_generic_interfaces_errors.mfox:42:8
+   |
+42 |     c: Iterable[int?]? = null;                          // __next__ gives null at the end
+   |        ^^^^^^^^^^^^^^ give a tuple, '(present: bool, value: …)', or an object whose field may be null
+error: an Iterable cannot give an int?: __next__() gives null when nothing is left (mfox doc interfaces)
+  --> tests/t66_generic_interfaces_errors.mfox:43:10
+   |
+43 |     d := Stack[int?]();
+   |          ^^^^^^^^^^^ give a tuple, '(present: bool, value: …)', or an object whose field may be null
+error: an Iterable cannot give an int?: __next__() gives null when nothing is left (mfox doc interfaces)
+  --> tests/t66_generic_interfaces_errors.mfox:45:5
+   |
+45 |     first(e);
+   |     ^^^^^ give a tuple, '(present: bool, value: …)', or an object whose field may be null
+error: a for over an Iterable gives one variable
+  --> tests/t66_generic_interfaces_errors.mfox:46:13
+   |
+46 |     for (k, w in Bag()) {}                              // an Iterable has no position
+   |             ^ an Iterable has no position: keep a counter ('k := 0;' before the loop, 'k += 1;' in its body), or loop over an array: 'for (k, x in t)'
+error: declaration: expected an Iterable[float], but this value has type int[]
+  --> tests/t66_generic_interfaces_errors.mfox:47:26
+   |
+47 |     f: Iterable[float] = [1, 2];
+   |                          ^^^^^^
+error: declaration: expected an Iterable[int], but this value has type {str: int}
+  --> tests/t66_generic_interfaces_errors.mfox:49:24
+   |
+49 |     h: Iterable[int] = {"a": 1};                        // a dictionary gives its keys
+   |                        ^^^^^^^^
+error: 'Source' is generic: write its type arguments Source[T] (mfox doc interfaces)
+  --> tests/t66_generic_interfaces_errors.mfox:51:14
+   |
+51 |     if (w is Source) {}
+   |              ^^^^^^ for example Source[int]
+error: declaration: expected an Iterator[int], but this value has type int[]
+  --> tests/t66_generic_interfaces_errors.mfox:52:24
+   |
+52 |     i: Iterator[int] = [1];                             // an array is an Iterable, not an Iterator
+   |                        ^^^
+error: returned value: expected a T, but this value has type int
+ --> tests/t66_generic_interfaces_errors.mfox:4:33
+  |
+4 |     def bad(self) -> T { return 1; }                    // checked once, with T
+  |                                 ^
+[exit code: 1]

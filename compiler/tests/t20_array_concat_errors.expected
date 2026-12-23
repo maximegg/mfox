@@ -1,0 +1,36 @@
+error: '+=' on an array is ambiguous (mfox doc ref-types)
+ --> tests/t20_array_concat_errors.mfox:7:7
+  |
+7 |     t += [3];                          // ambiguous: in place or a new array?
+  |       ^^ write 't.extend(u)' to add in place, or 't = t + u' for a new array
+error: array cell: expected an int, but this value has type str
+ --> tests/t20_array_concat_errors.mfox:8:15
+  |
+8 |     u := t + ["a"];                    // other element type
+  |               ^^^
+error: '+' between an int[] and an int
+ --> tests/t20_array_concat_errors.mfox:9:12
+  |
+9 |     v := t + 3;                        // not an array
+  |            ^ to add an element, write 't.push(x)', or 't + [x]' for a new array
+error: '+' between an A[] and a B[]
+  --> tests/t20_array_concat_errors.mfox:12:13
+   |
+12 |     w := xs + ys;                      // B[] is not A[]
+   |             ^ the two arrays must have the same type
+error: extend takes a single argument, the array whose elements are added
+  --> tests/t20_array_concat_errors.mfox:13:5
+   |
+13 |     t.extend();                        // one argument
+   |     ^^^^^^^^^^
+error: array cell: expected an int, but this value has type str
+  --> tests/t20_array_concat_errors.mfox:14:15
+   |
+14 |     t.extend(["x"]);                   // other element type
+   |               ^^^
+error: extend takes a single argument, the array whose elements are added
+  --> tests/t20_array_concat_errors.mfox:15:5
+   |
+15 |     t.extend(t, t);
+   |     ^^^^^^^^^^^^^^
+[exit code: 1]

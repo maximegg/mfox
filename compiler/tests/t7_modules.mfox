@@ -1,0 +1,21 @@
+// Slice 7 across modules: m.E.V, imported constants, aliases and function values (§12.2).
+import io;
+import shapes.palette;
+from shapes.palette import Color as Shade, SIZE, Painter;
+
+def shout(c: Shade) -> str { return str(c) + "!"; }
+
+def main() {
+    io.print(palette.TITLE);
+    io.print(str(SIZE * 2));
+    c := palette.Color.Blue;
+    io.print(palette.describe(c));
+    io.print(palette.painter(palette.DEFAULT));
+    p: Painter = shout;
+    io.print(p(Shade.Red));
+    o := palette.Color.from_int(10);
+    if (o != null) io.print("from_int(10): " + str(o));
+    if (palette.Color.from_int(3) == null) io.print("from_int(3): null");
+    io.print(str(palette.counts[Shade.Blue]));
+    io.print(str(c == Shade.Blue));
+}

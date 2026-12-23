@@ -1,0 +1,32 @@
+// x catch panic (§11.2): for a call that cannot fail here. Its value is a T (not a T?); an error
+// would panic at the place of the call. With a Null!, a statement; inside an expression; in a lambda.
+import io;
+
+class NotFound(Error) {}
+
+def find(k: str) -> int! {
+    if (k == "x") return 1;
+    return NotFound("no key " + k);
+}
+
+def save(ok: bool) -> Null! {
+    if (!ok) return Error("disk full");
+    return null;
+}
+
+def name(ok: bool) -> str! {
+    if (ok) return "ann";
+    return Error("no name");
+}
+
+def main() {
+    a := find("x") catch panic;
+    io.print(str(a + 1));
+    save(true) catch panic;
+    n := name(true) catch panic;
+    io.print(n);
+    io.print(str((name(true) catch panic).len));
+    twice := def(k: str) -> int { return 2 * (find(k) catch panic); };
+    io.print(str(twice("x")));
+    io.print(str((find("y") catch -1) + (find("x") catch panic)));
+}

@@ -1,0 +1,495 @@
+// The mfox compiler, written in mfox: the mfox command (§16.1).
+//   mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>]
+//   mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [-- arguments]
+//   mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json]   (used by the VS Code extension)
+// The LLVM IR is compiled by clang with the runtime (MFOX_CLANG and MFOX_RUNTIME can choose them).
+import io;
+import os;
+import diag;
+import lexer;
+import parser;
+import ast;
+import modules;
+import sema;
+import codegen;
+import fallible;
+import doc;
+from diag import Source;
+
+const VERSION: str = "1.0.0";
+
+// Declarations provided by the language, written in mfox (§11.1).
+// The prelude: Error (§11.1), ParseError (s.to_int(), s.to_float(), §11.6) and the standard
+// interfaces (§9.8). A name of the program masks one of these in its module (§12.1), so that a
+// name added here later never breaks a program.
+// FROZEN (§11.1, §9.8): a program inherits from Error and ParseError and implements the interfaces,
+// so their fields and methods never change; a later version only adds __x__ names (which a program
+// cannot declare). A method added to an interface, even with a default body, could clash with a
+// method of a class of the program.
+const PRELUDE: str = """
+    class Error(Sendable) {
+        message: str;
+        def __init__(self, message: str) { self.message = message; }
+    }
+    class ParseError(Error) {
+        text: str;
+        def __init__(self, message: str, text: str) {
+            super.__init__(message);
+            self.text = text;
+        }
+    }
+    interface Equatable {
+        def __eq__(readonly self, other: readonly Self) -> bool;
+    }
+    interface Hashable(Equatable) {
+        def __hash__(readonly self) -> int;
+    }
+    interface Printable {
+        def __str__(readonly self) -> str;
+    }
+    interface Comparable(Equatable) {
+        def __cmp__(readonly self, other: readonly Self) -> int;
+    }
+    interface Sendable {}
+    interface Iterable[T] {
+        def __iter__(self) -> Iterator[T];
+    }
+    interface Iterator[T](Iterable[T]) {
+        def __next__(self) -> T?;
+        def __iter__(self) -> Iterator[T] { return self; }
+    }
+
+    static extern def mfox_panic_loop(file: ptr, line: int, column: int, dict: bool);
+
+    // An array or a dictionary converted into an Iterable (§9.8): the place of the conversion is
+    // the place of the panic if its length changes during a loop.
+    static class ArrayIterable[T](Iterable[T]) {
+        t: T[];
+        file: ptr;
+        line: int;
+        column: int;
+        def __init__(self, t: T[], file: ptr, line: int, column: int) {
+            self.t = t;
+            self.file = file;
+            self.line = line;
+            self.column = column;
+        }
+        def __iter__(self) -> Iterator[T] { return ArrayIterator(self.t, self.file, self.line, self.column); }
+    }
+    static class ArrayIterator[T](Iterator[T]) {
+        t: T[];
+        n: int;
+        k: int = 0;
+        file: ptr;
+        line: int;
+        column: int;
+        def __init__(self, t: T[], file: ptr, line: int, column: int) {
+            self.t = t;
+            self.n = t.len;
+            self.file = file;
+            self.line = line;
+            self.column = column;
+        }
+        def __next__(self) -> T? {
+            if (self.t.len != self.n) mfox_panic_loop(self.file, self.line, self.column, false);
+            if (self.k == self.n) return null;
+            self.k += 1;
+            return self.t[self.k - 1];
+        }
+    }
+    static class DictIterable[K: Hashable](Iterable[K]) {
+        d: {K: bool};
+        file: ptr;
+        line: int;
+        column: int;
+        def __init__(self, d: {K: bool}, file: ptr, line: int, column: int) {
+            self.d = d;
+            self.file = file;
+            self.line = line;
+            self.column = column;
+        }
+        def __iter__(self) -> Iterator[K] { return DictIterator(self.d, self.file, self.line, self.column); }
+    }
+    static class DictIterator[K: Hashable](Iterator[K]) {
+        d: {K: bool};
+        keys: K[];
+        k: int = 0;
+        file: ptr;
+        line: int;
+        column: int;
+        def __init__(self, d: {K: bool}, file: ptr, line: int, column: int) {
+            self.d = d;
+            self.keys = d.keys();
+            self.file = file;
+            self.line = line;
+            self.column = column;
+        }
+        def __next__(self) -> K? {
+            if (self.d.len != self.keys.len) mfox_panic_loop(self.file, self.line, self.column, true);
+            if (self.k == self.keys.len) return null;
+            self.k += 1;
+            return self.keys[self.k - 1];
+        }
+    }
+
+    """;
+
+const USAGE: str = """
+    usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>]
+           mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [-- program arguments]
+           mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json]   checks the file without producing anything
+           mfox doc [topic…] [--lang fr] [--url] [--list]   opens the documentation in the browser
+           mfox --version
+
+      -o name         name of the executable (default: the file without .mfox)
+      --emit-ll       also keeps the LLVM IR: name.ll (build), or file.ll in the current directory (run)
+      --root <dir>    root of the project: imports are searched from it (default: the directory
+                      of the main file), then in the standard library (§12.1)
+      --errors        check: one line per function that can fail, with the errors it can return (§11.6)
+      --json          check: everything as JSON Lines on standard output, one object per line (§16.1)
+      --url           doc: writes the address of the page instead of opening it
+      --list          doc: lists the pages of the documentation (id, part, title)
+      --lang fr       doc: the documentation in French (default: en, English)
+
+    compiler debugging options:
+      --dump-tokens   prints the tokens produced by the lexer, then stops
+      --dump-ast      prints the syntax tree produced by the parser, then stops
+    """;
+
+class Options {
+    command: str;                  // "build", "run" or "check"
+    file: str? = null;
+    output: str? = null;           // -o
+    emit_ll: bool = false;
+    strict: bool = false;
+    allow_ignored_errors: bool = false;
+    dump_tokens: bool = false;
+    dump_ast: bool = false;
+    errors: bool = false;          // check --errors: the errors each function can return (§11.6)
+    json: bool = false;            // check --json: JSON Lines on standard output (§16.1)
+    root: str? = null;             // --root: where imports are searched (null: the directory of the main file)
+    args: str[] = [];              // run: the arguments after "--", passed to the program
+    def __init__(self, command: str) { self.command = command; }
+}
+
+static def error(message: str) { io.eprint("error: " + diag.with_doc(message)); }
+
+static def last_slash(s: str) -> int {
+    for (k := s.len - 1; k >= 0; k -= 1) {
+        if (char(s[k]) == '/') return k;
+    }
+    return -1;
+}
+
+// The reason of an io error, without the path that starts its message.
+static def reason_of(e: Error, path: str) -> str {
+    r := e.message;
+    if (r.starts_with(path + ": ")) return r[path.len + 2..];
+    return r;
+}
+
+// The executable named by -o can be written: its directory exists, it is not a directory, and it
+// is not the source file (clang would replace it). Checked before compiling, so that the error does
+// not come from the linker.
+static def check_output(output: str, file: str) -> bool {
+    if (output.len == 0) {
+        error("'-o' expects a file name");
+        return false;
+    }
+    if (os.exists(output)) {
+        if (os.is_dir(output)) {
+            error("'-o " + output + "': this is a directory; give the name of the executable");
+            return false;
+        }
+        a := os.real_path(output) catch null;
+        b := os.real_path(file) catch null;
+        if (a != null && b != null && a == b) {
+            error("'-o " + output + "' would replace the source file");
+            return false;
+        }
+    }
+    slash := last_slash(output);
+    if (slash > 0) {
+        dir := output[..slash];
+        if (!os.is_dir(dir)) {
+            error("'-o " + output + "': directory '" + dir + "' does not exist");
+            return false;
+        }
+    }
+    return true;
+}
+
+// The options of build, run and check; null if the command line is invalid (message already written).
+static def parse_options(argv: str[]) -> Options? {
+    o := Options(argv[1]);
+    for (k := 2; k < argv.len; k += 1) {
+        a := argv[k];
+        if (a == "--" && o.command == "run") {
+            for (j := k + 1; j < argv.len; j += 1) o.args.push(argv[j]);
+            break;
+        }
+        if (a == "-o") {
+            if (k + 1 >= argv.len) {
+                error("'-o' expects a file name");
+                return null;
+            }
+            k += 1;
+            o.output = argv[k];
+        } else if (a == "--root") {
+            if (k + 1 >= argv.len) {
+                error("'--root' expects a directory");
+                return null;
+            }
+            k += 1;
+            o.root = argv[k];
+        } else if (a == "--emit-ll") {
+            o.emit_ll = true;
+        } else if (a == "--strict") {
+            o.strict = true;
+        } else if (a == "--errors") {
+            o.errors = true;
+        } else if (a == "--json") {
+            o.json = true;
+        } else if (a == "--allow-ignored-errors") {
+            o.allow_ignored_errors = true;
+        } else if (a == "--dump-tokens") {
+            o.dump_tokens = true;
+        } else if (a == "--dump-ast") {
+            o.dump_ast = true;
+        } else if (a.starts_with("-")) {
+            error("unknown option '" + a + "'");
+            return null;
+        } else {
+            if (f := o.file) {
+                error("one file at a time ('" + f + "' then '" + a + "')");
+                return null;
+            }
+            o.file = a;
+        }
+    }
+    file := o.file;
+    if (file == null) {
+        error("missing the .mfox file to compile");
+        return null;
+    }
+    root := o.root;
+    if (root != null && !os.is_dir(root)) {
+        error("'--root " + root + "': not a directory");
+        return null;
+    }
+    output := o.output;
+    if (output != null && o.command != "build") {
+        why := "check produces nothing";
+        if (o.command == "run") why = "run compiles into a temporary directory";
+        error("'-o' only applies to build (" + why + ")");
+        return null;
+    }
+    if ((o.errors || o.json) && o.command != "check") {
+        what := "--json";
+        if (o.errors) what = "--errors";
+        error("'" + what + "' only applies to check");
+        return null;
+    }
+    if (o.emit_ll && o.command == "check") {
+        error("'--emit-ll' does not apply to check: it produces nothing");
+        return null;
+    }
+    if (output != null && !check_output(output, file)) return null;
+    if (o.strict && o.allow_ignored_errors) {
+        error("'--strict' and '--allow-ignored-errors' do not go together (§11.5)");
+        return null;
+    }
+    return o;
+}
+
+// Default executable name: the file without .mfox (main.mfox -> main).
+static def default_output(file: str) -> str {
+    base := file[last_slash(file) + 1..];
+    if (base.len > 5 && base.ends_with(".mfox")) return base[..base.len - 5];
+    if (base.len == 0) return "a.out";
+    return base;
+}
+
+// ---------- Building: clang compiles the LLVM IR with the runtime
+
+// The directory of this compiler's executable.
+static def exe_dir() -> str {
+    exe := os.real_path("/proc/self/exe") catch null;
+    if (exe == null) return ".";
+    return exe[..last_slash(exe)];
+}
+
+// MFOX_CLANG, otherwise the first of clang, clang-19, clang-18, clang-17 found in PATH.
+static def clang() -> str {
+    c := os.get_env("MFOX_CLANG");
+    if (c != null && c.len > 0) return c;
+    names := ["clang", "clang-19", "clang-18", "clang-17"];
+    if (path := os.get_env("PATH")) {
+        dirs := path.split(":");
+        for (name in names) {
+            for (dir in dirs) {
+                if (dir.len > 0 && os.exists(dir + "/" + name)) return name;
+            }
+        }
+    }
+    return "clang";
+}
+
+// MFOX_RUNTIME, otherwise mfox_rt.o next to the compiler.
+static def runtime() -> str {
+    r := os.get_env("MFOX_RUNTIME");
+    if (r != null && r.len > 0) return r;
+    return exe_dir() + "/mfox_rt.o";
+}
+
+static def write_file(path: str, text: str) -> bool {
+    r := io.write_file(path, text);
+    if (r is Error) {
+        error("cannot write '" + path + "': " + reason_of(r, path));
+        return false;
+    }
+    return true;
+}
+
+static def compile_ll(ll_path: str, output: str) -> int {
+    rt := runtime();
+    if (!os.exists(rt)) {
+        error("runtime not found: '" + rt + "' (variable MFOX_RUNTIME)");
+        return 1;
+    }
+    c := clang();
+    code := os.run([c, "-O1", "-Wno-override-module", "-o", output, ll_path, rt, "-lm"]);
+    if (code is Error) {
+        error("cannot run '" + c + "': " + reason_of(code, c));
+        return 1;
+    }
+    if (code != 0) {
+        io.eprint("internal error: clang ('" + c + "') failed on the LLVM IR produced by mfox");
+        return 1;
+    }
+    return 0;
+}
+
+// A private temporary directory (§16.1): nobody else can put a file in it or replace one.
+static def temp_dir() -> str? {
+    d := os.make_temp_dir();
+    if (d is Error) {
+        error("cannot create a temporary directory: " + d.message);
+        return null;
+    }
+    return d;
+}
+
+// Compiles the LLVM IR into `output`, through a .ll in a private temporary directory; --emit-ll also
+// writes it as name.ll. The .ll names its source file (source_filename): the executable does not
+// depend on where the .ll is, so the same program gives the same executable (§16.1, §16.4).
+static def build(ll: str, output: str, keep: bool) -> int {
+    if (keep && !write_file(output + ".ll", ll)) return 1;
+    dir := temp_dir();
+    if (dir == null) return 1;
+    ll_path := dir + "/module.ll";
+    code := 1;
+    if (write_file(ll_path, ll)) code = compile_ll(ll_path, output);
+    os.remove(ll_path) catch null;
+    os.remove(dir) catch null;
+    return code;
+}
+
+// Builds the program in a private temporary directory, then runs it with `args`; its argv[0] is the
+// .mfox file, like the script name in Python (os.args(), §8.4). Returns its exit code.
+static def build_and_run(ll: str, file: str, args: str[], keep_ll: str?) -> int {
+    if (keep_ll != null && !write_file(keep_ll, ll)) return 1;
+    dir := temp_dir();
+    if (dir == null) return 1;
+    ll_path := dir + "/module.ll";
+    exe := dir + "/program";
+    code := 1;
+    if (write_file(ll_path, ll) && compile_ll(ll_path, exe) == 0) {
+        argv := [file] + args;
+        r := os.run_as(exe, argv);
+        if (r is Error) {
+            error("cannot run '" + exe + "': " + reason_of(r, exe));
+        } else {
+            code = r;
+            if (code > 128 && code < 160) io.eprint("the program was stopped by signal " + str(code - 128));
+        }
+    }
+    os.remove(ll_path) catch null;
+    os.remove(exe) catch null;
+    os.remove(dir) catch null;
+    return code;
+}
+
+// ---------- The commands
+
+// The file alone, without its imports: its tokens or its tree.
+static def dump(o: Options, path: str) -> int {
+    src := modules.read_source(path);
+    if (src == null) return 1;
+    tokens := lexer.lex(src);
+    if (o.dump_tokens) lexer.print_tokens(src, tokens);
+    else ast.print_file(parser.parse(src, tokens));
+    if (diag.errors > 0) return 1;
+    return 0;
+}
+
+static def compile(o: Options, file: str) -> int {
+    diag.strict = o.strict;
+    diag.json = o.json;
+    if (o.allow_ignored_errors)
+        io.eprint(diag.with_doc("note: --allow-ignored-errors is meant for prototyping: an ignored error does not panic (§11.5)"));
+    if (o.dump_tokens || o.dump_ast) return dump(o, file);
+
+    // The main file and the modules it imports (§12); the parser runs even after lexer errors.
+    mods := modules.load_modules(file, o.root);
+    if (mods == null) return 1;
+    code := 0;
+    if (diag.errors == 0) {
+        // Checking assumes a complete tree: it only runs without syntax errors. check stops there
+        // (used by the VS Code extension); build and run require main.
+        is_check := o.command == "check";
+        prog := sema.check_program(modules.from_text("mfox", PRELUDE), mods, !is_check, o.allow_ignored_errors);
+        if (o.errors || o.json) fallible.report(prog.fallible, o.json);
+        if (prog.ok && !is_check) {
+            ll := codegen.generate_ll(prog, VERSION);
+            if (o.command == "run") {
+                keep: str? = null;
+                if (o.emit_ll) keep = default_output(file) + ".ll";        // in the current directory
+                code = build_and_run(ll, file, o.args, keep);
+            } else {
+                output := o.output ?? default_output(file);
+                code = build(ll, output, o.emit_ll);
+            }
+        }
+    }
+    if (diag.errors > 0) return 1;
+    return code;
+}
+
+def main() -> int {
+    argv := os.args();
+    if (argv.len < 2) {
+        io.eprint(diag.with_doc(USAGE));
+        return 2;
+    }
+    command := argv[1];
+    if (command == "--version") {
+        io.print("mfox " + VERSION);
+        return 0;
+    }
+    if (command == "--help" || command == "-h") {
+        io.print(diag.with_doc(USAGE));
+        return 0;
+    }
+    if (command == "doc") return doc.main(argv[2..]);
+    if (command == "build" || command == "run" || command == "check") {
+        o := parse_options(argv);
+        if (o == null) return 2;
+        file := o.file;
+        if (file == null) return 2;
+        return compile(o, file);
+    }
+    error("unknown command '" + command + "'");
+    io.eprint(diag.with_doc(USAGE));
+    return 2;
+}

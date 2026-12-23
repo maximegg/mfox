@@ -1,0 +1,3 @@
+-9200000000000000000
+tests/t40_panic_floor_large.mfox:7:18: panic: math.floor: 1e+19 does not fit in an int
+[exit code: 101]

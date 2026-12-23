@@ -1,0 +1,8 @@
+// random.chance(p) with p outside 0 to 1: a panic at the call (§11.4, §13.3).
+import io;
+import random;
+
+def main() {
+    io.print(str(random.chance(1.0)));
+    io.print(str(random.chance(1.5)));
+}

@@ -1,0 +1,151 @@
+error: in an extern declaration, a string is written cstr
+ --> tests/t3_errors.mfox:3:23
+  |
+3 | extern def mauvais(s: str) -> i32;
+  |                       ^^^ mfox converts a str to a cstr itself at the call (mfox doc ref-ffi)
+error: an array cannot be passed to a C function (mfox doc ref-ffi)
+ --> tests/t3_errors.mfox:4:20
+  |
+4 | extern def pire(t: int[]);
+  |                    ^^^^^
+error: the type of an empty array cannot be guessed
+ --> tests/t3_errors.mfox:9:13
+  |
+9 |     vide := [];
+  |             ^^ write its type, for example 't: int[] = [];'
+error: array cell: expected an int, but this value has type str
+  --> tests/t3_errors.mfox:10:20
+   |
+10 |     melange := [1, "a"];
+   |                    ^^^
+error: a str cannot be modified: it is immutable (mfox doc ref-types)
+  --> tests/t3_errors.mfox:12:5
+   |
+12 |     s[0] = 65;
+   |     ^^^^ build a new string
+error: '+' between a str and an int
+  --> tests/t3_errors.mfox:13:14
+   |
+13 |     a := "a" + 5;
+   |              ^ convert first with str(…): "a" + str(5) (mfox doc ref-operators)
+error: len is not a method
+  --> tests/t3_errors.mfox:14:10
+   |
+14 |     n := s.len();
+   |          ^^^^^^^ write 'x.len', without parentheses
+error: type int[] has no method 'shuffle'
+  --> tests/t3_errors.mfox:16:7
+   |
+16 |     t.shuffle();
+   |       ^^^^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+error: 'len' cannot be modified
+  --> tests/t3_errors.mfox:17:5
+   |
+17 |     t.len = 3;
+   |     ^^^^^
+error: '==' compares two StrBuilder[] cell by cell, and does not compare two StrBuilder
+  --> tests/t3_errors.mfox:18:30
+   |
+18 |     pareil := [StrBuilder()] == [StrBuilder()];
+   |                              ^^ compare their texts: 'str(a) == str(b)' (mfox doc ref-types)
+error: 300 does not fit in a byte
+  --> tests/t3_errors.mfox:19:18
+   |
+19 |     trop: byte = 300;
+   |                  ^^^ a byte goes from 0 to 255
+error: declaration: expected a byte, but this value has type int
+  --> tests/t3_errors.mfox:20:21
+   |
+20 |     negatif: byte = -1;
+   |                     ^^ no implicit conversion: write byte(…) (mfox doc ref-types)
+error: '-' applies to an int or a float, not to a byte
+  --> tests/t3_errors.mfox:22:10
+   |
+22 |     c := -b;
+   |          ^
+error: 1000 does not fit in a byte
+  --> tests/t3_errors.mfox:23:14
+   |
+23 |     d := b + 1000;
+   |              ^^^^ a byte goes from 0 to 255
+error: an int cannot be indexed (only a str, an array or a dictionary)
+  --> tests/t3_errors.mfox:24:10
+   |
+24 |     e := 5[0];
+   |          ^
+error: an index is an int, not a float (mfox doc collections)
+  --> tests/t3_errors.mfox:25:12
+   |
+25 |     g := t[1.5];
+   |            ^^^ write int(…)
+error: push takes a single argument, the value to add
+  --> tests/t3_errors.mfox:26:5
+   |
+26 |     t.push(1, 2);
+   |     ^^^^^^^^^^^^
+error: argument of push: expected an int, but this value has type str
+  --> tests/t3_errors.mfox:27:12
+   |
+27 |     t.push("x");
+   |            ^^^
+error: '<' compares numbers, chars or strs, not an int
+  --> tests/t3_errors.mfox:28:12
+   |
+28 |     h := s < 5;
+   |            ^
+error: array cell: expected an int, but this value has type float
+  --> tests/t3_errors.mfox:29:13
+   |
+29 |     i := f([1.5]);
+   |             ^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+error: array cell: expected an int, but this value has type str
+  --> tests/t3_errors.mfox:30:17
+   |
+30 |     j: int[] = ["a"];
+   |                 ^^^
+error: '+' between a char and an int: no implicit conversion (mfox doc ref-types)
+  --> tests/t3_errors.mfox:31:14
+   |
+31 |     k := 'a' + 1;
+   |              ^ convert one of the two, for example with int(…)
+error: int(…) converts a float, a char, a byte or an enumeration value, not a str
+  --> tests/t3_errors.mfox:32:14
+   |
+32 |     l := int("12");
+   |              ^^^^
+error: str(…) converts an int, a float, a bool, a char, a byte, an enumeration value, a StrBuilder, a Printable object, or an array, dictionary or tuple of them, not a () -> Null
+  --> tests/t3_errors.mfox:33:14
+   |
+33 |     m := str(main);
+   |              ^^^^
+error: 256 does not fit in a byte
+  --> tests/t3_errors.mfox:34:15
+   |
+34 |     o := byte(256);
+   |               ^^^ a byte goes from 0 to 255
+error: 55296 is not a Unicode character
+  --> tests/t3_errors.mfox:35:15
+   |
+35 |     p := char(55296);
+   |               ^^^^^ a char goes from 0 to 0x10FFFF, without 0xD800 to 0xDFFF
+error: an array cannot be passed to a C function (mfox doc ref-ffi)
+  --> tests/t3_errors.mfox:36:18
+   |
+36 |     printf("%d", t);
+   |                  ^
+error: push is a method: it must be called
+  --> tests/t3_errors.mfox:37:10
+   |
+37 |     q := t.push;
+   |          ^^^^^^ write 't.push(x)'
+error: type str has no member 'taille'
+  --> tests/t3_errors.mfox:38:12
+   |
+38 |     r := s.taille;
+   |            ^^^^^^ a str has .len, s[a..b], .find(x), .contains(x), .starts_with(p), .ends_with(p), .split(sep), .join(parts), .trim(), .replace(old, new), .lines(), .lower(), .upper(), .to_int(), .to_float(), .bytes() and .chars() (mfox doc ref-types)
+error: declaration: expected a char, but this value has type int
+  --> tests/t3_errors.mfox:39:15
+   |
+39 |     u: char = 65;
+   |               ^^ no implicit conversion: write char(…) (mfox doc ref-types)
+[exit code: 1]

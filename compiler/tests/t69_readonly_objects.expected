@@ -1,0 +1,19 @@
+square 2 4 area 4 true true
+10
+area 4
+square 3 (the same object)
+1
+[square 1, square 3, square 5]
+(10) (4) (0)
+(10) (10) (20)
+(7)
+[1, 2] [3]
+(9)
+dog 0 4
+(1)
+(2)
+[(1), (2), (3)] 2 [(1), (2), (4)]
+[1,2] 2
+1
+hi 2 hi
+16

@@ -1,0 +1,142 @@
+// Slice 4: errors on classes (§9), visibility (§9.6), is (§7.4) and definite assignment (§5.1).
+class Arme { nom: str = "épée"; }
+
+class Joueur {
+    nom: str;
+    _vie: int = 100;
+    __id: int = 0;
+    arme: Arme;
+
+    def __init__(self, nom: str) {
+        self.nom = nom;
+        self.decrire();                   // self used before arme has a value
+        self.arme = Arme();
+    }
+
+    def subir(self, degats: int) -> bool { return true; }
+    def decrire(self) -> str { return self.nom; }
+    def creer() -> Joueur { return Joueur("x"); }
+    def __str__(readonly self) -> str { return ""; }
+    def __bidule__(self) {}
+    def nom(self) {}
+}
+
+class Mage(Joueur) {
+    mana: float = 1.0;
+    _vie: int = 5;
+    def __init__(self) {
+        super.__init__("m");
+        self.__id = 3;                    // private to Joueur
+    }
+    def subir(self, degats: float) -> bool { return false; }
+    def creer() -> Joueur { return Mage(); }
+    def m(self) { self.m(); }
+    def m(self) {}
+}
+
+class SansInit {
+    arme: Arme;
+}
+
+class Incomplet {
+    arme: Arme;
+    def __init__(self, ok: bool) {
+        if (ok) { self.arme = Arme(); }
+    }
+}
+
+class Lecture {
+    arme: Arme;
+    def __init__(self) {
+        n := self.arme.nom;
+        self.arme = Arme();
+    }
+}
+
+class A(B) {}
+class B(A) {}
+class C(int) {}
+
+def statique() {
+    s := self;
+}
+
+def main() {
+    j := Joueur("Ayla");
+    v := j._vie;
+    k := j.__id;
+    j.__init__("x");
+    Joueur.subir(3);
+    j.creer();
+    j.inconnu();
+    x := j.manque;
+    j.subir;
+    m: Mage = j;
+    y := Joueur;
+    z := Mage(1);
+    sans: Arme = Arme("x");
+    if (j is Arme) {}
+    if (3 is Joueur) {}
+    if (j is int) {}
+    t := super.subir(1);
+
+    f: Joueur;
+    if (v > 3) { f = Joueur("a"); }
+    f.subir(1);
+
+    g: Joueur;
+    for (i := 0; i < 3; i += 1) { g = Joueur("b"); }
+    w := g.nom;
+    egal := j == Arme();
+}
+
+class Bizarre {
+    def __init__() {}
+}
+
+class Retour {
+    def __init__(self) -> int { return 1; }
+}
+
+class Orphelin {
+    def f(self) { super.f(); }
+}
+
+class Fille(Arme) {
+    def __init__(self) { super.__init__(); }
+    def g(self) { super.__init__(); }
+}
+
+extern def prendre(a: Arme);
+
+def nul() {
+    a: Arme = null;
+}
+
+// Narrowing (§7.4): an if that does not always exit is not a guard.
+def pas_un_garde(j: Joueur, n: int) -> int {
+    if (!(j is Mage)) {
+        if (n > 0) { return 0; }
+    }
+    m := j.mana;
+    if (j is Mage || n > 0) { return 1; }
+    k := j.mana;
+    return 2;
+}
+
+def garde_puis_affectation(j: Joueur) {
+    x := j;
+    if (!(x is Mage)) { return; }
+    m := x.mana;
+    x = Joueur("y");
+    k := x.mana; // x is a Joueur again (§7.4)
+}
+
+def paniques() {
+    panic();
+    panic(3);
+    panic("a", "b");
+    panic := 1;
+}
+
+def panic(m: str) {}

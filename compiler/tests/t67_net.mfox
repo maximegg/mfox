@@ -1,0 +1,144 @@
+// The net module (§13.6): a server on a loopback address, port 0 (chosen by the system), and
+// its clients in another thread; lines (each a str!), bytes, read_all, invalid UTF-8, the errors of
+// connect and listen, and close from another thread while a connection is open. The addresses are
+// drawn at random in 127.0.0.0/8: a port freed by close may be given at once to a test run in
+// parallel, which would then accept the connection that must be refused.
+import io;
+import net;
+import random;
+import thread;
+
+def loopback() -> str {
+    return "127." + str(random.int_between(1, 254)) + "." + str(random.int_between(1, 254)) + ".1";
+}
+
+def failed(r: net.Conn!) -> str {
+    if (r is Error) return r.message;
+    return "connected";
+}
+
+def refused(r: net.Listener!) -> str {
+    if (r is Error) return r.message;
+    return "listening";
+}
+
+def lines_of(c: net.Conn) -> str[]! {
+    r: str[] = [];
+    for (x in c) r.push(try x);
+    return r;
+}
+
+// The clients, one after the other; the port replaced in the messages, chosen by the system.
+def clients(server: net.Listener, host: str, port: int) -> Null! {
+    hide := def(m: str) => m.replace(host + ":" + str(port), "HOST:PORT");
+
+    c := try net.connect(host, port);
+    c.print("hello");
+    c.write("number ");
+    c.print(42);
+    io.print("1: " + (try c.read_line() ?? "?"));
+    io.print("2: " + (try c.read_line() ?? "?"));
+    try c.close();
+
+    // bytes, then all the rest
+    b := try net.connect(host, port);
+    b.print("bytes");
+    b.write_bytes([byte(104), byte(105), byte(0), byte(255)]);
+    try b.flush();
+    got: byte[] = [];
+    while (got.len < 4) {
+        if (part := try b.read_bytes(4 - got.len)) got.extend(part);
+        else break;
+    }
+    io.print("bytes back " + str(got));
+    b.print("all");
+    io.print("all: " + (try b.read_all()).replace("\n", "|"));
+    io.print("then " + str(try b.read_bytes(10) == null));
+    try b.close();
+    b.close() catch panic;          // a second close does nothing
+
+    // for (line in c): each line a str!
+    s := try net.connect(host, port);
+    s.print("count 3");
+    io.print(str(try lines_of(s)));
+    try s.close();
+
+    // a line that is not valid UTF-8: an error for that read only, with its line; the next read
+    // goes on, and the connection is not in error
+    u := try net.connect(host, port);
+    u.print("bad");
+    for (k := 0; k < 4; k += 1) {
+        one := u.read_line();
+        if (one is Error) io.print("bad line: " + hide(one.message));
+        else io.print("line: " + (one ?? "end"));
+    }
+    try u.close();
+    v := try net.connect(host, port);
+    v.print("bad all");
+    all := v.read_all();
+    if (all is Error) io.print("bad all: " + hide(all.message));
+    try v.close();
+
+    // the server is closed while a connection is open: a new one is refused, the open one goes on
+    h := try net.connect(host, port);
+    h.print("hold");
+    io.print("held: " + (try h.read_line() ?? "?"));
+    server.close();
+    server.close();                 // a second close does nothing
+    io.print("after close: " + hide(failed(net.connect(host, port))));
+    h.print("still there?");
+    io.print("open one: " + (try h.read_line() ?? "?"));
+    try h.close();
+}
+
+def main() {
+    host := loopback();
+    server := net.listen(host, 0) catch panic;
+    port := server.port();
+    io.print("port chosen: " + str(port > 0));
+    t := thread.start(def() -> Null! { try clients(server, host, port); });
+    server.serve(def(c: net.Conn) -> Null! {
+        c.set_timeout(10.0);
+        for (raw in c) {
+            line := try raw;
+            if (line == "hello") c.print("hello, local: " + str(c.remote().starts_with("127.")));
+            else if (line.starts_with("number ")) c.print("twice " + str((try line[7..line.len].to_int()) * 2));
+            else if (line == "bytes") {
+                back := try c.read_bytes(4);
+                if (x := back) c.write_bytes(x);
+            } else if (line == "all") {
+                c.print("first");
+                c.print("second");
+                try c.close();
+                return null;
+            } else if (line == "bad" || line == "bad all") {
+                c.print("ok");
+                c.write_bytes([byte(0x74), byte(0xC3), byte(0x77), byte(0x6F), byte(0x0A)]);    // "t", then a cut é
+                c.print("after");
+                try c.close();
+                return null;
+            } else if (line.starts_with("count ")) {
+                n := try line[6..line.len].to_int();
+                for (i := 1; i <= n; i += 1) c.print("line " + str(i));
+                try c.close();
+                return null;
+            } else c.print("echo " + line);
+        }
+    });
+    io.print("serve returned");
+    t.join() catch panic;
+
+    // the errors of connect and listen
+    other := loopback();
+    shut := net.listen(other, 0) catch panic;
+    p := shut.port();
+    shut.close();
+    io.print("refused: " + failed(net.connect(other, p)).replace(other + ":" + str(p), "HOST:PORT"));
+    io.print(failed(net.connect("localhost", 0)));
+    io.print(failed(net.connect("localhost", 70000)));
+    io.print(refused(net.listen("", 8080)));
+    io.print(refused(net.listen("localhost", -1)));
+    io.print("unknown host: " + str(failed(net.connect("no-such-host.invalid", 80)).starts_with("no-such-host.invalid:80: ")));
+    busy := net.listen("127.0.0.1", 0) catch panic;
+    io.print("busy: " + refused(net.listen("127.0.0.1", busy.port())).replace(str(busy.port()), "PORT"));
+}

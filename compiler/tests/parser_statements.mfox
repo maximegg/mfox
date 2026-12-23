@@ -1,0 +1,39 @@
+// options: --dump-ast
+// Statements (§6).
+def instructions() -> int {
+    vie: int = 100;
+    message: str;
+    total := 0;
+    const VIE_MAX: int = 100;
+    vie = 50;
+    vie += 10; vie -= 1; vie *= 2; vie /= 3; vie %= 4;
+    self.nom = nom;
+    t[0] = 5;
+    grille[i][j] += 1;
+    if (vie <= 0) {
+        io.print("perdu");
+    } else if (vie < 20) {
+        io.print("attention");
+    } else {
+        io.print("ok");
+    }
+    if (vie <= 0) return 1;
+    if (vie <= 0)
+        return 1;
+    if (a) x(); else y();
+    while (j.subir(30)) {
+        io.print("encore debout");
+    }
+    while (true) break;
+    for (i := 0; i < 10; i += 1) {
+        if (i == 5) continue;
+    }
+    for (;;) { break; }
+    for (i = 0; ; i += 1) {}
+    for (k: int = 1; k < 100; k *= 2) io.print(str(k));
+    {
+        imbrique := 1;
+    }
+    sauvegarder(j) catch null;
+    return;
+}

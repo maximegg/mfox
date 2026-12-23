@@ -1,0 +1,10 @@
+// A slice of a str never cuts inside a character: a str is always valid UTF-8 (§4.2). The panic
+// names the byte, at the place of the slice.
+import io;
+
+def main() {
+    s := "été";
+    io.print(s[0..2] + "|" + s[2..3] + "|" + s[3..] + "|" + s[5..]);    // at the borders: allowed
+    cut := s[0..1];
+    io.print(cut);
+}

@@ -1,0 +1,95 @@
+// Slice 7: what the checker refuses.
+import io;
+
+// ----- type aliases (§4.4)
+type Loop = Again[];
+type Again = Loop;
+type Transfo = (int) -> int;
+static class Secret { }
+type Exposed = Secret[];
+extern def abs(x: Transfo) -> int;
+type Nothing = (Null) -> int;
+
+// ----- constants (§5.2)
+const A: int = B + 1;
+const B: int = A;
+const C: int = 1 / 0;
+const D: int[] = [1];
+const E: int = twice(1);
+const F: int = 9223372036854775807 + 1;
+const G: int = 1 << 64;
+const H: char = char(55296);
+const I: byte = 250 + 10;
+const J: str = "x" * -1;
+const K: str = "abcdefgh" * 1000000;
+const L: Transfo = twice;
+const M: int = int(1e300);
+
+// ----- global variables (§12.4): a value computed before main may read globals and call
+// functions (t58_global_values); a repeat count stays checked.
+counter: int = 5;
+negative: int[] = [0] * -2;
+
+class Hero { }
+
+// ----- enumerations (§4.7)
+enum Suit { hearts, Spades, Spades, Clubs = 1, Diamonds = 9223372036854775807, Joker }
+enum Other { First }
+static enum Hidden { One }
+def reveal() -> Hidden { return Hidden.One; }
+extern def put(s: Suit) -> i32;
+
+def twice(x: int) -> int { return x * 2; }
+
+def main() {
+    A = 3;
+    const LOCAL: int = LOCAL;
+    q := 3 * "a";
+    r := "a" * "b";
+    s := [1] * 2.0;
+    w := Suit;
+    z := Suit.Nope;
+    y := Suit.values();
+    v := Suit.from_int("1");
+    if (Suit.Spades == 1) {}
+    if (Suit.Spades == Other.First) {}
+    if (Suit.Spades < Suit.Clubs) {}
+    n := Suit.Spades + 1;
+    k := Suit(1);
+    io.print(str(Transfo));
+
+    // ----- function values (§8.2)
+    f: Transfo = twice;
+    g: (int) -> bool = twice;
+    h := abs;
+    if (f == twice) {}
+    f(1, 2);
+    f("a");
+    counter(3);
+    o: Transfo? = null;
+    o(4);
+    t := main();
+    Transfo = twice;
+
+    // ----- repetition (§7.2)
+    same := [Hero()] * 2;
+    rows := [[0]] * 2;
+    nulls: Hero?[] = [null] * 4;
+    rows *= 2;
+
+    // ----- dictionaries (§4.5)
+    e := {};
+    bad: {float: int} = {};
+    worse := {[1]: 2};
+    none := {"a": null};
+    d := {"a": 1};
+    d[1] = 2;
+    d.get();
+    d.pop("a");
+    if ({"a": [StrBuilder()]} == {"a": [StrBuilder()]}) {}
+    x := d.len();
+    d.len = 3;
+    u := d["a"] + "x";
+    res: {str: int!} = {};
+    nul: {str: Null} = {};
+}

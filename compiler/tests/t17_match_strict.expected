@@ -1,0 +1,11 @@
+error: this else is never reached: every case is already handled (mfox doc enums)
+  --> tests/t17_match_strict.mfox:10:9
+   |
+10 |         else => {}
+   |         ^^^^ remove it
+error: match branches never fall through; this break exits the enclosing loop
+  --> tests/t17_match_strict.mfox:14:25
+   |
+14 |             Light.On => break;
+   |                         ^^^^^^ remove it if the loop must go on
+[exit code: 1]

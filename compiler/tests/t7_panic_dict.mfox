@@ -1,0 +1,7 @@
+// d[k] with an absent key panics (§4.5).
+import io;
+def main() {
+    d := {"Ayla": 85};
+    io.print(str(d["Ayla"]));
+    n := d["Bran"];
+}

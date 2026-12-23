@@ -1,0 +1,110 @@
+// Readonly views (§4.9): a T[] or a {K: V} given as readonly T[] or readonly {K: V} is the same
+// array, not a copy; it can be read and walked, never changed. Readonly goes through the arrays,
+// dictionaries and objects it holds. t.copy() gives a copy that can change (its objects stay views).
+import io;
+import os;
+import random;
+
+class Animal {
+    def cry(readonly self) -> str { return "..."; }
+}
+class Dog(Animal) {
+    def cry(readonly self) -> str { return "woof"; }
+}
+
+class Account {
+    __log: str[] = [];
+    __grid: int[][] = [[1, 2], [3]];
+    def add(self, s: str) { self.__log.push(s); }
+    def log(self) -> readonly str[] { return self.__log; }          // no copy
+    def grid(self) -> readonly int[][] { return self.__grid; }
+}
+
+class Point {
+    x: int;
+    def __init__(self, x: int) { self.x = x; }
+}
+
+def total(t: readonly int[]) -> int {                                // a promise: t is only read
+    s := 0;
+    for (x in t) s += x;
+    return s;
+}
+
+def cries(t: readonly Animal[]) -> str {                             // a Dog[] is accepted
+    parts: str[] = [];
+    for (a in t) parts.push(a.cry());
+    return ", ".join(parts);
+}
+
+def names(d: readonly {str: Animal}) -> str {                        // values: Animal or narrower
+    keys := d.keys();
+    keys.sort();
+    return "/".join(keys);
+}
+
+def first[T](t: readonly T[]) -> T { return t[0]; }                // T: a view of the cells
+
+def main() {
+    a := Account();
+    a.add("open");
+    log := a.log();
+    a.add("pay");                                                   // the view sees the change
+    io.print(f"{log.len} {log[1]} {log} {log.contains("pay")} {log.find("open") ?? -1}");
+    io.print(f"slice: {log[1..]} joined: {"+".join(log)}");
+
+    g := a.grid();
+    io.print(f"grid: {g} {g[0]} {g[0][1]} {total(g[0])}");
+    mine := g.copy();                                               // through the inner arrays
+    mine[0].push(9);
+    mine.push([4]);
+    io.print(f"copy: {mine}, original: {a.grid()}");
+
+    dogs := [Dog(), Dog()];
+    io.print(cries(dogs));
+    pets: {str: Dog} = {"rex": Dog(), "ace": Dog()};
+    io.print(names(pets));
+
+    // readonly goes into objects: their fields are read, never assigned
+    pts: readonly Point[] = [Point(1)];
+    io.print(str(pts[0].x));
+
+    // copy: the objects are shared, an array present twice stays one array
+    row := [7];
+    twice: readonly int[][] = [row, row];
+    c := twice.copy();
+    c[0].push(8);
+    io.print(f"{twice} {c} {c[1]}");
+
+    d: readonly {str: str[]} = {"a": ["x"]};
+    d2 := d.copy();
+    d2["a"].push("y");
+    d2["b"] = [];
+    io.print(f"{d} {d2} {d.get("a") ?? []} {d["a"].len}");
+
+    maybe: readonly int[]?[] = [null, [1]];
+    m2 := maybe.copy();
+    if (x := m2[1]) x.push(2);
+    io.print(f"{maybe} {m2}");
+
+    // a view and an array: + gives a new array that can change
+    sum := log + ["close"];
+    sum.push("end");
+    io.print(f"{sum} {log.len}");
+    views: (readonly int[])[] = [g[0], g[1]];
+    io.print(f"{views} {views.len}");
+
+    // a generic sees views
+    io.print(f"{first(g)} {first([3, 4])}");
+    keep := first([[5]]).copy();
+    keep.push(6);
+    io.print(str(keep));
+
+    // the library takes views where it only reads
+    random.seed(1);
+    io.print(str(log.contains(random.choice(log))));
+    code := os.run(["true"]) catch -1;
+    io.print(f"os.run: {code}");
+    e: readonly int[] = [];
+    io.print(f"{e} {e == []} {log == ["open", "pay"]}");
+}

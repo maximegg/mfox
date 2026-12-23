@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{doc_title}}</title>
+<meta name="claude:search" content="{{meta}}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f3ece8);--soft:light-dark(#5b5550,#b9aea8);--line:light-dark(#e6e1dd,#2e2420);--acc:#ff4a1c;--accink:light-dark(#d23a10,#ff6a42);--code:light-dark(#f6f3f1,#1d1512);--side:light-dark(#faf8f7,#170f0d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--accink);text-underline-offset:3px}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:10px max(16px,3vw);background:#111;color:#fff;border-bottom:4px solid var(--acc)}
+header .logo{font:800 28px/1 "Sofia Sans Condensed",sans-serif;color:#fff;text-decoration:none;letter-spacing:.5px}
+header .logo span{color:var(--acc)}
+header .ver{font-size:13px;color:#bbb}
+header .lang{font-size:13px;color:#bbb;text-decoration:none;border:1px solid #555;border-radius:4px;padding:2px 7px}
+header .lang:hover{color:#fff;border-color:#bbb}
+#q{margin-left:auto;width:min(340px,50vw);font:16px "Instrument Sans",sans-serif;padding:9px 12px;border-radius:6px;border:1px solid #444;background:#222;color:#fff}
+#q:focus{outline:2px solid var(--acc);outline-offset:1px}
+.wrap{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1240px;margin:0 auto}
+nav{position:sticky;top:62px;align-self:start;height:calc(100vh - 62px);overflow-y:auto;padding:22px 18px 40px;background:var(--side);border-right:1px solid var(--line)}
+nav h4{font:800 17px/1.1 "Sofia Sans Condensed",sans-serif;margin:20px 0 6px;color:var(--ink)}
+nav h4:first-child{margin-top:0}
+nav a{display:block;padding:5px 8px;border-radius:5px;color:var(--soft);text-decoration:none;font-size:15px}
+nav a:hover{color:var(--ink);background:var(--line)}
+nav a.cur{color:var(--ink);background:light-dark(#ffe4dc,#3a1a10);font-weight:600}
+main{padding:28px max(16px,4vw) 80px;max-width:900px}
+section{display:none}section.shown{display:block}
+h1{font:800 clamp(36px,5vw,52px)/1.05 "Sofia Sans Condensed",sans-serif;margin:8px 0 22px}
+h2{font:800 30px/1.1 "Sofia Sans Condensed",sans-serif;margin:44px 0 12px;padding-top:12px;border-top:3px solid var(--ink)}
+h3{font:600 19px/1.3 "Instrument Sans",sans-serif;margin:30px 0 8px}
+p,li{max-width:70ch}
+li{margin:4px 0}
+code{font:14.5px/1.5 "JetBrains Mono",monospace;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{position:relative;background:var(--code);border-left:4px solid var(--acc);padding:16px 18px;border-radius:0 6px 6px 0;overflow-x:auto;margin:16px 0}
+pre code{background:none;padding:0;overflow-wrap:normal;white-space:pre;font-size:14px}
+pre.out,pre.sh,pre.txt{border-left-color:var(--soft)}
+pre[data-l]::before{content:attr(data-l);display:block;font:600 12.5px "Instrument Sans",sans-serif;color:var(--soft);margin-bottom:6px}
+pre .cp{position:absolute;top:8px;right:8px;font:600 13px "Instrument Sans",sans-serif;padding:6px 11px;min-height:32px;border-radius:5px;border:1px solid var(--line);background:var(--bg);color:var(--soft);cursor:pointer}
+pre .cp:hover,pre .cp:focus-visible{color:var(--ink);border-color:var(--acc)}
+.k{color:light-dark(#c2185b,#ff7aa8);font-weight:600}.t{color:light-dark(#0b6e99,#6cc6f0)}.s{color:light-dark(#2e7d32,#9ad27f)}.n{color:light-dark(#b35c00,#ffb46b)}.c{color:var(--soft);font-style:italic}.i{color:var(--accink)}
+.scroll{overflow-x:auto;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px}
+td{border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}
+aside.note{border:1px solid var(--line);border-left:4px solid var(--acc);padding:12px 16px;margin:16px 0;border-radius:0 6px 6px 0}
+#home h1{font-size:clamp(44px,8vw,84px);margin-bottom:10px}
+#home h1::after{content:"";display:block;width:120px;height:10px;background:var(--acc);margin-top:16px}
+#home > p:first-of-type{font-size:19px;max-width:62ch}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:56px;padding-top:18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.pager a{text-decoration:none;font-weight:600;padding:10px 0}
+#res{display:none}#res.on{display:block}
+#res h1{font-size:36px}
+#res a.r{display:block;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
+#res a.r b{color:var(--accink)}
+#res a.r small{display:block;color:var(--soft);font-size:14px}
+#menu{display:none}
+@media(max-width:900px){
+ .wrap{grid-template-columns:minmax(0,1fr)}
+ nav{display:none;position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
+ nav.open{display:block}
+ #menu{display:block;font:600 15px "Instrument Sans",sans-serif;background:#222;color:#fff;border:1px solid #444;border-radius:6px;padding:9px 12px;min-height:44px;cursor:pointer}
+ #q{width:auto;flex:1}
+ header .ver{display:none}
+}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft);font-size:12.5px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <button id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="logo" href="#home">m<span>fox</span></a>
+  <span class="ver">{{ver_label}} <!--VERSION--></span>
+  <a class="lang" id="lang" href="{{other_file}}" hreflang="{{other_lang}}">{{other_label}}</a>
+  <input id="q" type="search" placeholder="{{search}}" aria-label="{{search_label}}">
+</header>
+<div class="wrap">
+  <nav id="nav" aria-label="{{toc}}"></nav>
+  <main id="main">
+<div id="res"><h1>{{results}}</h1><div id="list"></div></div>
+<!--SECTIONS-->
+  </main>
+</div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const secs = [...document.querySelectorAll('main section')];
+const nav = $('#nav');
+
+// Table of contents, by group
+let g = '', h = '';
+for (const s of secs) {
+  if (s.dataset.group !== g) { g = s.dataset.group; h += `<h4>${g}</h4>`; }
+  h += `<a href="#${s.id}" data-id="${s.id}">${s.dataset.title}</a>`;
+}
+nav.innerHTML = h;
+
+// Previous / next
+secs.forEach((s, i) => {
+  const p = secs[i - 1], n = secs[i + 1];
+  const d = document.createElement('div');
+  d.className = 'pager';
+  d.innerHTML = (p ? `<a href="#${p.id}">← ${p.dataset.title}</a>` : '<span></span>') + (n ? `<a href="#${n.id}">${n.dataset.title} →</a>` : '');
+  s.append(d);
+});
+
+// mfox syntax highlighting
+const KW = new Set('if else while for in return break continue match try catch is def class enum type const static extern readonly sealed interface import yield from as self super true false null'.split(' '));
+const TY = new Set('int float bool char byte str Null ptr cstr i8 i16 i32 i64 u8 u16 u32 u64 usize f32 f64 Self'.split(' '));
+const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function highlight(src) {
+  const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|((?:\bf)?"""[\s\S]*?\n[ \t]*"""|(?:\bf)?"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+')|(\b0[xX][\dA-Fa-f_]+\b|\b\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|([A-Za-z_]\w*)/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const [t] = m;
+    if (m[1]) out += `<span class="c">${esc(t)}</span>`;
+    else if (m[2]) out += `<span class="s">${esc(t)}</span>`;
+    else if (m[3]) out += `<span class="n">${esc(t)}</span>`;
+    else if (KW.has(t)) out += `<span class="k">${t}</span>`;
+    else if (TY.has(t) || /^[A-Z]/.test(t)) out += `<span class="t">${t}</span>`;
+    else out += t;
+    last = re.lastIndex;
+  }
+  return out + esc(src.slice(last));
+}
+for (const c of document.querySelectorAll('pre[data-lang=mfox] code')) c.innerHTML = highlight(c.textContent);
+
+// Copy buttons
+for (const p of document.querySelectorAll('pre.code, pre.sh')) {
+  const b = document.createElement('button');
+  b.className = 'cp'; b.type = 'button'; b.textContent = '{{copy}}';
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(p.querySelector('code').textContent); b.textContent = '{{copied}}'; }
+    catch { b.textContent = '{{copy_failed}}'; }
+    setTimeout(() => b.textContent = '{{copy}}', 1500);
+  });
+  p.append(b);
+}
+
+// Navigation by #anchor
+function show() {
+  const id = decodeURIComponent(location.hash.slice(1)) || 'home';
+  if (id.startsWith('q=')) {            // #q=word: opens the search (mfox doc with a topic)
+    $('#q').value = id.slice(2);
+    $('#q').dispatchEvent(new Event('input'));
+    return;
+  }
+  let target = document.getElementById(id);
+  let sec = target && (target.tagName === 'SECTION' ? target : target.closest('section'));
+  if (!sec) { sec = secs[0]; target = sec; }
+  $('#res').classList.remove('on');
+  for (const s of secs) s.classList.toggle('shown', s === sec);
+  for (const a of nav.querySelectorAll('a')) a.classList.toggle('cur', a.dataset.id === sec.id);
+  document.title = (sec.id === 'home' ? '' : sec.dataset.title + ' — ') + '{{doc_title}}';
+  nav.classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
+  if (target !== sec) target.scrollIntoView(); else window.scrollTo(0, 0);
+}
+addEventListener('hashchange', show);
+$('#lang').addEventListener('click', e => { e.preventDefault(); location.href = $('#lang').getAttribute('href') + location.hash; });
+show();
+
+$('#menu').addEventListener('click', () => {
+  const o = nav.classList.toggle('open');
+  $('#menu').setAttribute('aria-expanded', String(o));
+});
+
+// Full-text search
+const index = secs.map(s => ({ id: s.id, title: s.dataset.title, text: s.textContent.replace(/\s+/g, ' ') }));
+const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+$('#q').addEventListener('input', e => {
+  const q = plain(e.target.value.trim());
+  if (q.length < 2) {
+    if (location.hash.startsWith('#q=')) history.replaceState(null, '', location.pathname);
+    show(); return;
+  }
+  const res = [];
+  for (const x of index) {
+    const t = plain(x.text), k = t.indexOf(q);
+    if (k < 0 && !plain(x.title).includes(q)) continue;
+    const start = Math.max(0, k - 60);
+    const excerpt = k < 0 ? x.text.slice(0, 120) : x.text.slice(start, k + q.length + 80);
+    res.push({ x, excerpt, score: (plain(x.title).includes(q) ? 0 : 1) });
+  }
+  res.sort((a, b) => a.score - b.score);
+  for (const s of secs) s.classList.remove('shown');
+  $('#res').classList.add('on');
+  const list = $('#list');
+  list.textContent = '';
+  if (!res.length) { list.textContent = '{{no_results}}'; return; }
+  for (const r of res) {
+    const a = document.createElement('a');
+    a.className = 'r'; a.href = '#' + r.x.id;
+    const b = document.createElement('b'); b.textContent = r.x.title;
+    const sm = document.createElement('small'); sm.textContent = '… ' + r.excerpt + ' …';
+    a.append(b, sm);
+    a.addEventListener('click', () => { e.target.value = ''; });
+    list.append(a);
+  }
+});
+if (location.hash.startsWith('#q=')) show();   // the search is ready now
+}
+</script>
+</body>
+</html>

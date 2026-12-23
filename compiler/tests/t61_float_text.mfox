@@ -1,0 +1,68 @@
+// The text of a float (§4.1): the shortest that gives back the same number. Frozen: the expected
+// output was made by the earlier way of computing it (one printf and one strtod per precision, up
+// to 17), and the exact computation of 0.7.1 gives the same text for every value.
+// no stress
+import io;
+import math;
+
+static state: int = 88172645463325252;
+
+// xorshift64: the same bits on every run
+def next() -> int {
+    x := state;
+    x = x ^ (x << 13);
+    x = x ^ ((x >> 7) & 0x01FFFFFFFFFFFFFF);
+    x = x ^ (x << 17);
+    state = x;
+    return x;
+}
+
+// Two sums of the bytes of the texts, modulo primes: they never overflow.
+static h1: int = 0;
+static h2: int = 0;
+static count: int = 0;
+
+def add(x: float) {
+    for (b in str(x).bytes()) {
+        h1 = (h1 * 31 + int(b)) % 1000000007;
+        h2 = (h2 * 131 + int(b)) % 998244353;
+    }
+    count += 1;
+}
+
+def main() {
+    // a few texts, to read
+    shown: float[] = [0.1, 0.2 + 0.1, 1.0 / 3.0, 2.0 / 3.0, 100.0, 1e15, 1e16, 123456789012345678.0, 1e-4, 1e-5,
+                      5e-324, 2.2250738585072014e-308, 2.225073858507201e-308, 1.7976931348623157e308, -0.0,
+                      9007199254740993.0, 0.30000000000000004, 4.35, 2.675, 1e23, 8.41e21, 5e-310];
+    for (x in shown) io.print(str(x));
+    for (k in 0..120) io.print(str(float.from_bits(next())));
+    for (e in -1074..1024) {
+        if (e % 97 == 0) io.print(str(math.pow(2.0, float(e))));
+    }
+
+    // many texts, summed: random bits (every exponent), powers of two and their neighbours (the
+    // interval below a power of two is half the one above), powers of ten, short decimals
+    for (k in 0..250000) add(float.from_bits(next()));
+    for (e in -1074..1024) {
+        p := math.pow(2.0, float(e));
+        add(p);
+        add(float.from_bits(p.to_bits() - 1));
+        add(float.from_bits(p.to_bits() + 1));
+        add(p * 3.0);
+    }
+    for (e in -323..309) {
+        p := math.pow(10.0, float(e));
+        add(p);
+        add(float.from_bits(p.to_bits() - 1));
+        add(float.from_bits(p.to_bits() + 1));
+    }
+    for (k in 1..60000) {
+        add(float(k));
+        add(float(k) * 0.1);
+        add(float(k) * 0.37);
+        add(1.0 / float(k));
+    }
+    for (k in 0..50000) add(float.from_bits(next() & 0x000FFFFFFFFFFFFF));      // subnormals
+    io.print(f"{count} texts: {h1} {h2}");
+}

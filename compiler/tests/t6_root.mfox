@@ -1,0 +1,9 @@
+// options: --root tests/jeu
+// Slice 6: --root chooses the root of the project (§12.1, §16.1): imports are searched from it,
+// then in the standard library.
+import outils;
+import io;
+
+def main() {
+    io.print(outils.encadrer("racine"));
+}

@@ -1,0 +1,3 @@
+waiting
+tests/t68_shared_deadlock_receive.mfox:24:18: panic: deadlock: every thread is waiting (on a channel, a thread or a Shared), so this receive would wait forever
+[exit code: 101]

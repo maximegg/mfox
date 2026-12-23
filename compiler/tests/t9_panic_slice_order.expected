@@ -1,0 +1,3 @@
+before
+tests/t9_panic_slice_order.mfox:7:18: panic: slice [2..1]: the start is after the end
+[exit code: 101]

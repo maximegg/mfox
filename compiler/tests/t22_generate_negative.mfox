@@ -1,0 +1,5 @@
+// array.generate with a negative length: panic (§4.2).
+def main() {
+    n := -1;
+    t := array.generate(n, def(k: int) => k);
+}

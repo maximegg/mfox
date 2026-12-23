@@ -1,0 +1,10 @@
+// f"…" (§7.7): what the lexer and the parser refuse.
+import io;
+
+def main() {
+    x := 1;
+    io.print(f"a } b");
+    io.print(f"{}");
+    io.print(f"{x := 2}");
+    io.print(f"{x");
+}

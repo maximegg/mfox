@@ -1,0 +1,2 @@
+import cyclebad.class_a;
+class B(class_a.A) {}

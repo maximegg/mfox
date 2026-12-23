@@ -1,0 +1,2 @@
+tests/t1_panic_conversion.mfox:4:12: panic: impossible conversion: this float does not fit in an int
+[exit code: 101]

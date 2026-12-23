@@ -1,0 +1,3 @@
+closed twice
+tests/t49_panic_closed.mfox:11:5: panic: w.print: /dev/null is closed
+[exit code: 101]

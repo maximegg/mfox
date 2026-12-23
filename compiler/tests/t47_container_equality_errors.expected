@@ -1,0 +1,56 @@
+error: '==' compares two T[] cell by cell, and does not compare two T
+ --> tests/t47_container_equality_errors.mfox:9:49
+  |
+9 | def cells[T](a: T[], b: T[]) -> bool { return a == b; }
+  |                                                 ^^ constrain it: [T: Equatable] (mfox doc interfaces)
+error: '==' compares two StrBuilder[] cell by cell, and does not compare two StrBuilder
+  --> tests/t47_container_equality_errors.mfox:12:25
+   |
+12 |     a := [StrBuilder()] == [StrBuilder()];
+   |                         ^^ compare their texts: 'str(a) == str(b)' (mfox doc ref-types)
+error: '!=' compares two ((int) -> int)[] cell by cell, and does not compare two (int) -> int
+  --> tests/t47_container_equality_errors.mfox:13:14
+   |
+13 |     b := [f] != [f];
+   |              ^^ two functions are not compared
+error: '==' compares two {str: StrBuilder[]} cell by cell, and does not compare two StrBuilder
+  --> tests/t47_container_equality_errors.mfox:14:32
+   |
+14 |     c := {"k": [StrBuilder()]} == {"k": []};
+   |                                ^^ compare their texts: 'str(a) == str(b)' (mfox doc ref-types)
+error: array cell: expected an int, but this value has type str
+  --> tests/t47_container_equality_errors.mfox:15:18
+   |
+15 |     d := [1] == ["1"];
+   |                  ^^^
+error: an int[] cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t47_container_equality_errors.mfox:16:11
+   |
+16 |     e := {[1]: "one"};
+   |           ^^^ an array or a dictionary is never Hashable: changed after serving as a key, it would break the dictionary (mfox doc interfaces)
+error: a {str: int} cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t47_container_equality_errors.mfox:17:9
+   |
+17 |     g: {{str: int}: int} = {};
+   |         ^^^^^^^^^^ an array or a dictionary is never Hashable: changed after serving as a key, it would break the dictionary (mfox doc interfaces)
+error: float[] is not Equatable
+  --> tests/t47_container_equality_errors.mfox:18:10
+   |
+18 |     h := same([1.5], [1.5]);
+   |          ^^^^ T of same is constrained by Equatable (mfox doc interfaces)
+error: Plain[] is not Equatable
+  --> tests/t47_container_equality_errors.mfox:19:10
+   |
+19 |     i := same([Plain()], [Plain()]);
+   |          ^^^^ T of same is constrained by Equatable (mfox doc interfaces)
+error: t.contains(x) compares two cells with ==, which does not compare two ((int) -> int)[]
+  --> tests/t47_container_equality_errors.mfox:20:10
+   |
+20 |     j := [[f]].contains([f]);
+   |          ^^^^^^^^^^^^^^^^^^^ two functions are not compared
+error: a (x: int, t: int[]) cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t47_container_equality_errors.mfox:21:11
+   |
+21 |     k := {(x: 1, t: [1]): 1};
+   |           ^^^^^^^^^^^^^^ its field int[] is not a key: an array or a dictionary is never Hashable: changed after serving as a key, it would break the dictionary (mfox doc interfaces)
+[exit code: 1]

@@ -1,0 +1,41 @@
+error: the parameters of a function type are never named (mfox doc ref-types)
+ --> tests/t19_tuples_syntax.mfox:2:27
+  |
+2 | def f(g: (q: int, r: int) -> int) {}                   // the parameters of a function type are never named
+  |                           ^^ a function that takes a tuple is written with two pairs of parentheses: '((q: int, r: int)) -> int'
+error: every field of a tuple has a name (mfox doc collections)
+ --> tests/t19_tuples_syntax.mfox:3:19
+  |
+3 | def h(x: (q: int, int)) {}                             // a field without a name
+  |                   ^^^ write 'name: type' for each field
+error: a tuple has at least two fields (mfox doc collections)
+ --> tests/t19_tuples_syntax.mfox:4:10
+  |
+4 | def k(x: (q: int)) {}                                  // a single field
+  |          ^^^^^^^^ use the type of the field itself
+error: a destructuring cannot initialize a for: the step could not update both variables (mfox doc collections)
+ --> tests/t19_tuples_syntax.mfox:8:10
+  |
+8 |     for (g, h := (1, 2); g < 3; g += 1) {}     // not in the initialization of a for
+  |          ^^^^^^^^^^^^^^ destructure before the for, or use a while
+error: in a named tuple, every field has a name (mfox doc collections)
+  --> tests/t19_tuples_syntax.mfox:12:17
+   |
+12 |     a := (q: 1, 2);
+   |                 ^ write 'name: value' for each field, or no name at all
+error: a tuple cannot mix named and unnamed fields (mfox doc collections)
+  --> tests/t19_tuples_syntax.mfox:13:14
+   |
+13 |     b := (1, r: 2);
+   |              ^ name every field, or none
+error: expected ':=' or '=', found ';'
+  --> tests/t19_tuples_syntax.mfox:14:9
+   |
+14 |     c, d;
+   |         ^
+error: cannot assign a value to a tuple
+  --> tests/t19_tuples_syntax.mfox:20:5
+   |
+20 |     (c, d) = (d, c);                            // a destructuring has no parentheses
+   |     ^^^^^^ a destructuring has no parentheses: write 'a, b = …' (mfox doc collections)
+[exit code: 1]

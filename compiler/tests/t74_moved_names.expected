@@ -1,0 +1,51 @@
+error: 'os.getenv' was renamed 'os.get_env' (mfox doc std-os)
+ --> tests/t74_moved_names.mfox:6:16
+  |
+6 | from os import getenv, realpath;
+  |                ^^^^^^ write 'from os import get_env'
+error: 'os.realpath' was renamed 'os.real_path': it returns a str!, an error when impossible (mfox doc std-os)
+ --> tests/t74_moved_names.mfox:6:24
+  |
+6 | from os import getenv, realpath;
+  |                        ^^^^^^^^ write 'from os import real_path'
+error: 'io.read_lines' was removed: read the file, then cut it into lines (mfox doc std-io)
+ --> tests/t74_moved_names.mfox:7:16
+  |
+7 | from io import read_lines, args;
+  |                ^^^^^^^^^^ import read_file, then write '(try read_file(path)).lines()'
+error: 'io.args' moved to the os module (mfox doc std-os)
+ --> tests/t74_moved_names.mfox:7:28
+  |
+7 | from io import read_lines, args;
+  |                            ^^^^ write 'from os import args'
+error: 'math.close' was renamed 'math.is_close' (mfox doc std-math)
+ --> tests/t74_moved_names.mfox:8:18
+  |
+8 | from math import close;
+  |                  ^^^^^ write 'from math import is_close'
+error: 'os.getenv' was renamed 'os.get_env' (mfox doc std-os)
+  --> tests/t74_moved_names.mfox:11:13
+   |
+11 |     a := os.getenv("HOME");
+   |             ^^^^^^ write 'os.get_env(name)'
+error: 'os.realpath' was renamed 'os.real_path': it returns a str!, an error when impossible (mfox doc std-os)
+  --> tests/t74_moved_names.mfox:12:13
+   |
+12 |     b := os.realpath(".");
+   |             ^^^^^^^^ write 'os.real_path(path)'
+error: 'io.args' moved to the os module (mfox doc std-os)
+  --> tests/t74_moved_names.mfox:13:13
+   |
+13 |     c := io.args();
+   |             ^^^^ write 'os.args()', with 'import os;'
+error: 'math.close' was renamed 'math.is_close' (mfox doc std-math)
+  --> tests/t74_moved_names.mfox:14:15
+   |
+14 |     d := math.close(1.0, 1.0);
+   |               ^^^^^ write 'math.is_close(a, b)'
+error: 'io.read_lines' was removed: read the file, then cut it into lines (mfox doc std-io)
+  --> tests/t74_moved_names.mfox:15:13
+   |
+15 |     e := io.read_lines("x");
+   |             ^^^^^^^^^^ write '(try io.read_file(path)).lines()'
+[exit code: 1]

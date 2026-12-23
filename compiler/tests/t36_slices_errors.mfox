@@ -1,0 +1,16 @@
+// Slices (§7.6): on an array or a str only (not a dictionary, an int or a T?), int bounds; the old
+// .slice gives its message on an array and on a str.
+def main() {
+    d := {1: "a"};
+    x := d[0..1];
+    n := 5;
+    y := n[0..1];
+    o: str? = null;
+    z := o[0..1];
+    s := "abc";
+    w := s[1.5..];
+    t := [1, 2];
+    v := t[..'c'];
+    a := s.slice(0, 1);
+    b := t.slice(0, 1);
+}

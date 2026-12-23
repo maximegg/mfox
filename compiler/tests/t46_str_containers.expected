@@ -1,0 +1,25 @@
+[1, 2, 3]
+{"a": 1, "b": 2}
+(q: 3, r: 1)
+[[1, 2], []]
+[] {}
+{1: [(x: 1.5, name: "p")], 2: []}
+{"a": 2, "m": 3, "z": 4}
+["a", "b, c", ""]
+[""] []
+['x', '\n', '\'', '"', '\\']
+["say \"hi\"", "back\\slash", "two\nlines", "tab\tend", "nul\0", "esc\u{1b}[0m", "del\u{7f}"]
+["hi", "é ü 😀"]
+["a�b"]
+["built \"x\""]
+[1, null, 3]
+["a", null]
+[Hearts, Spades] [card 1, card 12]
+[card 5, null]
+[0.1, 2.0, nan, -inf] [0, 255] [true, false]
+(name: "Zoé", age: 3, tags: ["x"], best: (rank: 1, suit: Spades))
+t = [1, 2, 3], d = {"a": 2, "m": 3, "z": 4}
+[           [1, 2, 3]] [[1, 2, 3]   ] [  (a: 1, b: 2)  ]
+[1, 2, 3] {"k": ['v']}(x: 1, y: 2)
+<[1, 2, 3]> <{"a": [1]}> <(p: "q", r: 's')>
+[spoiled]

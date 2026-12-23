@@ -1,0 +1,2 @@
+tests/t3_panic_byte_conversion.mfox:4:16: panic: impossible conversion: this number does not fit in a byte (0 to 255)
+[exit code: 101]

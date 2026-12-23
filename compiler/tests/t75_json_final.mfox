@@ -1,0 +1,17 @@
+// The values of json (JNull, JBool, JInt, JFloat, JStr, JArr, JObj) are not extended outside lib/,
+// so that they may gain methods (§13.4); Json is sealed; json.MAX_DEPTH is private to
+// json. JsonError, an error, is still extended (frozen, §11.1).
+import io;
+import json;
+
+class MyInt(json.JInt) { def __init__(self) { super.__init__(1); } }
+class MyArr(json.JArr) { def __init__(self) { super.__init__([]); } }
+class MyNull(json.JNull) {}
+class MyJson(json.Json) {}
+class MyError(json.JsonError) {
+    def __init__(self) { super.__init__("m", "t", 1, 1); }
+}
+
+def main() {
+    io.print(json.MAX_DEPTH);
+}

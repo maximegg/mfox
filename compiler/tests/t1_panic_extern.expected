@@ -1,0 +1,2 @@
+tests/t1_panic_extern.mfox:4:16: panic: value out of the range of i32 (argument 1 of abs)
+[exit code: 101]

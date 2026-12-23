@@ -1,0 +1,91 @@
+error: there is no method 'slice': use t[a..b]
+ --> tests/t9_errors.mfox:3:12
+  |
+3 |     a := s.slice(1);
+  |            ^^^^^ t[a..b], t[a..] or t[..b] (mfox doc collections)
+error: bound of the slice: expected an int, but this value has type str
+ --> tests/t9_errors.mfox:4:12
+  |
+4 |     c := s["1"..2];
+  |            ^^^
+error: argument of find: expected a str, but this value has type char
+ --> tests/t9_errors.mfox:5:17
+  |
+5 |     d := s.find('x');
+  |                 ^^^ no implicit conversion: write str(…) (mfox doc ref-types)
+error: split takes a single argument: s.split(separator)
+ --> tests/t9_errors.mfox:6:10
+  |
+6 |     e := s.split();
+  |          ^^^^^^^^^
+error: argument of join: expected a readonly str[], but this value has type str
+ --> tests/t9_errors.mfox:7:19
+  |
+7 |     g := ",".join("a");
+  |                   ^^^
+error: array cell: expected a str, but this value has type int
+ --> tests/t9_errors.mfox:8:20
+  |
+8 |     h := ",".join([1, 2]);
+  |                    ^ no implicit conversion: write str(…) (mfox doc ref-types)
+error: array cell: expected a str, but this value has type int
+ --> tests/t9_errors.mfox:8:23
+  |
+8 |     h := ",".join([1, 2]);
+  |                       ^ no implicit conversion: write str(…) (mfox doc ref-types)
+error: to_int takes no argument: s.to_int()
+ --> tests/t9_errors.mfox:9:10
+  |
+9 |     i := s.to_int(10);
+  |          ^^^^^^^^^^^^
+error: there is no method 'slice': use t[a..b]
+  --> tests/t9_errors.mfox:10:12
+   |
+10 |     j := s.slice;
+   |            ^^^^^ t[a..b], t[a..] or t[..b] (mfox doc collections)
+error: the type str is only used to call str.from_bytes(…) and str.from_chars(…)
+  --> tests/t9_errors.mfox:11:10
+   |
+11 |     k := str.from_bytes;
+   |          ^^^^^^^^^^^^^^ write 'str.from_bytes(bytes)'
+error: type str has no static method 'from_cstr'
+  --> tests/t9_errors.mfox:12:14
+   |
+12 |     l := str.from_cstr(s);
+   |              ^^^^^^^^^ the operations on a str are called on a value: s.find(x)
+error: argument of from_bytes: expected a readonly byte[], but this value has type str
+  --> tests/t9_errors.mfox:13:25
+   |
+13 |     m := str.from_bytes(s);
+   |                         ^
+error: type str has no method 'reverse'
+  --> tests/t9_errors.mfox:14:12
+   |
+14 |     o := s.reverse();
+   |            ^^^^^^^ a str has .len, s[a..b], .find(x), .contains(x), .starts_with(p), .ends_with(p), .split(sep), .join(parts), .trim(), .replace(old, new), .lines(), .lower(), .upper(), .to_int(), .to_float(), .bytes() and .chars() (mfox doc ref-types)
+error: this value has type int? and can be null
+  --> tests/t9_errors.mfox:15:14
+   |
+15 |     p: int = s.find("x");
+   |              ^^^^^^^^^^^ check '!= null' first: then it is a T (mfox doc null)
+error: this value has type int!; handle the error before using its value
+  --> tests/t9_errors.mfox:16:14
+   |
+16 |     q: int = s.to_int();
+   |              ^^^^^^^^^^ handle it with try, catch or 'is Error' (mfox doc errors)
+error: type int has no method 'to_int'
+  --> tests/t9_errors.mfox:17:12
+   |
+17 |     r := n.to_int();
+   |            ^^^^^^ an int has .checked_add(b), .checked_sub(b), .checked_mul(b), .checked_div(b), .checked_neg() and .checked_abs(), which give null instead of a panic (mfox doc ref-types)
+warning: the result (int!) is not used: if it is an error, the program will panic (mfox doc errors)
+  --> tests/t9_errors.mfox:18:5
+   |
+18 |     s.to_int();
+   |     ^^^^^^^^^^ handle it (try, catch, 'is Error') or ignore it deliberately: '… catch null;'
+error: type byte[] has no method 'join'
+  --> tests/t9_errors.mfox:19:12
+   |
+19 |     t := b.join(",");
+   |            ^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+[exit code: 1]

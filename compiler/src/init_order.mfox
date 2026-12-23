@@ -1,0 +1,577 @@
+// The order in which the global variables get their values, before main (§12.4). A value computed
+// at run time (a dynamic global) may read other globals, directly or through the functions it
+// calls: those must have their values first. The analysis is cautious: a method call counts for all
+// its versions (overrides, implementations of an interface method), building an object for its
+// __init__ and the default values of its fields; an operation that may call a special method
+// implicitly (str(x), f"…", a comparison, an operation of a container, a builtin or a function of
+// lib/ given objects) counts for the special methods (__str__, __eq__, __hash__…) of every class
+// found in the types of its operands (their cells, keys, fields, the implementations of an
+// interface, the subclasses). A call through a function value
+// whose target is unknown counts for every function used as a value and every lambda of the
+// program: the only functions such a value can hold. Within these rules the globals are sorted:
+// the modules in their order (each after those it imports), then the order of declaration, each
+// global after those it needs. A cycle is an error that names it: better refuse than run in the
+// wrong order.
+import diag;
+import types;
+import ast;
+import fallible;
+from types import ClassInfo, FunctionInfo, Symbol, SymbolKind, Type, TypeKind;
+from ast import Expr, NameExpr, MemberExpr, CallExpr, LambdaExpr, FStringExpr, TupleExpr, ArrayExpr, DictExpr;
+from ast import UnaryExpr, BinaryExpr, SliceExpr, IfExpr, IsExpr, IndexExpr;
+from ast import Stmt, BlockStmt, FunctionStmt, DestructStmt, VarStmt, ConstStmt, IfStmt, WhileStmt, MatchStmt;
+from ast import ForInStmt, ForStmt, ReturnStmt, AssignStmt, ExprStmt;
+
+// What a body or a value uses: the globals it reads or assigns, the functions it calls (or holds as
+// values), the classes it builds, and whether it calls a function value of unknown target.
+class Uses {
+    name: str;                     // for the messages: "make_map", "Player.__init__", "the defaults of Player"
+    globals: Symbol[] = [];
+    calls: FunctionInfo[] = [];
+    classes: ClassInfo[] = [];
+    unknown: bool = false;
+    stamp: int = 0;                // the search that reached it last
+    def __init__(self, name: str) { self.name = name; }
+}
+
+static def original(s: Symbol) -> Symbol { return s.imported_from ?? s; }
+
+static def is_special_name(n: str) -> bool {
+    return n.len > 4 && n.starts_with("__") && n.ends_with("__") && n != "__init__";
+}
+
+static def function_text(fn: FunctionInfo) -> str {
+    if (fn.lambda_id >= 0 && fn.anonymous) return "the lambda of line " + str(diag.line_of(fn.module.src, fn.f.start));
+    if (c := fn.cls) return c.name.text + "." + fn.f.name.text;
+    return fn.f.name.text;
+}
+
+class Order {
+    classes: ClassInfo[];
+    uses: Uses[] = [];
+    special_by_type: {int: FunctionInfo[]} = {};   // the special methods a type may lead to, by type id
+    values: FunctionInfo[] = [];           // the functions used as values, and the lambdas
+    lambda_of: {int: LambdaExpr} = {};     // a lambda: its expression, by lambda_id
+    cur: Uses = Uses("");
+    stamp: int = 0;
+
+    def __init__(self, classes: ClassInfo[]) { self.classes = classes; }
+
+    // ---------- What a body uses
+
+    def add_global(self, s: Symbol) {
+        o := original(s);
+        if (!self.cur.globals.contains(o)) self.cur.globals.push(o);
+    }
+
+    def add_call(self, fn: FunctionInfo) {
+        if (!self.cur.calls.contains(fn)) self.cur.calls.push(fn);
+    }
+
+    // The special methods an operation on a value of type t may call implicitly.
+    def implicit(self, t: Type?) {
+        if (t == null) return;
+        for (fn in self.special_of(t)) self.add_call(fn);
+    }
+
+    def special_of(self, t: Type) -> FunctionInfo[] {
+        if (known := self.special_by_type.get(t.id)) return known;
+        out: FunctionInfo[] = [];
+        self.special_by_type[t.id] = out;          // a recursive type stops here
+        seen: Type[] = [];
+        self.collect_special(t, out, seen);
+        return out;
+    }
+
+    def collect_special(self, t: Type, out: FunctionInfo[], seen: Type[]) {
+        if (seen.contains(t)) return;
+        seen.push(t);
+        if (e := t.elem) {
+            if (t.kind != TypeKind.Function) self.collect_special(e, out, seen);
+        }
+        if (k := t.key) self.collect_special(k, out, seen);
+        if (t.kind == TypeKind.Tuple) {
+            for (p in t.params) self.collect_special(p, out, seen);
+        }
+        owner: ClassInfo? = null;
+        if (t.kind == TypeKind.Class) owner = t.cls;
+        if (t.kind == TypeKind.Interface) owner = t.iface;
+        if (t.kind == TypeKind.Param) {
+            for (b in t.bounds) self.add_specials(b, out, seen);
+        }
+        if (o := owner) self.add_specials(o, out, seen);
+    }
+
+    // The special methods of the classes that are (or implement) o, and of the types of their fields
+    // (str of an object shows nothing of its fields by itself, but its __str__ is counted anyway).
+    def add_specials(self, o: ClassInfo, out: FunctionInfo[], seen: Type[]) {
+        for (k in self.classes) {
+            below := false;
+            c: ClassInfo? = k;
+            while (c != null) {
+                if (c == o) below = true;
+                c = c.parent;
+            }
+            if (!below && !k.all_ifaces.contains(o)) continue;
+            for (m in k.methods) {
+                if (is_special_name(m.f.name.text) && !out.contains(m)) out.push(m);
+            }
+            for (m in k.defaults) {
+                if (is_special_name(m.f.name.text) && !out.contains(m)) out.push(m);
+            }
+        }
+        if (o.is_interface) {
+            for (m in o.methods) {
+                if (is_special_name(m.f.name.text) && m.f.body != null && !out.contains(m)) out.push(m);
+            }
+        }
+    }
+
+    def expr(self, e: Expr?) {
+        if (e == null) return;
+        if (s := e.sym) {
+            if (s.kind == SymbolKind.Global) self.add_global(s);
+            if (s.kind == SymbolKind.Function) {
+                if (f := s.fn) self.add_call(f);
+            }
+        }
+        if (e is NameExpr) return;
+        if (e is MemberExpr) {
+            self.expr(e.object);
+            self.expr(e.lowered);
+            return;
+        }
+        if (e is CallExpr) {
+            self.call(e);
+            return;
+        }
+        if (e is LambdaExpr) {
+            if (info := e.info) self.add_call(info);      // creating it counts as calling it
+            return;
+        }
+        if (e is FStringExpr) {
+            for (p in e.parts) {
+                self.expr(p.expr);
+                if (x := p.expr) self.implicit(x.value_type);       // __str__
+            }
+            return;
+        }
+        if (e is TupleExpr) {
+            for (x in e.elems) self.expr(x);
+            return;
+        }
+        if (e is ArrayExpr) {
+            for (x in e.elems) self.expr(x);
+            return;
+        }
+        if (e is DictExpr) {
+            for (x in e.keys) {
+                self.expr(x);
+                self.implicit(x.value_type);                         // __hash__, __eq__
+            }
+            for (x in e.values) self.expr(x);
+            return;
+        }
+        if (e is UnaryExpr) {
+            self.expr(e.operand);
+            return;
+        }
+        if (e is BinaryExpr) {
+            self.expr(e.left);
+            self.expr(e.right);
+            self.implicit(e.left.value_type);                        // ==, <… of objects or containers
+            self.implicit(e.right.value_type);
+            return;
+        }
+        if (e is SliceExpr) {
+            self.expr(e.object);
+            self.expr(e.low);
+            self.expr(e.high);
+            return;
+        }
+        if (e is IfExpr) {
+            self.expr(e.cond);
+            self.expr(e.then);
+            self.expr(e.otherwise);
+            return;
+        }
+        if (e is IsExpr) {
+            self.expr(e.expr);
+            return;
+        }
+        if (e is IndexExpr) {
+            self.expr(e.object);
+            self.expr(e.index);
+            ot := e.object.value_type;
+            if (ot != null && ot.kind == TypeKind.Dict) self.implicit(e.index.value_type);     // the key
+            return;
+        }
+    }
+
+    // A call: the function (all its versions), a class built, or a function value.
+    def call(self, e: CallExpr) {
+        c := e.callee;
+        self.expr(c);
+        for (a in e.args) self.expr(a);
+        if (fn := e.fn) {
+            if (fn.indirect) {
+                self.cur.unknown = true;        // a function value (sema marks its call so): any of them
+                return;
+            }
+            for (v in fallible.versions(fn, self.classes)) self.add_call(v);
+        }
+        // a builtin (str(x), t.sort(), d.get(k)…) or a function of lib/ (w.print(x)…): the special
+        // methods of what it is given, and of the object it is called on
+        if (e.fn == null || (e.fn?.module?.in_library ?? false)) {
+            for (a in e.args) self.implicit(a.value_type);
+            if (c is MemberExpr) self.implicit(c.object.value_type);
+        }
+        built := e.value_type;
+        cs := c.sym;
+        if (c is IndexExpr) cs = c.object.sym;
+        if (cs != null && cs.kind == SymbolKind.Class && built != null && built.kind == TypeKind.Class) {
+            if (k := built.cls) {
+                if (!self.cur.classes.contains(k)) self.cur.classes.push(k);
+                if (i := k.init) self.add_call(i);
+            }
+            return;
+        }
+        if (e.fn != null) return;
+        ct := c.value_type;
+        if (ct != null && ct.kind == TypeKind.Function && (cs == null || cs.kind != SymbolKind.Function)) {
+            self.cur.unknown = true;        // a function value: any of them
+            return;
+        }
+        // a builtin (t.sort(less)…) given a function value it may call
+        for (a in e.args) {
+            at := a.value_type;
+            if (at == null || at.kind != TypeKind.Function || a is LambdaExpr) continue;
+            s := a.sym;
+            if (s == null || s.kind != SymbolKind.Function) self.cur.unknown = true;
+        }
+    }
+
+    def stmt(self, st: Stmt?) {
+        if (st == null) return;
+        if (st is BlockStmt) {
+            for (x in st.stmts) self.stmt(x);
+        } else if (st is ExprStmt) {
+            self.expr(st.expr);
+        } else if (st is VarStmt) {
+            self.expr(st.value);
+        } else if (st is ConstStmt) {
+            self.expr(st.value);
+        } else if (st is AssignStmt) {
+            self.expr(st.target);
+            self.expr(st.value);
+        } else if (st is DestructStmt) {
+            self.expr(st.value);
+            for (x in st.lhs) self.expr(x);
+            for (x in st.targets) self.expr(x);
+        } else if (st is ReturnStmt) {
+            self.expr(st.value);
+        } else if (st is IfStmt) {
+            if (d := st.decl) self.stmt(d);
+            self.expr(st.cond);
+            self.stmt(st.then);
+            self.stmt(st.otherwise);
+        } else if (st is WhileStmt) {
+            if (d := st.decl) self.stmt(d);
+            self.expr(st.cond);
+            self.stmt(st.body);
+        } else if (st is ForStmt) {
+            self.stmt(st.init);
+            self.expr(st.cond);
+            self.stmt(st.step);
+            self.stmt(st.body);
+        } else if (st is ForInStmt) {
+            self.expr(st.iterable);
+            self.expr(st.range_end);
+            self.stmt(st.body);
+        } else if (st is MatchStmt) {
+            if (d := st.decl) self.stmt(d);
+            self.expr(st.subject);
+            for (arm in st.arms) {
+                for (p in arm.patterns) self.expr(p.value);
+                self.stmt(arm.body);
+            }
+        } else if (st is FunctionStmt) {
+            self.expr(st.lambda);
+        }
+    }
+
+    // The uses of a function, computed once.
+    def of_function(self, fn: FunctionInfo) -> Uses {
+        if (fn.init_uses >= 0) return self.uses[fn.init_uses];
+        u := Uses(function_text(fn));
+        fn.init_uses = self.uses.len;
+        self.uses.push(u);
+        saved := self.cur;
+        self.cur = u;
+        if (fn.lambda_id >= 0) {
+            if (l := self.lambda_of.get(fn.lambda_id)) {
+                self.expr(l.expr_body);
+                self.stmt(l.lowered);
+            }
+        }
+        self.stmt(fn.f.body);
+        self.cur = saved;
+        return u;
+    }
+
+    // The uses of the default values of the fields of a class and of its parents.
+    def of_defaults(self, k: ClassInfo) -> Uses {
+        if (k.init_uses >= 0) return self.uses[k.init_uses];
+        u := Uses("the default values of the fields of " + k.name.text);
+        k.init_uses = self.uses.len;
+        self.uses.push(u);
+        saved := self.cur;
+        self.cur = u;
+        c: ClassInfo? = k;
+        while (c != null) {
+            for (f in c.decl.fields) self.expr(f.default_value);
+            if (p := c.parent) {
+                if (!u.classes.contains(p)) u.classes.push(p);
+            }
+            c = c.parent;
+        }
+        self.cur = saved;
+        return u;
+    }
+
+    // ---------- The globals a value needs, with the way to each one
+
+    found: Symbol[] = [];
+    ways: str[] = [];
+    path: str[] = [];
+    // For a thread: the first function of the standard library on the path (io.stdout()), and the
+    // way to it. A global of the library is named by what the program wrote, not by its own name.
+    entries: str?[] = [];
+    entry_ways: str[] = [];
+    entry: str? = null;
+    entry_way: str = "";
+
+    def reach(self, u: Uses) {
+        if (u.stamp == self.stamp) return;
+        u.stamp = self.stamp;
+        for (g in u.globals) {
+            if (!self.found.contains(g)) {
+                self.found.push(g);
+                self.ways.push(if (self.path.len == 0) "directly" else "through " + " -> ".join(self.path));
+                self.entries.push(self.entry);
+                self.entry_ways.push(self.entry_way);
+            }
+        }
+        for (fn in u.calls) self.reach_function(fn);
+        for (k in u.classes) {
+            if (i := k.init) self.reach_function(i);
+            d := self.of_defaults(k);
+            self.path.push(d.name);
+            self.reach(d);
+            self.path.pop();
+        }
+        if (u.unknown) {
+            self.path.push("a function value");
+            for (fn in self.values) self.reach_function(fn);
+            self.path.pop();
+        }
+    }
+
+    def reach_function(self, fn: FunctionInfo) {
+        if (fn.is_extern) return;
+        u := self.of_function(fn.default_of ?? fn);
+        first := self.entry == null && fn.module.in_library;
+        if (first) {
+            self.entry = fn.module.name + "." + u.name + "()";
+            self.entry_way = if (self.path.len == 0) "" else "through " + " -> ".join(self.path);
+        }
+        self.path.push(u.name);
+        self.reach(u);
+        self.path.pop();
+        if (first) self.entry = null;
+    }
+
+    // The globals the value of g needs (g itself included if it reads itself), and how.
+    def needs(self, g: Symbol) {
+        self.stamp += 1;
+        self.found = [];
+        self.ways = [];
+        self.path = [];
+        u := Uses(g.name.text);
+        saved := self.cur;
+        self.cur = u;
+        self.expr(g.value);
+        self.cur = saved;
+        self.reach(u);
+    }
+}
+
+// The globals in the order of their values (only those computed before main need one), or the
+// cycle reported. `globals`: the globals of the program, each module after those it imports.
+// The analysis of a program, made once: the uses of each function are kept in it (and their place
+// in it on the function), for the order of the globals and for the threads (§13.5).
+def analysis(functions: FunctionInfo[], classes: ClassInfo[], lambdas: LambdaExpr[]) -> Order {
+    o := Order(classes);
+    for (l in lambdas) {
+        if (info := l.info) {
+            o.lambda_of[info.lambda_id] = l;
+            o.values.push(info);
+        }
+    }
+    for (fn in functions) {
+        if (fn.used_as_value && !o.values.contains(fn)) o.values.push(fn);
+    }
+    return o;
+}
+
+def order(o: Order, globals: Symbol[]) -> Symbol[] {
+    // The needs of each dynamic global, among the globals that have a value.
+    dynamic: Symbol[] = [];
+    needs: Symbol[][] = [];
+    ways: str[][] = [];
+    for (g in globals) {
+        if (!g.dynamic) continue;
+        o.needs(g);
+        dynamic.push(g);
+        n: Symbol[] = [];
+        w: str[] = [];
+        for (k, h in o.found) {
+            if (h.value != null && (h.dynamic || h == g)) {
+                n.push(h);
+                w.push(o.ways[k]);
+            }
+        }
+        needs.push(n);
+        ways.push(w);
+    }
+    // Each dynamic global after those it needs, otherwise in the order of the globals.
+    placed: Symbol[] = [];
+    left := dynamic.len;
+    done: bool[] = [];
+    for (g in dynamic) done.push(false);
+    while (left > 0) {
+        progress := false;
+        for (k, g in dynamic) {
+            if (done[k]) continue;
+            ready := true;
+            for (h in needs[k]) {
+                if (!placed.contains(h)) ready = false;
+            }
+            if (ready) {
+                placed.push(g);
+                done[k] = true;
+                left -= 1;
+                progress = true;
+                break;          // again from the first: the order of declaration wins
+            }
+        }
+        if (!progress) {
+            // a cycle: reported, its members set aside, and the others go on (each cycle once)
+            for (j in report_cycle(dynamic, needs, ways, done)) {
+                if (!done[j]) {
+                    done[j] = true;
+                    left -= 1;
+                }
+            }
+        }
+    }
+    return placed;
+}
+
+// A cycle among the globals not placed, reported: the first one, followed through its needs.
+// Returns its members (at least one).
+static def report_cycle(dynamic: Symbol[], needs: Symbol[][], ways: str[][], done: bool[]) -> int[] {
+    start := 0;
+    while (done[start]) start += 1;
+    chain: int[] = [start];
+    k := start;
+    while (true) {
+        next := -1;
+        for (h in needs[k]) {
+            j := dynamic.find(h) ?? -1;
+            if (j >= 0 && !done[j]) {
+                next = j;
+                break;
+            }
+        }
+        if (next < 0) return chain;
+        found := chain.find(next);
+        if (found != null) {
+            cycle := chain[found..];
+            cycle.push(next);
+            names: str[] = [];
+            notes: str[] = [];
+            for (x := 0; x < cycle.len; x += 1) {
+                g := dynamic[cycle[x]];
+                m := g.module;
+                names.push(if (m == null) g.name.text else m.name + "." + g.name.text);
+                if (x + 1 < cycle.len) {
+                    h := dynamic[cycle[x + 1]];
+                    w := "";
+                    for (y, n in needs[cycle[x]]) {
+                        if (n == h) w = ways[cycle[x]][y];
+                    }
+                    notes.push("'" + g.name.text + "' reads '" + h.name.text + "' " + w);
+                }
+            }
+            g := dynamic[cycle[0]];
+            message := "the values of these global variables need each other: " + " -> ".join(names) + " (§12.4)";
+            if (cycle.len == 2) message = "the value of " + "'" + g.name.text + "' reads '" + g.name.text + "' itself, before it is computed (§12.4)";
+            if (m := g.module) diag.error(m.src, g.name.offset, g.name.text.len, "; ".join(notes), message);
+            return cycle;
+        }
+        chain.push(next);
+        k = next;
+    }
+}
+
+// A global variable read or assigned by the code a thread runs (§13.5): the message and its note.
+// What a thread uses in place of a function of the library that keeps a global.
+static def library_instead(call: str) -> str? {
+    if (call == "io.stdout()") return "io.print";
+    if (call == "io.stderr()") return "io.eprint";
+    if (call == "io.stdin()") return "io.read_line";
+    return null;
+}
+
+class ThreadGlobal {
+    message: str;
+    note: str;
+    def __init__(self, message: str, note: str) {
+        self.message = message;
+        self.note = note;
+    }
+}
+
+// The global variables the code run by a thread may touch, with the same cautious analysis as for
+// the values of the globals: each thread has its own objects, and a global belongs to the main
+// thread (a const is a value, which every thread can read).
+def globals_of_thread(o: Order, fn: FunctionInfo) -> ThreadGlobal[] {
+    o.stamp += 1;
+    o.found = [];
+    o.ways = [];
+    o.path = [];
+    o.entries = [];
+    o.entry_ways = [];
+    o.reach(o.of_function(fn));
+    out: ThreadGlobal[] = [];
+    for (k, g in o.found) {
+        if (call := o.entries[k]) {
+            note := "a global variable belongs to the main thread: call " + call + " there";
+            if (alt := library_instead(call)) note = note + ", or use " + alt + " in the thread";
+            text := "the code of this thread calls " + call + ", which uses a global variable (§13.5)";
+            if (o.entry_ways[k] != "") {
+                text = "the code of this thread calls " + call + " " + o.entry_ways[k] + ", and " + call
+                       + " uses a global variable (§13.5)";
+            }
+            out.push(ThreadGlobal(text, note));
+            continue;
+        }
+        m := g.module;
+        name := if (m == null || m.name == fn.module.name) "'" + g.name.text + "'" else "'" + m.name + "." + g.name.text + "'";
+        way := o.ways[k];
+        out.push(ThreadGlobal("the code of this thread uses the global variable " + name + ", " + way + " (§13.5)",
+                              "a global variable belongs to the main thread: pass its value by a capture or a channel (a const can be read)"));
+    }
+    return out;
+}

@@ -1,0 +1,7 @@
+def f(p: (q: int, r: int?)[], g: ((a: str, b: int)) -> (q: int, r: int)!) -> (q: int, r: int)
+  var t := (tuple q: 1 r: 2)
+  var u: (a: int, b: int) = (tuple 3 (+ x 1))
+  destructure a, _ := (call f t)
+  destructure a, b = (tuple q: 1 r: 2)
+  for _, v in d
+  return (tuple (. t q) (. t r))

@@ -1,0 +1,56 @@
+error: 'math' hides the imported module 'math'
+  --> tests/t31_hidden_imports_errors.mfox:15:7
+   |
+15 | def f(math: int) -> int { return math; }
+   |       ^^^^ imported on line 5: choose another name (mfox doc basics)
+error: 'max' hides the imported name 'math.max'
+  --> tests/t31_hidden_imports_errors.mfox:18:9
+   |
+18 |     if (max := x) return max;
+   |         ^^^ imported on line 7: choose another name (mfox doc basics)
+error: 'max' hides the imported name 'math.max'
+  --> tests/t31_hidden_imports_errors.mfox:24:10
+   |
+24 |     for (max in xs) io.print(str(max));
+   |          ^^^ imported on line 7: choose another name (mfox doc basics)
+error: 'io' hides the imported module 'io'
+  --> tests/t31_hidden_imports_errors.mfox:25:10
+   |
+25 |     for (io := 0; io < 2; io += 1) {}
+   |          ^^ imported on line 4: choose another name (mfox doc basics)
+error: 'math' hides the imported module 'math'
+  --> tests/t31_hidden_imports_errors.mfox:26:13
+   |
+26 |     for (k, math in xs) {}
+   |             ^^^^ imported on line 5: choose another name (mfox doc basics)
+error: 'max' hides the imported name 'math.max'
+  --> tests/t31_hidden_imports_errors.mfox:27:14
+   |
+27 |     h := def(max: int) => max + 1;
+   |              ^^^ imported on line 7: choose another name (mfox doc basics)
+error: 'Thing' hides the imported name 'generic.a.Item'
+  --> tests/t31_hidden_imports_errors.mfox:28:27
+   |
+28 |     q: (int) -> int = def(Thing) => 0;
+   |                           ^^^^^ imported on line 8: choose another name (mfox doc basics)
+error: 'math' hides the imported module 'math'
+  --> tests/t31_hidden_imports_errors.mfox:30:5
+   |
+30 |     math := 1;
+   |     ^^^^ imported on line 5: choose another name (mfox doc basics)
+error: 'system' hides the imported module 'os'
+  --> tests/t31_hidden_imports_errors.mfox:31:5
+   |
+31 |     system := "linux";
+   |     ^^^^^^ imported on line 6: choose another name (mfox doc basics)
+error: 'Thing' hides the imported name 'generic.a.Item'
+  --> tests/t31_hidden_imports_errors.mfox:32:5
+   |
+32 |     Thing := 2;
+   |     ^^^^^ imported on line 8: choose another name (mfox doc basics)
+error: 'io' hides the imported module 'io'
+  --> tests/t31_hidden_imports_errors.mfox:12:19
+   |
+12 |     def set(self, io: int) { self.v = io; }
+   |                   ^^ imported on line 4: choose another name (mfox doc basics)
+[exit code: 1]

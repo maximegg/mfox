@@ -1,0 +1,31 @@
+error: str(…): a T[] is not Printable: T is not
+ --> tests/t46_str_containers_errors.mfox:9:41
+  |
+9 | def show[T](t: T[]) -> str { return str(t); }
+  |                                         ^ constrain it: [T: Printable] (mfox doc interfaces)
+error: str(…): a Plain[] is not Printable: Plain is not
+  --> tests/t46_str_containers_errors.mfox:12:18
+   |
+12 |     io.print(str([Plain()]));
+   |                  ^^^^^^^^^ implement Printable (mfox doc interfaces)
+error: an f-string: a {str: Plain[]} is not Printable: Plain is not
+  --> tests/t46_str_containers_errors.mfox:14:17
+   |
+14 |     io.print(f"{d}");
+   |                 ^ implement Printable (mfox doc interfaces)
+error: add: a ((int) -> int)[] is not Printable: (int) -> int is not
+  --> tests/t46_str_containers_errors.mfox:16:11
+   |
+16 |     b.add([f]);
+   |           ^^^ a function has no text (mfox doc ref-types)
+error: str(…): a (p: Plain, n: int) is not Printable: Plain is not
+  --> tests/t46_str_containers_errors.mfox:17:18
+   |
+17 |     io.print(str((p: Plain(), n: 1)));
+   |                  ^^^^^^^^^^^^^^^^^^ implement Printable (mfox doc interfaces)
+error: decimals in the format of a float[]
+  --> tests/t46_str_containers_errors.mfox:18:27
+   |
+18 |     io.print(f"{[1.5, 2.5]:.2}");
+   |                           ^^^ the format applies to the whole text: format each cell, {", ".join(…)} (annex D, point 30)
+[exit code: 1]

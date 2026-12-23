@@ -1,0 +1,91 @@
+// The json module (§13.4): reading, examining, writing, equality.
+import io;
+import json;
+from json import Json, JNull, JBool, JInt, JFloat, JStr, JArr, JObj;
+
+def kind(v: Json) -> str {
+    match (v) {
+        is JNull => return "null";
+        is JBool => return f"bool {v.value}";
+        is JInt => return f"int {v.value}";
+        is JFloat => return f"float {v.value}";
+        is JStr => return f"str {v.value}";
+        is JArr => return f"array of {v.items.len}";
+        is JObj => return f"object of {v.fields.len}";
+    }
+}
+
+def same(a: Json, b: Json) -> bool { return a == b; }
+
+def read(text: str) -> Json { return json.parse(text) catch panic; }
+
+def main() {
+    // the reading helpers chain, and give null for another kind
+    cfg := read("""
+        {
+            "server": {"host": "localhost", "port": 8080, "ratio": 0.5, "debug": true},
+            "users": ["ana", "bo"]
+        }
+        """);
+    port := cfg.get("server")?.get("port")?.as_int() ?? 80;
+    missing := cfg.get("server")?.get("timeout")?.as_int() ?? 30;
+    host := cfg.get("server")?.get("host")?.as_str() ?? "?";
+    io.print(f"port {port}, timeout {missing}, host {host}");
+    io.print(f"ratio {cfg.get("server")?.get("ratio")?.as_float() ?? -1.0}, debug {cfg.get("server")?.get("debug")?.as_bool() ?? false}");
+    io.print(f"port as float {cfg.get("server")?.get("port")?.as_float() ?? -1.0}, ratio as int {cfg.get("server")?.get("ratio")?.as_int() ?? -1}");
+    io.print(f"user 1 {cfg.get("users")?.at(1)?.as_str() ?? "?"}, user 2 {cfg.get("users")?.at(2)?.as_str() ?? "none"}, at(-1) {cfg.get("users")?.at(-1) == null}");
+    io.print(f"get on an array {cfg.get("users")?.get("x") == null}, at on an object {cfg.at(0) == null}, as_str of a number {cfg.get("server")?.get("port")?.as_str() == null}");
+    if (users := cfg.get("users")) {
+        if (users is JArr) {
+            for (u in users.items) io.print("  user: " + kind(u));
+        }
+    }
+    // the keys keep their order
+    if (cfg is JObj) {
+        for (key, v in cfg.fields) io.print(f"  {key}: {kind(v)}");
+    }
+
+    // numbers: JInt when written without '.' or exponent and it fits in an int, JFloat otherwise
+    for (t in ["0", "-0", "42", "-17", "9223372036854775807", "-9223372036854775808", "9223372036854775808",
+               "18446744073709551615", "1.0", "1e2", "1E+2", "-1.5e-3", "0.1", "1e-400", "123456789012345678901234567890"]) {
+        io.print(f"{t} -> {kind(read(t))} -> {read(t)}");
+    }
+
+    // strings: escapes read, and written back
+    s := read("\"q\\\" b\\\\ s\\/ \\b\\f\\n\\r\\t \\u0041\\u00e9\\u20AC \\ud83d\\ude00 é😀\"");
+    io.print(f"{s.as_str() ?? "?"}");
+    io.print(json.write(s));
+    io.print(json.write(JStr("tab\t nul\0 del\u{7f} esc\u{1b} slash/ quote\" back\\")));
+
+    // a BOM at the start is skipped; blanks around the value
+    io.print(kind(read("\u{feff} \t\r\n [1] \n")));
+
+    // compact and indented writing
+    doc := read("{\"a\": [1, [], {}, [2, {\"b\": null}]], \"c\": \"d\", \"e\": {\"f\": false}}");
+    io.print(json.write(doc));
+    io.print(json.pretty(doc));
+    io.print(f"printable: {doc.get("c") ?? JNull()} {doc.get("a") ?? JNull()}");
+    io.print(json.pretty(JArr([])) + " " + json.pretty(JObj({})) + " " + json.pretty(JInt(3)));
+
+    // a value made by hand
+    built := JObj({"name": JStr("mfox"), "version": JFloat(0.7), "tags": JArr([JStr("lang"), JNull()]), "big": JInt(1 << 62)});
+    io.print(json.write(built));
+
+    // equality: deep, the order of the keys does not count, JInt(1) is not JFloat(1.0)
+    io.print(f"{read("{\"x\": 1, \"y\": [true, null]}") == read("{\"y\": [true, null], \"x\": 1}")}");
+    io.print(f"{read("[1]") == read("[1.0]")} {same(JInt(1), JFloat(1.0))} {read("1.0") == JFloat(1.0)}");
+    io.print(f"{read("[1, 2]") == read("[2, 1]")} {read("{\"x\": 1}") == read("{\"x\": 1, \"y\": 2}")} {read("{\"x\": 1}") == read("{\"z\": 1}")}");
+    io.print(f"{read("\"a\"") == JStr("a")} {JNull() == JNull()} {JBool(true) == JBool(false)} {same(JNull(), JBool(false))}");
+    io.print(f"{built == read(json.write(built))} {built == read(json.pretty(built))}");
+
+    // round trip: a compact text is written back as it was read
+    for (t in ["{\"a\":[1,2.5,-0.0,1e+300,\"é\\n\"],\"b\":{\"c\":null,\"d\":true}}", "[]", "{}", "\"\"", "[[[]]]", "1.2345678901234568e+20"]) {
+        back := json.write(read(t));
+        io.print(f"{back == t} {back}");
+    }
+
+    // 512 levels are allowed
+    deep := "[" * 512 + "]" * 512;
+    d := read(deep);
+    io.print(f"512 levels: {json.write(d) == deep}, {d == read(deep)}");
+}

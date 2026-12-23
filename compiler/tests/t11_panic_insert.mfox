@@ -1,0 +1,4 @@
+def main() {
+    t := ["a", "b"];
+    t.insert(3, "c");
+}

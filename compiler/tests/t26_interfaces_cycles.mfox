@@ -1,0 +1,89 @@
+// Interfaces and the cycle detector (§15.2, A.5): a field of an interface leads to every class
+// that implements it, so a cycle through it is found and freed; interface values in arrays, T?
+// fields and lambda captures are counted through their object.
+import io;
+import os;
+
+extern def mfox_live_objects() -> i64;
+extern def mfox_collect();
+
+interface Link {
+    def follow(self) -> Link?;
+    def name(self) -> str { return "link"; }
+}
+
+class Node(Link) {
+    next: Link? = null;
+    def follow(self) -> Link? { return self.next; }
+}
+
+class Ring(Link) {
+    members: Link[] = [];
+    def follow(self) -> Link? {
+        if (self.members.len == 0) return null;
+        return self.members[0];
+    }
+    def name(self) -> str { return "ring of " + str(self.members.len); }
+}
+
+class Keeper {
+    action: () -> str = def() => "";
+    label: str = "k";
+}
+
+stress := false;
+
+def check(what: str, start: int, alive: int) {
+    before := mfox_live_objects() - start;
+    mfox_collect();
+    after := mfox_live_objects() - start;
+    if (stress && before < alive) before = alive;
+    io.print(what + ": " + str(before) + " -> " + str(after));
+}
+
+def two_nodes() {
+    a := Node();
+    b := Node();
+    a.next = b;
+    b.next = a;
+    l: Link = a;
+    io.print(l.name() + " " + str(l.follow() != null));
+}
+
+def ring() {
+    r := Ring();
+    for (k := 0; k < 3; k += 1) {
+        n := Node();
+        n.next = r;
+        r.members.push(n);
+    }
+    io.print(r.name());
+}
+
+def captured() {
+    k := Keeper();
+    l: Link = Node();
+    k.action = def() => l.name() + k.label;
+}
+
+def kept() -> Link {
+    a := Node();
+    b := Node();
+    a.next = b;
+    b.next = a;
+    return a;
+}
+
+def main() {
+    stress = os.get_env("MFOX_COLLECT_ALWAYS") == "1";
+    start := mfox_live_objects();
+    two_nodes();
+    check("two nodes through an interface field", start, 2);
+    ring();
+    check("a ring through an array of interfaces", start, 5);
+    captured();
+    check("a lambda that captures an interface value", start, 3);
+    l := kept();
+    check("held from outside", start, 2);
+    if (n := l.follow()) io.print(n.name());
+}

@@ -1,0 +1,2 @@
+tests/t71_panic_slice_char_from.mfox:6:14: panic: slice [1..]: byte 1 is inside a character
+[exit code: 101]

@@ -1,0 +1,9 @@
+// options: --dump-ast
+// readonly applies to the whole type that follows, suffixes included (§4.9); parentheses group it.
+type A = readonly int[];
+type B = readonly int[][]?;
+type C = readonly {str: int[]};
+type D = (readonly int[])[];
+type E = (readonly str[]) -> readonly str[];
+type F = {str: readonly int[]};
+type G = (readonly int[])?;

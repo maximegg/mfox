@@ -1,0 +1,67 @@
+// mfox standard library: the thread module (§13.5). Threads, and channels that carry values from one
+// thread to another. Each thread has its own objects: a thread receives a copy of what it captures,
+// a channel carries copies (§13.5), so two threads never share an object.
+// The compiler compiles each use of Channel, Thread and start itself (the size of a value, its copy
+// and its release depend on T): the bodies below are never run.
+
+// A channel of values of type T (§13.5). Channel[T](capacity): send waits while `capacity` values
+// wait to be received; with 0, each send waits until its value is received. receive() gives the
+// next value, or null once the channel is closed and all its values received. The channel itself
+// can be sent: the copy is the same channel. An Iterator[T] (§9.8): __next__ is receive(), and a
+// deadlock there panics at the place where the channel was made (the place of the loop is not
+// known there).
+class Channel[T: Sendable](Sendable, Iterator[T]) {
+    __core: ptr;
+
+    def __init__(self, capacity: int) {
+        self.__core = mfox_thread_compiled();
+    }
+
+    // Sends a copy of value; panics if the channel is closed.
+    def send(self, value: T) { panic("thread: compiled by the compiler"); }
+
+    // The next value; null once the channel is closed and empty.
+    def receive(self) -> T? { panic("thread: compiled by the compiler"); }
+
+    // No more values: the receivers get those left, then null. Closing twice panics.
+    def close(self) { panic("thread: compiled by the compiler"); }
+
+    // receive(), for an Iterator[T].
+    def __next__(self) -> T? { panic("thread: compiled by the compiler"); }
+}
+
+// A thread started by start(f) (§13.5). join() waits for its end and gives the value returned by
+// f. A thread is always waited for: at the latest when its Thread is freed, at the end of the block
+// that holds it, whose function thus waits there. An error returned by f and never read panics.
+class Thread[T] {
+    __core: ptr;
+
+    def __init__(self) {
+        self.__core = mfox_thread_compiled();
+    }
+
+    // Waits for the end of the thread, then gives what f returned (once).
+    def join(self) -> T { panic("thread: compiled by the compiler"); }
+}
+
+// A value shared between threads, under a lock (§13.5). Shared(value) keeps a copy of value:
+// an object, an array or a dictionary. s.with(f) waits for the lock, then calls f with the value
+// itself, without a copy: what f captures is copied in, read only; what f returns is copied out.
+// A with inside a with on the same Shared panics, and so does taking two Shareds in both orders.
+// The copy of a Shared (sent, captured) is the same Shared.
+class Shared[T: Sendable](Sendable) {
+    __core: ptr;
+
+    def __init__(self, value: T) {
+        self.__core = mfox_thread_compiled();
+    }
+
+    // f(value) under the lock; gives a copy of what f returns (s.with(def(v: T) => …) -> R).
+    def with(self, f: (T) -> Null) { panic("thread: compiled by the compiler"); }
+}
+
+// Runs f in a new thread, on a copy of what it captures (each value Sendable). f is a lambda or a
+// function named directly.
+def start[T](f: () -> T) -> Thread[T] { panic("thread: compiled by the compiler"); }
+
+static extern def mfox_thread_compiled() -> ptr;

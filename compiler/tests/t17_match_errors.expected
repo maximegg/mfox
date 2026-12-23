@@ -1,0 +1,106 @@
+error: 'Base' is sealed: its direct subclasses are declared in its module (mfox doc ref-classes)
+  --> tests/t17_match_errors.mfox:15:15
+   |
+15 | class Outside(base.Base) {}            // a direct subclass in another module
+   |               ^^^^^^^^^ inherit from one of its subclasses, or declare the class in sealed.base
+error: match does not handle Dog (mfox doc enums)
+  --> tests/t17_match_errors.mfox:22:5
+   |
+22 |     match (a) {                         // a sealed class: missing subclasses
+   |     ^^^^^ add them, or 'else =>'
+error: match does not handle null (mfox doc enums)
+  --> tests/t17_match_errors.mfox:25:5
+   |
+25 |     match (x) {                         // T?: null is a case too
+   |     ^^^^^ add them, or 'else =>'
+warning: this else is never reached: every case is already handled (mfox doc enums)
+  --> tests/t17_match_errors.mfox:31:9
+   |
+31 |         else => {}                      // warning: never reached
+   |         ^^^^ remove it
+warning: match branches never fall through; this break exits the enclosing loop
+  --> tests/t17_match_errors.mfox:35:23
+   |
+35 |             is Cat => break;            // warning: the habit of C
+   |                       ^^^^^^ remove it if the loop must go on
+error: 'break' outside a loop
+  --> tests/t17_match_errors.mfox:41:19
+   |
+41 |         is Cat => break;                // error, with a note
+   |                   ^^^^^^ no break is needed in a match: its branches never fall through (mfox doc enums)
+error: 'Animal' is sealed: it cannot be instantiated itself (mfox doc ref-classes)
+  --> tests/t17_match_errors.mfox:47:10
+   |
+47 |     a := Animal();                      // a sealed class is not instantiated
+   |          ^^^^^^ create an object of one of its subclasses
+error: match does not handle Color.Green, Color.Blue (mfox doc enums)
+  --> tests/t17_match_errors.mfox:49:5
+   |
+49 |     match (c) {                         // missing cases
+   |     ^^^^^ add them, or 'else =>'
+error: match on a Sub needs an else branch: its cases cannot all be listed (mfox doc enums)
+  --> tests/t17_match_errors.mfox:53:5
+   |
+53 |     match (Sub()) {                     // a class that is not sealed needs else
+   |     ^^^^^ add 'else =>', or make 'Sub' a sealed class (mfox doc ref-classes)
+error: match on an int needs an else branch: its cases cannot all be listed (mfox doc enums)
+  --> tests/t17_match_errors.mfox:56:5
+   |
+56 |     match (3) {                         // an int needs else
+   |     ^^^^^ add 'else =>'
+error: match needs a value, not an int! (mfox doc enums)
+  --> tests/t17_match_errors.mfox:59:12
+   |
+59 |     match (load()) { else => {} }       // a T!
+   |            ^^^^^^ handle the error first: 'try …'
+error: match does not apply to a float: strict equality of floats is a trap, and NaN equals nothing (mfox doc enums)
+  --> tests/t17_match_errors.mfox:60:12
+   |
+60 |     match (ratio()) { else => {} }      // a float
+   |            ^^^^^^^ compare with if
+error: this pattern is never reached: 'is Dog' on line 62 already handles it (mfox doc enums)
+  --> tests/t17_match_errors.mfox:63:9
+   |
+63 |         is Puppy => {}                  // never reached
+   |         ^^^^^^^^ remove it, or put it before 'is Dog'
+error: this pattern is never reached: this value is already handled on line 67 (mfox doc enums)
+  --> tests/t17_match_errors.mfox:68:9
+   |
+68 |         Color.Red => {}                 // never reached
+   |         ^^^^^^^^^
+error: a pattern is a constant (a literal, a constant or an enumeration value), not a computed value (mfox doc enums)
+  --> tests/t17_match_errors.mfox:73:9
+   |
+73 |         n => {}                         // not a constant
+   |         ^ compare with if, or name a constant: 'const X: T = …;'
+error: 'else' must be the last branch of a match (mfox doc enums)
+  --> tests/t17_match_errors.mfox:77:9
+   |
+77 |         else => {}                      // else not last
+   |         ^^^^ put the else branch last
+error: this pattern is a str, but the subject of the match is a Color (mfox doc enums)
+  --> tests/t17_match_errors.mfox:81:33
+   |
+81 |     match (c) { Color.Red => {} "red" => {} else => {} }
+   |                                 ^^^^^
+error: a Color is never null: only a T? is compared to null (mfox doc ref-operators)
+  --> tests/t17_match_errors.mfox:82:17
+   |
+82 |     match (c) { null => {} else => {} }
+   |                 ^^
+error: 'is' applies to an object, not to an int (mfox doc classes)
+  --> tests/t17_match_errors.mfox:83:17
+   |
+83 |     match (n) { is Cat => {} else => {} }
+   |                 ^^^^^^
+error: match does not handle Day.Tue, Day.Wed, Day.Thu, Day.Fri, Day.Sat and 2 other cases (mfox doc enums)
+  --> tests/t17_match_errors.mfox:84:5
+   |
+84 |     match (Day.Mon) { Day.Mon => {} }   // a long list is cut
+   |     ^^^^^ add them, or 'else =>'
+error: 'Dog' is a class, not a value: a pattern tests a class with 'is' (mfox doc enums)
+  --> tests/t17_match_errors.mfox:86:19
+   |
+86 |         is Puppy, Dog => {}             // the second pattern without its 'is'
+   |                   ^^^ write 'is Dog' (each pattern starts with 'is')
+[exit code: 1]

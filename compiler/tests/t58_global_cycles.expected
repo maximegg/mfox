@@ -1,0 +1,21 @@
+error: the values of these global variables need each other: t58_global_cycles.A -> t58_global_cycles.B -> t58_global_cycles.A (mfox doc modules)
+  --> tests/t58_global_cycles.mfox:18:1
+   |
+18 | A := f();
+   | ^ 'A' reads 'B' through f; 'B' reads 'A' through g
+error: the value of 'BY_METHOD' reads 'BY_METHOD' itself, before it is computed (mfox doc modules)
+  --> tests/t58_global_cycles.mfox:20:1
+   |
+20 | BY_METHOD := Base().get();
+   | ^^^^^^^^^ 'BY_METHOD' reads 'BY_METHOD' through Loop.get
+error: the value of 'UNKNOWN' reads 'UNKNOWN' itself, before it is computed (mfox doc modules)
+  --> tests/t58_global_cycles.mfox:21:1
+   |
+21 | UNKNOWN := apply(def() => 1);
+   | ^^^^^^^ 'UNKNOWN' reads 'UNKNOWN' through apply -> a function value -> the lambda of line 22
+error: the values of these global variables need each other: t58_global_cycles.TYPED -> t58_global_cycles.TYPED_TOO -> t58_global_cycles.TYPED (mfox doc modules)
+  --> tests/t58_global_cycles.mfox:23:1
+   |
+23 | TYPED: int = TYPED_TOO;
+   | ^^^^^ 'TYPED' reads 'TYPED_TOO' directly; 'TYPED_TOO' reads 'TYPED' directly
+[exit code: 1]

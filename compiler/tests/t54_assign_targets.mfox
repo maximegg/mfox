@@ -1,0 +1,94 @@
+// a, t[i], o.f = v (§4.8): any variable, field or cell as a target. The value first, then the
+// sub-expressions of the targets from left to right, all before the first assignment (so
+// i, t[i] = (1, 5) writes t[0], unlike Python), then the assignments from left to right.
+import io;
+
+interface Shape {
+    def area(self) -> int;
+}
+
+class Square(Shape) {
+    side: int;
+    def __init__(self, side: int) { self.side = side; }
+    def area(self) -> int { return self.side * self.side; }
+}
+
+class Point {
+    x: int = 0;
+    y: int? = null;
+    label: str = "";
+    next: Point? = null;
+}
+
+log: str[] = [];
+
+def at(k: int) -> int {
+    log.push("index " + str(k));
+    return k;
+}
+
+def pair() -> (a: int, b: str) {
+    log.push("value");
+    return (7, "seven");
+}
+
+counter := 0;
+
+def main() {
+    // Permutation, then the same cell twice (the last assignment wins).
+    t := [1, 2, 3, 4];
+    t[0], t[3] = (t[3], t[0]);
+    io.print(f"swapped: {t}");
+    i := 1;
+    j := 1;
+    t[i], t[j] = (t[j], t[i]);
+    io.print(f"i == j: {t}");
+    t[2], t[2] = (7, 8);
+    io.print(f"same cell twice: {t}");
+
+    // The old i: the cell is t[0], not t[1].
+    i = 0;
+    i, t[i] = (1, 5);
+    io.print(f"i, t[i] = (1, 5): i = {i}, t = {t}");
+
+    // Fields and cells mixed, with wrapping into the type of the target.
+    p := Point();
+    p.x, t[1], p.y, p.label = (10, 20, 30, "p");
+    io.print(f"mixed: {p.x} {t} {p.y ?? -1} {p.label}");
+    shapes: Shape[] = [Square(1), Square(2)];
+    shapes[0], shapes[1] = (shapes[1], Square(3));
+    io.print(f"interfaces: {shapes[0].area()} {shapes[1].area()}");
+
+    // Order: the value, then the indexes from left to right, then the assignments.
+    u := [0, 0, 0];
+    u[at(2)], _ = pair();
+    u[at(0)], u[at(1)] = (at(9), at(8));
+    io.print(f"order: {", ".join(log)}; {u}");
+
+    // A dictionary: the old key; a cell of the array a variable held before (it is replaced).
+    d := {"a": "x"};
+    k := "a";
+    k, d[k] = ("b", "y");
+    io.print(f"dictionary: k = {k}, d = {d}");
+    names := ["a", "b"];
+    old := names;
+    names, names[0] = (["z"], "q");
+    io.print(f"replaced: {names}, the old array: {old}");
+    words := ["a", "b"];
+    words, words[0] = (["z"], "q");
+    io.print(f"replaced, last reference: {words}");
+
+    // A chain of fields, a global, '_' and a tuple from a call.
+    p.next = Point();
+    if (n := p.next) {
+        n.x, counter, _ = (1, 2, "ignored");
+        io.print(f"chain: {n.x}, counter {counter}");
+    }
+    q := (a: 0, b: "");
+    t[3], q = (99, (a: 1, b: "one"));
+    io.print(f"tuple target: {t[3]} {q.a} {q.b}");
+    a := 1;
+    b := 2;
+    a, b = (b, a);
+    io.print(f"names only, as before: {a} {b}");
+}

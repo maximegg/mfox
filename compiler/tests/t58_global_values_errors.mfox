@@ -1,0 +1,11 @@
+// Refusals of global values (§12.4) found while checking: a type that depends on itself, and 'try'
+// (the value is computed before main: catch the error).
+import io;
+
+def parse() -> int! { return 1; }
+
+GUESSED := GUESSED_TOO + 1;
+GUESSED_TOO := GUESSED * 2;
+TRIED := try parse();
+
+def main() { io.print(str(GUESSED)); }

@@ -1,0 +1,19 @@
+// str(t) of a container (§4.6): refused when an element is not Printable, with a note on that
+// element; .2 on a container is refused (annex D, point 30).
+import io;
+
+class Plain {}
+
+def f(x: int) -> int { return x; }
+
+def show[T](t: T[]) -> str { return str(t); }
+
+def main() {
+    io.print(str([Plain()]));
+    d := {"a": [Plain()]};
+    io.print(f"{d}");
+    b := StrBuilder();
+    b.add([f]);
+    io.print(str((p: Plain(), n: 1)));
+    io.print(f"{[1.5, 2.5]:.2}");
+}

@@ -1,0 +1,24 @@
+warning: '?? null' does nothing
+  --> tests/t32_default_operator.mfox:65:25
+   |
+65 |     c := maybe(5, true) ?? null;
+   |                         ^^^^^^^ remove it: the value stays an int? (mfox doc ref-operators)
+no weapon
+sword
+evaluated: evaluated
+evaluated
+calls: 1
+3
+1
+2
+true
+5
+sword stick
+nobody sword stick
+one
+xy
+a none
+-1 4
+true
+8
+42

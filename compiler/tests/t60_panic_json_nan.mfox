@@ -1,0 +1,8 @@
+// json.write panics on NaN or an infinity: JSON cannot write them (§13.4).
+import io;
+import json;
+from json import JArr, JFloat;
+
+def main() {
+    io.print(json.write(JArr([JFloat(1.5), JFloat(1.0 / 0.0)])));
+}

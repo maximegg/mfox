@@ -1,0 +1,41 @@
+error: sort takes at most one argument, a (int, int) -> bool that says whether a goes before b
+ --> tests/t22_sort_generate_errors.mfox:5:5
+  |
+5 |     t.sort(def(a, b) => a < b, 1);                 // at most one argument
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ for example 't.sort(def(a, b) => a < b)'
+error: returned value: expected a bool, but this value has type int
+ --> tests/t22_sort_generate_errors.mfox:6:25
+  |
+6 |     t.sort(def(a, b) => a + b);                    // not a bool
+  |                         ^^^^^
+error: argument of sort: expected a (int, int) -> bool, but this value has type (str, str) -> bool
+ --> tests/t22_sort_generate_errors.mfox:7:12
+  |
+7 |     t.sort(def(a: str, b: str) => a < b);          // other cell type
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+error: generate takes two arguments, a length and a (int) -> T that gives cell k
+ --> tests/t22_sort_generate_errors.mfox:8:10
+  |
+8 |     u := array.generate(3);
+  |          ^^^^^^^^^^^^^^^^^ for example 'array.generate(8, def(k: int) => k * k)'
+error: generate needs a (int) -> T that gives cell k, not a (int) -> Null (mfox doc ref-types)
+ --> tests/t22_sort_generate_errors.mfox:9:28
+  |
+9 |     w := array.generate(3, def(k: int) { });       // returns Null
+  |                            ^^^^^^^^^^^^^^^ for example 'def(k: int) => k * k'
+error: length of generate: expected an int, but this value has type str
+  --> tests/t22_sort_generate_errors.mfox:10:25
+   |
+10 |     x := array.generate("3", def(k: int) => k);
+   |                         ^^^
+error: 'array' only provides generate(n, f) (mfox doc ref-types)
+  --> tests/t22_sort_generate_errors.mfox:11:16
+   |
+11 |     y := array.make(3);
+   |                ^^^^ write 'array.generate(n, f)'
+error: an array cannot hold a T! (mfox doc errors)
+  --> tests/t22_sort_generate_errors.mfox:12:28
+   |
+12 |     z := array.generate(2, load);                  // T!
+   |                            ^^^^ handle the error inside the function
+[exit code: 1]

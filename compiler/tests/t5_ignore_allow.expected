@@ -1,0 +1,13 @@
+note: --allow-ignored-errors is meant for prototyping: an ignored error does not panic (mfox doc errors)
+warning: the result (Null!) is not used: a possible error is ignored (mfox doc errors)
+  --> tests/t5_ignore_allow.mfox:12:5
+   |
+12 |     sauvegarder(1);
+   |     ^^^^^^^^^^^^^^ with --allow-ignored-errors, the error will be ignored silently
+warning: the result (Null!) is not used: a possible error is ignored (mfox doc errors)
+  --> tests/t5_ignore_allow.mfox:13:5
+   |
+13 |     sauvegarder(-1);
+   |     ^^^^^^^^^^^^^^^ with --allow-ignored-errors, the error will be ignored silently
+sauvegardé : 1
+suite

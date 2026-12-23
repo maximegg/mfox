@@ -1,0 +1,73 @@
+// t.sort(less), a stable sort, and array.generate(n, f) (§4.2).
+import io;
+
+class Score {
+    name: str;
+    points: int;
+    def __init__(self, name: str, points: int) {
+        self.name = name;
+        self.points = points;
+    }
+}
+
+def show(t: int[]) -> str {
+    parts: str[] = [];
+    for (x in t) parts.push(str(x));
+    return "[" + ", ".join(parts) + "]";
+}
+
+def by_length(a: str, b: str) -> bool { return a.len < b.len; }
+
+def main() {
+    t := [5, 3, 9, 1, 3, 7, 2, 8, 6, 4, 0];
+    t.sort(def(a, b) => a < b);
+    io.print(show(t));
+    t.sort(def(a, b) => a > b);
+    io.print(show(t));
+    e: int[] = [];
+    e.sort(def(a, b) => a < b);
+    one := [42];
+    one.sort(def(a, b) => a < b);
+    io.print(show(e) + " " + show(one));
+
+    // Stable: equal elements keep their order
+    scores := [Score("ana", 3), Score("bo", 1), Score("cy", 3), Score("di", 2), Score("ed", 1), Score("fa", 3)];
+    scores.sort(def(a, b) => a.points > b.points);
+    parts: str[] = [];
+    for (s in scores) parts.push(s.name + str(s.points));
+    io.print(", ".join(parts));
+    words := ["ccc", "a", "bb", "dd", "e", "fff"];
+    words.sort(by_length);                         // a named function
+    io.print(", ".join(words));
+    pairs: (k: str, v: int)[] = [("b", 2), ("a", 2), ("c", 1)];
+    pairs.sort(def(x, y) => x.v < y.v);
+    io.print(pairs[0].k + pairs[1].k + pairs[2].k);
+    calls := [0];
+    big := array.generate(100, def(k: int) => (k * 37) % 100);
+    big.sort(def(a, b) {
+        calls[0] += 1;
+        return a < b;
+    });
+    ok := true;
+    for (k, x in big) {
+        if (x != k) ok = false;
+    }
+    io.print(str(ok) + " " + str(calls[0] < 1000));
+
+    // generate
+    squares := array.generate(6, def(k: int) => k * k);
+    io.print(show(squares));
+    grid := array.generate(3, def(k: int) => [k] * 2);
+    grid[0][0] = 9;                                 // each row is its own array
+    io.print(show(grid[0]) + show(grid[1]) + show(grid[2]));
+    labels := array.generate(3, def(k: int) => "L" + str(k));
+    io.print(", ".join(labels) + " " + str(array.generate(0, def(k: int) => k).len));
+
+    // def(k) => …: the expected (int) -> T gives k, the body gives T (§4.2)
+    cubes := array.generate(4, def(k) => k * k * k);
+    io.print(show(cubes));
+    names := array.generate(2, def(k) => "n" + str(k));
+    io.print(", ".join(names));
+    maybe := array.generate(3, def(k) => [k, k + 1]);
+    io.print(show(maybe[2]));
+}

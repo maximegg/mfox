@@ -1,0 +1,1164 @@
+// The lexer of mfox, written in mfox (spec §3): splits a source file into tokens.
+// Same tokens, same positions and same messages as the lexer of the stage 0 (stage0/src/lexer.c).
+import io;
+import text;
+import diag;
+from diag import Source;
+from text import Decoded;
+
+enum Category {
+    End, Error, Identifier, Integer, Float, String, Char, Keyword, Constant, BaseType, RawType, Operator, Punctuation,
+}
+
+enum TokenKind {
+    Eof, Error, Ident, IntLit, FloatLit, String, CharLit,
+    // control
+    If, Else, While, For, Return, Break, Continue, Match,
+    // errors and types
+    Try, Catch, Is,
+    // declarations
+    Def, Class, Enum, Const, Static, Extern, Readonly,
+    // modules ("from" and "as" are contextual keywords, lexed as identifiers, like "type": §3.4)
+    Import,
+    // objects
+    Self, Super,
+    // constants
+    True, False, NullLit,
+    // base types
+    TInt, TFloat, TBool, TChar, TByte, TStr, TNull,
+    // raw types (FFI)
+    TPtr, TCstr, TI8, TI16, TI32, TI64, TU8, TU16, TU32, TU64, TUsize, TF32, TF64,
+    // operators
+    Plus, Minus, Star, Slash, Percent, EqEq, NotEq, Lt, LtEq, Gt, GtEq, AmpAmp, BarBar, Bang, Amp, Bar, Caret, Tilde,
+    Shl, Shr, Eq, PlusEq, MinusEq, StarEq, SlashEq, PercentEq, ColonEq, Colon, Arrow, Question, FatArrow, ColonColon, QuestionDot, QuestionQuestion,
+    // punctuation
+    Dot, Comma, Semicolon, LParen, RParen, LBracket, RBracket, LBrace, RBrace, Ellipsis, DotDot, DotDotEq,
+    // f"…" (§7.7): f" text { expression : format } text "
+    FStringStart, FStringText, FStringOpen, FStringFormat, FStringClose, FStringEnd,
+}
+
+// The spelling of each kind (in the order of TokenKind): used to recognize keywords and operators.
+TEXTS: str[] = [
+    "end of file", "error", "identifier", "integer", "float", "string", "character",
+    "if", "else", "while", "for", "return", "break", "continue", "match",
+    "try", "catch", "is",
+    "def", "class", "enum", "const", "static", "extern", "readonly",
+    "import",
+    "self", "super",
+    "true", "false", "null",
+    "int", "float", "bool", "char", "byte", "str", "Null",
+    "ptr", "cstr", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64",
+    "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "!", "&", "|", "^", "~",
+    "<<", ">>", "=", "+=", "-=", "*=", "/=", "%=", ":=", ":", "->", "?", "=>", "::", "?.", "??",
+    ".", ",", ";", "(", ")", "[", "]", "{", "}", "...", "..", "..=",
+    "f\"", "f-string text", "{", "format", "}", "\"",
+];
+
+CATEGORY_NAMES: str[] = [
+    "end", "error", "identifier", "integer", "float", "string", "char", "keyword", "constant", "base type", "raw type",
+    "operator", "punctuation",
+];
+
+def kind_of(k: int) -> TokenKind {
+    t := TokenKind.from_int(k);
+    if (t == null) panic("no token kind " + str(k));
+    return t;
+}
+
+def category(kind: TokenKind) -> Category {
+    k := int(kind);
+    if (kind == TokenKind.FStringOpen || kind == TokenKind.FStringClose) return Category.Punctuation;
+    if (k >= int(TokenKind.FStringStart)) return Category.String;
+    if (k <= int(TokenKind.CharLit)) {
+        if (c := Category.from_int(k)) return c;
+    }
+    if (k <= int(TokenKind.Super)) return Category.Keyword;
+    if (k <= int(TokenKind.NullLit)) return Category.Constant;
+    if (k <= int(TokenKind.TNull)) return Category.BaseType;
+    if (k <= int(TokenKind.TF64)) return Category.RawType;
+    if (k <= int(TokenKind.QuestionQuestion)) return Category.Operator;
+    return Category.Punctuation;
+}
+
+class Token {
+    kind: TokenKind;
+    offset: int;               // in bytes
+    length: int;
+    line: int;
+    column: int;               // in characters
+    integer: int = 0;          // IntLit: the value; 2^63 (allowed before a "-") is kept as -2^63, the same bits
+    contents: str = "";        // String, FStringText: the decoded contents; FStringFormat: the format
+    number: float = 0.0;       // FloatLit
+    character: int = 0;        // CharLit: the code point
+    size: int = 0;             // String: number of bytes of the decoded contents
+    def __init__(self, kind: TokenKind, offset: int, length: int, line: int, column: int) {
+        self.kind = kind;
+        self.offset = offset;
+        self.length = length;
+        self.line = line;
+        self.column = column;
+    }
+}
+
+// The keywords, constants and type names, by spelling.
+static words: {str: TokenKind} = {};
+
+static def word_kind(w: str) -> TokenKind {
+    if (words.len == 0) {
+        for (k := int(TokenKind.If); k <= int(TokenKind.TF64); k += 1) words[TEXTS[k]] = kind_of(k);
+    }
+    return words.get(w) ?? TokenKind.Ident;
+}
+
+static def is_digit(c: int) -> bool { return c >= int('0') && c <= int('9'); }
+static def is_hex_digit(c: int) -> bool { return is_digit(c) || (c >= int('a') && c <= int('f')) || (c >= int('A') && c <= int('F')); }
+static def is_hex(c: int) -> bool {
+    return is_digit(c) || (c >= int('a') && c <= int('f')) || (c >= int('A') && c <= int('F'));
+}
+static def is_letter(c: int) -> bool { return (c >= int('a') && c <= int('z')) || (c >= int('A') && c <= int('Z')) || c == int('_'); }
+static def is_ident_continue(c: int) -> bool { return is_letter(c) || is_digit(c); }
+
+// Accented Latin letters, for a clear message on "dégâts".
+static def is_accented(cp: int) -> bool { return cp >= 0xC0 && cp <= 0x24F && cp != 0xD7 && cp != 0xF7; }
+
+const INT_MIN: int = -9223372036854775807 - 1;
+
+class Lexer {
+    src: Source;
+    s: str;
+    n: int;
+    i: int = 0;                // current position (bytes)
+    line: int = 1;
+    line_start: int = 0;
+    counted: int = 0;          // columns: the characters of [line_start, counted) are already counted…
+    counted_chars: int = 0;    // …and there are counted_chars of them (no recount on a long line)
+    tokens: Token[] = [];
+    start: int = 0;            // the token being read
+    start_line: int = 0;
+    start_column: int = 0;
+    d: Decoded = Decoded();
+    operators: int[][] = [];   // for each first byte, the kinds of the operators that start with it
+
+    def __init__(self, src: Source) {
+        self.src = src;
+        self.s = src.text;
+        self.n = src.text.len;
+        for (c := 0; c < 256; c += 1) {
+            kinds: int[] = [];
+            self.operators.push(kinds);
+        }
+        for (k := int(TokenKind.Plus); k <= int(TokenKind.DotDotEq); k += 1) self.operators[int(TEXTS[k][0])].push(k);
+    }
+
+    // The byte at i + k, or 0 after the end.
+    def peek(self, k: int) -> int {
+        if (self.i + k < self.n) return int(self.s[self.i + k]);
+        return 0;
+    }
+
+    def at(self, j: int) -> int { return int(self.s[j]); }
+
+    def error(self, offset: int, length: int, note: str?, message: str) {
+        diag.error(self.src, offset, length, note, message);
+    }
+
+    // Advances to offset j, counting the newlines.
+    def advance_to(self, j: int) {
+        while (self.i < j) {
+            if (self.at(self.i) == int('\n')) {
+                self.line += 1;
+                self.line_start = self.i + 1;
+            }
+            self.i += 1;
+        }
+    }
+
+    def emit(self, kind: TokenKind) -> Token {
+        t := Token(kind, self.start, self.i - self.start, self.start_line, self.start_column);
+        self.tokens.push(t);
+        return t;
+    }
+
+    // ---------- Identifiers and keywords
+
+    // A word: ASCII letters, digits, _, and accented letters (refused afterwards).
+    def word(self) {
+        j := self.i;
+        accented := false;
+        while (j < self.n) {
+            if (is_ident_continue(self.at(j))) {
+                j += 1;
+                continue;
+            }
+            text.utf8_decode(self.s, j, self.n, self.d);
+            if (self.d.count > 0 && is_accented(self.d.cp)) {
+                accented = true;
+                j += self.d.count;
+                continue;
+            }
+            break;
+        }
+        if (j == self.i + 1 && self.at(self.i) == int('f') && j < self.n && self.at(j) == int('"')) {
+            if (self.triple(j)) self.multiline(true);
+            else self.fstring();
+            return;
+        }
+        self.advance_to(j);
+        w := self.s[self.start..j];
+        if (accented) {
+            self.error(self.start, j - self.start, "identifiers only accept ASCII letters (§3.3)",
+                       "accented letter in identifier '" + w + "'");
+            self.emit(TokenKind.Error);
+            return;
+        }
+        // Reserved for the generators of a later version (§3.4): a contextual keyword could not
+        // work, 'yield(x);' would also be a call. The word goes on as a name, without other errors.
+        if (w == "yield") {
+            self.error(self.start, j - self.start, "it is kept for generators, in a later version: choose another name",
+                       "'yield' is a reserved word (§3.4)");
+        }
+        self.emit(word_kind(w));
+    }
+
+    // ---------- Numbers
+
+    // The digits of [start, end) without the "_", which must be between two digits (or right after
+    // "0x"); null after an error (reported once).
+    def clean_digits(self, start: int, end: int, hex: bool) -> str? {
+        for (k := start; k < end; k += 1) {
+            if (self.at(k) != int('_')) continue;
+            before := hex;
+            if (k > start) {
+                if (hex) before = is_hex(self.at(k - 1));
+                else before = is_digit(self.at(k - 1));
+            }
+            after := false;
+            if (k + 1 < end) {
+                if (hex) after = is_hex(self.at(k + 1));
+                else after = is_digit(self.at(k + 1));
+            }
+            if (!(before && after)) {
+                self.error(k, 1, "for example 1_000_000", "in a number, '_' must be placed between two digits");
+                return null;
+            }
+        }
+        digits := self.s[start..end];
+        if (!digits.contains("_")) return digits;
+        return "".join(digits.split("_"));
+    }
+
+    def number(self) {
+        j := self.i;
+        hex := self.at(j) == int('0') && (self.peek(1) == int('x') || self.peek(1) == int('X'));
+        is_float := false;
+        digits_start := 0;
+        digits_end := 0;
+        if (hex) {
+            j += 2;
+            digits_start = j;
+            while (j < self.n && (is_hex(self.at(j)) || self.at(j) == int('_'))) j += 1;
+            digits_end = j;
+        } else {
+            digits_start = j;
+            while (j < self.n && (is_digit(self.at(j)) || self.at(j) == int('_'))) j += 1;
+            if (j + 1 < self.n && self.at(j) == int('.') && is_digit(self.at(j + 1))) {
+                is_float = true;
+                j += 1;
+                while (j < self.n && (is_digit(self.at(j)) || self.at(j) == int('_'))) j += 1;
+            }
+            if (j < self.n && (self.at(j) == int('e') || self.at(j) == int('E'))) {
+                k := j + 1;
+                if (k < self.n && (self.at(k) == int('+') || self.at(k) == int('-'))) k += 1;
+                if (k < self.n && is_digit(self.at(k))) {
+                    is_float = true;
+                    j = k;
+                    while (j < self.n && is_digit(self.at(j))) j += 1;
+                }
+            }
+            digits_end = j;
+        }
+
+        // A number glued to letters ("12abc", "1e", "0xG") is malformed.
+        end := j;
+        while (end < self.n && (is_ident_continue(self.at(end)) || (self.at(end) & 0x80) != 0)) end += 1;
+        self.advance_to(end);
+        if (end > j) {
+            self.error(self.start, end - self.start, null, "malformed number '" + self.s[self.start..end] + "'");
+            self.emit(TokenKind.Error);
+            return;
+        }
+        if (hex && digits_end == digits_start) {
+            self.error(self.start, end - self.start, null, "hexadecimal number without digits after '0x'");
+            self.emit(TokenKind.Error);
+            return;
+        }
+        if (digits_end - digits_start >= 512) {
+            self.error(self.start, end - self.start, null, "number too long");
+            self.emit(TokenKind.Error);
+            return;
+        }
+        digits := self.clean_digits(digits_start, digits_end, hex);
+        if (digits == null) {
+            self.emit(TokenKind.Error);
+            return;
+        }
+
+        if (is_float) {
+            v := digits.to_float();
+            if (v is Error) {             // the spelling is valid: only too large
+                self.error(self.start, end - self.start, null, "floating-point number too large");
+                self.emit(TokenKind.Error);
+                return;
+            }
+            self.emit(TokenKind.FloatLit).number = v;
+            return;
+        }
+
+        // The value is accumulated negated, so that 2^63 fits.
+        base := 10;
+        if (hex) base = 16;
+        v := 0;
+        for (digit in digits.bytes()) {
+            c := int(digit);
+            d := 0;
+            if (is_digit(c)) d = c - int('0');
+            else if (c >= int('a') && c <= int('f')) d = c - int('a') + 10;
+            else d = c - int('A') + 10;
+            if (v < (INT_MIN + d) / base) {
+                self.error(self.start, end - self.start, null, "integer too large: the limit of an int is 9223372036854775807");
+                self.emit(TokenKind.Error);
+                return;
+            }
+            v = v * base - d;
+        }
+        if (v != INT_MIN) v = -v;
+        self.emit(TokenKind.IntLit).integer = v;
+    }
+
+    // ---------- Strings and characters
+
+    // Size and code point of the last element read by element().
+    size: int = 0;
+    cp: int = 0;
+
+    // An element of a string or character at offset j (neither the end nor the quote): an escape
+    // sequence or a UTF-8 character. Returns the offset that follows it, negated after an error
+    // (already reported): -(next + 1).
+    def element(self, j: int) -> int {
+        c := self.at(j);
+        if (c == int('\\')) {
+            e := 0;
+            if (j + 1 < self.n) e = self.at(j + 1);
+            if (e == int('n') || e == int('t') || e == int('r') || e == int('0') || e == int('\\') || e == int('"')
+                || e == int('\'')) {
+                self.size = 1;
+                if (e == int('n')) self.cp = 10;
+                else if (e == int('t')) self.cp = 9;
+                else if (e == int('r')) self.cp = 13;
+                else if (e == int('0')) self.cp = 0;
+                else self.cp = e;
+                return j + 2;
+            }
+            if (e == int('u')) return self.unicode_escape(j);
+            if (e == int('\n') || e == int('\r') || e == 0) return -(j + 1 + 1); // reported as unterminated
+            text.utf8_decode(self.s, j + 1, self.n, self.d);
+            count := self.d.count;
+            if (count <= 0) count = 1;
+            self.error(j, 1 + count, "allowed: \\n \\t \\r \\0 \\\\ \\\" \\' \\u{…}",
+                       "unknown escape sequence '\\" + self.s[j + 1..j + 1 + count] + "'");
+            return -(j + 1 + count + 1);
+        }
+        text.utf8_decode(self.s, j, self.n, self.d);
+        count := self.d.count;
+        if (count == 0) {
+            self.error(j, 1, null, "invalid byte: the file is not valid UTF-8");
+            return -(j + 1 + 1);
+        }
+        cp := self.d.cp;
+        if ((cp < 0x20 && cp != int('\t')) || cp == 0x7F) {
+            self.error(j, count, "use an escape sequence (\\n, \\t…)", "control character U+" + text.hex4(cp) + " in a literal");
+            return -(j + count + 1);
+        }
+        self.size = count;
+        self.cp = cp;
+        return j + count;
+    }
+
+    // \u{…} at offset j (§3.5): 1 to 6 hexadecimal digits, a Unicode scalar value (at most 10FFFF,
+    // not a surrogate D800 to DFFF). Same return as element().
+    def unicode_escape(self, j: int) -> int {
+        k := j + 2;
+        if (k >= self.n || self.at(k) != int('{')) {
+            self.error(j, 2, "for example \\u{1F600} (§3.5)", "'\\u' must be followed by '{'");
+            return -(j + 2 + 1);
+        }
+        k += 1;
+        digits := 0;
+        v := 0;
+        while (k < self.n && is_hex_digit(self.at(k))) {
+            c := self.at(k);
+            d := 0;
+            if (is_digit(c)) d = c - int('0');
+            else if (c >= int('a') && c <= int('f')) d = c - int('a') + 10;
+            else d = c - int('A') + 10;
+            if (digits < 7) v = v * 16 + d;      // no overflow: beyond 6 digits, refused anyway
+            digits += 1;
+            k += 1;
+        }
+        if (k >= self.n || self.at(k) != int('}')) {
+            if (self.line_end(k)) return -(k + 1);       // reported as unterminated
+            end := k + 1;                                   // up to the unexpected character, not a closing quote
+            if (self.at(k) == int('"') || self.at(k) == int('\'')) end = k;
+            self.error(j, end - j, "1 to 6 hexadecimal digits, then '}' (§3.5)", "'\\u{' not closed");
+            return -(k + 1);
+        }
+        k += 1;
+        if (digits == 0) {
+            self.error(j, k - j, "for example \\u{1F600} (§3.5)", "empty '\\u{}'");
+            return -(k + 1);
+        }
+        if (digits > 6) {
+            self.error(j, k - j, "at most 6 hexadecimal digits (§3.5)", "too many digits in '\\u{…}'");
+            return -(k + 1);
+        }
+        if (v > 0x10FFFF) {
+            self.error(j, k - j, "the last code point is \\u{10FFFF} (§3.5)", "'" + self.s[j..k] + "' is beyond Unicode");
+            return -(k + 1);
+        }
+        if (v >= 0xD800 && v <= 0xDFFF) {
+            self.error(j, k - j, "D800 to DFFF are halves of UTF-16 pairs, not characters (§3.5)",
+                       "'" + self.s[j..k] + "' is a surrogate");
+            return -(k + 1);
+        }
+        self.cp = v;
+        self.size = 1;
+        if (v >= 0x80) self.size = 2;
+        if (v >= 0x800) self.size = 3;
+        if (v >= 0x10000) self.size = 4;
+        return k;
+    }
+
+    def line_end(self, j: int) -> bool {
+        return j >= self.n || self.at(j) == int('\n') || self.at(j) == int('\r');
+    }
+
+    def string(self) {
+        j := self.i + 1;
+        ok := true;
+        size := 0;
+        parts: str[] = [];                    // the contents, when it holds escape sequences
+        copied := j;                          // start of the bytes not yet in parts
+        while (!self.line_end(j) && self.at(j) != int('"')) {
+            escape := self.at(j) == int('\\');
+            next := self.element(j);
+            if (next < 0) {
+                ok = false;
+                j = -next - 1;
+            } else {
+                if (escape) {
+                    parts.push(self.s[copied..j]);
+                    parts.push(str(char(self.cp)));
+                    copied = next;
+                }
+                size += self.size;
+                j = next;
+            }
+        }
+        if (self.line_end(j)) {
+            self.advance_to(j);
+            self.error(self.start, j - self.start, "a string must be closed on the same line (§3.5)", "unterminated string");
+            self.emit(TokenKind.Error);
+            return;
+        }
+        self.advance_to(j + 1);
+        if (!ok) {
+            self.emit(TokenKind.Error);
+            return;
+        }
+        t := self.emit(TokenKind.String);
+        t.size = size;
+        if (parts.len == 0) {
+            t.contents = self.s[copied..j];
+        } else {
+            parts.push(self.s[copied..j]);
+            t.contents = "".join(parts);
+        }
+    }
+
+    // ---------- """…""" (§3.5)
+
+    // Three quotes at offset j.
+    def triple(self, j: int) -> bool {
+        return j + 2 < self.n && self.at(j) == int('"') && self.at(j + 1) == int('"') && self.at(j + 2) == int('"');
+    }
+
+    def is_blank(self, a: int, e: int) -> bool {
+        for (j := a; j < e; j += 1) {
+            if (self.at(j) != int(' ') && self.at(j) != int('\t')) return false;
+        }
+        return true;
+    }
+
+    // The lines of a multiline string whose opening """ is at q, checked: nothing after the opening
+    // """, the closing one alone on its line (after its indentation, which is removed from every
+    // line: no mix of spaces and tabs, no line indented less, except a blank one), no """ inside.
+    // Fills ml_starts (the start of each line, indentation removed; -1 for a blank line), ml_ends and
+    // ml_close. False after an error (reported): i is then past the string.
+    ml_starts: int[] = [];
+    ml_ends: int[] = [];
+    ml_close: int = 0;
+    in_multiline: bool = false;    // reading an expression of an f"""…"""
+
+    def multiline_lines(self, q: int) -> bool {
+        self.ml_starts = [];
+        self.ml_ends = [];
+        ok := true;
+        j := q + 3;
+        while (!self.line_end(j) && (self.at(j) == int(' ') || self.at(j) == int('\t'))) j += 1;
+        if (!self.line_end(j)) {
+            k := j;
+            while (!self.line_end(k) && !self.triple(k)) k += 1;
+            if (!self.line_end(k)) {
+                self.error(self.start, k + 3 - self.start, "write \"…\": a string on one line needs no \"\"\" (§3.5)",
+                           "a multiline string on a single line");
+                self.advance_to(k + 3);
+                return false;
+            }
+            self.error(j, k - j, "start the text on the line after the opening \"\"\" (§3.5)", "text after the opening \"\"\" of a multiline string");
+            ok = false;
+        }
+        p := j;
+        indent_start := 0;
+        while (true) {
+            if (p < self.n && self.at(p) == int('\r')) p += 1;
+            if (p < self.n && self.at(p) == int('\n')) p += 1;
+            if (p >= self.n) {
+                self.error(self.start, q + 3 - self.start, "close it with \"\"\" alone on a line (§3.5)", "unterminated multiline string");
+                self.advance_to(self.n);
+                return false;
+            }
+            a := p;
+            e := p;
+            while (!self.line_end(e)) e += 1;
+            w := a;
+            while (w < e && (self.at(w) == int(' ') || self.at(w) == int('\t'))) w += 1;
+            if (self.triple(w)) {
+                indent_start = a;
+                self.ml_close = w;
+                break;
+            }
+            // three quotes after text: a misplaced closing (an escaped quote does not count); the
+            // string stops there, so the rest of the file is not read as its text
+            t := w;
+            while (t < e) {
+                if (self.at(t) == int('\\')) {
+                    t += 2;
+                    continue;
+                }
+                if (self.triple(t)) {
+                    self.error(t, 3, "put the closing \"\"\" on a line of its own, or write \\\"\"\" for three quotes in the text (§3.5)",
+                               "the closing \"\"\" must be alone on its line");
+                    self.advance_to(t + 3);
+                    return false;
+                }
+                t += 1;
+            }
+            self.ml_starts.push(a);
+            self.ml_ends.push(e);
+            p = e;
+        }
+        close := self.ml_close;
+        if (ok && self.ml_starts.len == 0) {
+            self.error(self.start, close + 3 - self.start, "write \"\" (§3.5)", "an empty multiline string");
+            ok = false;
+        }
+        if (!ok) {
+            self.advance_to(close + 3);
+            return false;
+        }
+        indent := self.s[indent_start..close];
+        if (indent.contains(" ") && indent.contains("\t")) {
+            self.error(indent_start, close - indent_start, "indent with spaces only, or with tabs only (§3.5)",
+                       "the indentation of the closing \"\"\" mixes spaces and tabs");
+            ok = false;
+        }
+        for (k in 0..self.ml_starts.len) {
+            a := self.ml_starts[k];
+            e := self.ml_ends[k];
+            if (e - a >= indent.len && self.s[a..a + indent.len] == indent) {
+                self.ml_starts[k] = a + indent.len;
+            } else if (self.is_blank(a, e)) {
+                self.ml_starts[k] = -1;
+                continue;
+            } else {
+                w := a;
+                while (w < e && (self.at(w) == int(' ') || self.at(w) == int('\t'))) w += 1;
+                lead := self.s[a..w];
+                if (indent.starts_with(lead)) {
+                    self.error(a, w - a + 1, "the closing \"\"\" sets the indentation removed from every line (§3.5)",
+                               "this line is indented less than the closing \"\"\"");
+                } else {
+                    self.error(a, w - a + 1, "indent the lines and the closing \"\"\" with the same characters (§3.5)",
+                               "the indentation of this line and of the closing \"\"\" mix spaces and tabs differently");
+                }
+                ok = false;
+                continue;
+            }
+        }
+        if (!ok) self.advance_to(close + 3);
+        return ok;
+    }
+
+    // """…""" or f"""…""" (§3.5, §7.7): the text of the lines, indentation removed, joined by \n; no
+    // newline before the closing """; a \ at the end of a line joins the next one.
+    def multiline(self, f: bool) {
+        q := self.i;
+        if (f) q += 1;
+        if (!self.multiline_lines(q)) {
+            self.emit(TokenKind.Error);
+            return;
+        }
+        starts := self.ml_starts;        // copied: an expression of an f"""…""" may hold another string
+        ends := self.ml_ends;
+        close := self.ml_close;
+        if (f) {
+            self.multiline_fstring(q, starts, ends, close);
+            return;
+        }
+        parts: str[] = [];
+        size := 0;
+        ok := true;
+        for (k in 0..starts.len) {
+            a := starts[k];
+            e := ends[k];
+            joined := false;
+            if (a >= 0) {
+                j := a;
+                copied := a;
+                while (j < e) {
+                    c := self.at(j);
+                    if (c == int('\\') && j + 1 == e) {
+                        joined = true;               // \ at the end of the line: no newline
+                        break;
+                    }
+                    escape := c == int('\\');
+                    next := self.element(j);
+                    if (next < 0) {
+                        ok = false;
+                        j = -next - 1;
+                        copied = j;
+                        continue;
+                    }
+                    if (escape) {
+                        parts.push(self.s[copied..j]);
+                        parts.push(str(char(self.cp)));
+                        copied = next;
+                    }
+                    size += self.size;
+                    j = next;
+                }
+                if (copied < j) parts.push(self.s[copied..j]);
+            }
+            if (k + 1 < starts.len && !joined) {
+                parts.push("\n");
+                size += 1;
+            }
+        }
+        self.advance_to(close + 3);
+        if (!ok) {
+            self.emit(TokenKind.Error);
+            return;
+        }
+        t := self.emit(TokenKind.String);
+        t.size = size;
+        t.contents = "".join(parts);
+    }
+
+    // f"""…""": the tokens of an f"…" (FStringStart, FStringText, {…}, FStringEnd), the text taken
+    // line by line as for """…"""; an expression {…} stays on its line.
+    def multiline_fstring(self, q: int, starts: int[], ends: int[], close: int) {
+        fstart := self.start;
+        self.advance_to(q + 3);
+        self.emit(TokenKind.FStringStart);
+        self.begin();
+        parts: str[] = [];
+        size := 0;
+        ok := true;
+        for (k in 0..starts.len) {
+            a := starts[k];
+            e := ends[k];
+            joined := false;
+            if (a >= 0) {
+                j := a;
+                copied := a;
+                while (j < e) {
+                    c := self.at(j);
+                    if ((c == int('{') || c == int('}')) && j + 1 < e && self.at(j + 1) == c) {
+                        parts.push(self.s[copied..j + 1]);          // {{ gives {, }} gives }
+                        copied = j + 2;
+                        size += 1;
+                        j += 2;
+                        continue;
+                    }
+                    if (c == int('{')) {
+                        parts.push(self.s[copied..j]);
+                        self.advance_to(j);
+                        self.text_token(parts, size, ok);
+                        parts = [];
+                        size = 0;
+                        self.begin();
+                        self.advance_to(j + 1);
+                        self.emit(TokenKind.FStringOpen);
+                        self.in_multiline = true;
+                        done := self.fstring_expression(fstart, j);
+                        self.in_multiline = false;
+                        if (!done) {
+                            self.advance_to(close + 3);
+                            return;
+                        }
+                        j = self.i;
+                        copied = j;
+                        self.begin();
+                        continue;
+                    }
+                    if (c == int('}')) {
+                        self.error(j, 1, "write }} for a brace (§7.7)", "single '}' in an f-string");
+                        ok = false;
+                        j += 1;
+                        continue;
+                    }
+                    if (c == int('\\') && j + 1 == e) {
+                        joined = true;
+                        break;
+                    }
+                    escape := c == int('\\');
+                    next := self.element(j);
+                    if (next < 0) {
+                        ok = false;
+                        j = -next - 1;
+                        copied = j;
+                        continue;
+                    }
+                    if (escape) {
+                        parts.push(self.s[copied..j]);
+                        parts.push(str(char(self.cp)));
+                        copied = next;
+                    }
+                    size += self.size;
+                    j = next;
+                }
+                if (copied < j) parts.push(self.s[copied..j]);
+            }
+            if (k + 1 < starts.len && !joined) {
+                parts.push("\n");
+                size += 1;
+            }
+        }
+        self.advance_to(close);
+        self.text_token(parts, size, ok);
+        self.begin();
+        self.advance_to(close + 3);
+        self.emit(TokenKind.FStringEnd);
+    }
+
+    // The text read since begin(), if any: an FStringText token.
+    def text_token(self, parts: str[], size: int, ok: bool) {
+        contents := "".join(parts);
+        if (contents.len == 0 && self.i == self.start) return;
+        if (contents.len == 0 && size == 0) return;
+        t := self.emit(TokenKind.FStringText);
+        t.size = size;
+        if (ok) t.contents = contents;
+    }
+
+    // ---------- f"…" (§7.7)
+
+    // f"…": FStringStart, then FStringText (the text, decoded; {{ and }} give a brace) and, for each
+    // {…}, FStringOpen, the tokens of the expression, possibly FStringFormat, FStringClose; then
+    // FStringEnd. After an error (reported), an Error token, and the f"…" stops there.
+    def fstring(self) {
+        fstart := self.start;
+        self.advance_to(self.i + 2);
+        self.emit(TokenKind.FStringStart);
+        while (true) {
+            self.begin();
+            j := self.i;
+            ok := true;
+            size := 0;
+            parts: str[] = [];
+            copied := j;
+            while (!self.line_end(j) && self.at(j) != int('"')) {
+                c := self.at(j);
+                if ((c == int('{') || c == int('}')) && j + 1 < self.n && self.at(j + 1) == c) {
+                    parts.push(self.s[copied..j + 1]);          // {{ gives {, }} gives }
+                    copied = j + 2;
+                    size += 1;
+                    j += 2;
+                    continue;
+                }
+                if (c == int('{')) break;
+                if (c == int('}')) {
+                    self.error(j, 1, "write }} for a brace (§7.7)", "single '}' in an f-string");
+                    ok = false;
+                    j += 1;
+                    continue;
+                }
+                escape := c == int('\\');
+                next := self.element(j);
+                if (next < 0) {
+                    ok = false;
+                    j = -next - 1;
+                } else {
+                    if (escape) {
+                        parts.push(self.s[copied..j]);
+                        parts.push(str(char(self.cp)));
+                        copied = next;
+                    }
+                    size += self.size;
+                    j = next;
+                }
+            }
+            if (self.line_end(j)) {
+                self.advance_to(j);
+                self.error(fstart, j - fstart, "a string must be closed on the same line (§3.5)", "unterminated f-string");
+                self.emit(TokenKind.Error);
+                return;
+            }
+            if (j > self.i) {
+                self.advance_to(j);
+                if (!ok) parts = [];      // the error is reported: the f-string goes on, up to its quote
+                t := self.emit(TokenKind.FStringText);
+                t.size = size;
+                parts.push(self.s[copied..j]);
+                t.contents = "".join(parts);
+            }
+            self.begin();
+            if (self.at(j) == int('"')) {
+                self.advance_to(j + 1);
+                self.emit(TokenKind.FStringEnd);
+                return;
+            }
+            self.advance_to(j + 1);                // {
+            self.emit(TokenKind.FStringOpen);
+            if (!self.fstring_expression(fstart, j)) return;
+        }
+    }
+
+    // The expression of a {…}, up to its } (included): tokens read as code; (, [ and { open a
+    // level, ), ] and } close one; at level 0, ':' (not ':=') starts the format, '}' ends. False
+    // after an error (reported, Error token emitted).
+    def fstring_expression(self, fstart: int, open: int) -> bool {
+        depth := 0;
+        while (true) {
+            while (self.i < self.n && (self.at(self.i) == int(' ') || self.at(self.i) == int('\t'))) self.advance_to(self.i + 1);
+            if (self.line_end(self.i) && self.in_multiline) {
+                self.error(open, self.i - open, "an expression {…} of an f\"\"\"…\"\"\" stays on its line (§7.7)", "'{' not closed on its line");
+                self.begin();
+                self.emit(TokenKind.Error);
+                return false;
+            }
+            if (self.line_end(self.i)) {
+                self.error(fstart, self.i - fstart, "close the '{' with '}', then the f-string with '\"' (§7.7)", "unterminated f-string");
+                self.begin();
+                self.emit(TokenKind.Error);
+                return false;
+            }
+            c := self.at(self.i);
+            if (c == int('/') && (self.peek(1) == int('/') || self.peek(1) == int('*'))) {
+                self.error(self.i, 2, "an f-string holds no comment (§7.7)", "comment in an f-string");
+                j := self.i;
+                while (!self.line_end(j)) j += 1;
+                self.advance_to(j);
+                self.begin();
+                self.emit(TokenKind.Error);
+                return false;
+            }
+            if (c == int('"') && !self.closed_on_line(self.i + 1)) {
+                // the quote that closes the f-string, read before the }
+                self.error(open, 1, "close it with '}' before the '\"' (§7.7)", "'{' not closed in an f-string");
+                self.begin();
+                self.advance_to(self.i + 1);
+                self.emit(TokenKind.Error);
+                return false;
+            }
+            if (depth == 0 && c == int('}')) {
+                self.begin();
+                self.advance_to(self.i + 1);
+                self.emit(TokenKind.FStringClose);
+                return true;
+            }
+            if (depth == 0 && c == int(':') && self.peek(1) != int('=')) {
+                self.begin();
+                j := self.i + 1;
+                while (!self.line_end(j) && self.at(j) != int('}') && self.at(j) != int('"')) j += 1;
+                spec := self.s[self.i + 1..j];
+                self.advance_to(j);
+                self.emit(TokenKind.FStringFormat).contents = spec;
+                continue;                  // the } follows, or the f-string is unterminated
+            }
+            self.begin();
+            self.token(c);
+            k := self.tokens[self.tokens.len - 1].kind;
+            if (k == TokenKind.LParen || k == TokenKind.LBracket || k == TokenKind.LBrace) depth += 1;
+            if ((k == TokenKind.RParen || k == TokenKind.RBracket || k == TokenKind.RBrace) && depth > 0) depth -= 1;
+            if (k == TokenKind.Error && self.line_end(self.i)) return false;     // an unterminated string inside
+        }
+        return false;
+    }
+
+    // Whether a string starting at j (after its quote) is closed on its line.
+    def closed_on_line(self, from: int) -> bool {
+        j := from;
+        while (!self.line_end(j)) {
+            c := self.at(j);
+            if (c == int('"')) return true;
+            if (c == int('\\')) j += 1;
+            j += 1;
+        }
+        return false;
+    }
+
+    def character(self) {
+        j := self.i + 1;
+        ok := true;
+        count := 0;
+        value := 0;
+        while (!self.line_end(j) && self.at(j) != int('\'')) {
+            next := self.element(j);
+            if (next < 0) {
+                ok = false;
+                j = -next - 1;
+            } else {
+                if (count == 0) value = self.cp;
+                j = next;
+            }
+            count += 1;
+        }
+        if (self.line_end(j)) {
+            self.advance_to(j);
+            self.error(self.start, j - self.start, null, "unterminated character (missing ''')");
+            self.emit(TokenKind.Error);
+            return;
+        }
+        self.advance_to(j + 1);
+        if (ok && count != 1) {
+            if (count == 0) self.error(self.start, self.i - self.start, null, "empty character ''''");
+            else self.error(self.start, self.i - self.start, "for text, use double quotes \"…\"",
+                            "a character literal holds a single character");
+            ok = false;
+        }
+        if (!ok) {
+            self.emit(TokenKind.Error);
+            return;
+        }
+        self.emit(TokenKind.CharLit).character = value;
+    }
+
+    // ---------- Comments
+
+    // Checks that [start, end) is valid UTF-8.
+    def check_utf8(self, start: int, end: int) {
+        k := start;
+        while (k < end) {
+            text.utf8_decode(self.s, k, end, self.d);
+            if (self.d.count == 0) {
+                self.error(k, 1, null, "invalid byte: the file is not valid UTF-8");
+                k += 1;
+            } else {
+                k += self.d.count;
+            }
+        }
+    }
+
+    // Reads a comment (nothing is emitted); false if there is none here.
+    def comment(self) -> bool {
+        if (self.peek(0) != int('/')) return false;
+        if (self.peek(1) == int('/')) {
+            j := self.i;
+            while (j < self.n && self.at(j) != int('\n')) j += 1;
+            self.check_utf8(self.i, j);
+            self.advance_to(j);
+            return true;
+        }
+        if (self.peek(1) == int('*')) {
+            // No nesting: the first end of comment closes (§3.2).
+            j := self.i + 2;
+            while (j + 1 < self.n && !(self.at(j) == int('*') && self.at(j + 1) == int('/'))) j += 1;
+            if (j + 1 >= self.n) {
+                self.error(self.i, 2, null, "unterminated comment '/*' (missing '*/')");
+                self.check_utf8(self.i, self.n);
+                self.advance_to(self.n);
+                return true;
+            }
+            self.check_utf8(self.i, j);
+            self.advance_to(j + 2);
+            return true;
+        }
+        return false;
+    }
+
+    // ---------- Operators and punctuation: the longest spelling that matches
+
+    def operator(self) -> bool {
+        best := -1;
+        best_length := 0;
+        if (self.i >= self.n) return false;
+        candidates := self.operators[self.at(self.i)];
+        for (k in candidates) {
+            t := TEXTS[k];
+            if (t.len <= best_length || self.i + t.len > self.n) continue;
+            same := true;
+            for (q := 0; q < t.len && same; q += 1) {
+                if (int(t[q]) != self.at(self.i + q)) same = false;
+            }
+            if (same) {
+                best = k;
+                best_length = t.len;
+            }
+        }
+        if (best < 0) return false;
+        self.advance_to(self.i + best_length);
+        self.emit(kind_of(best));
+        return true;
+    }
+
+    // ---------- Main loop
+
+    def begin(self) {
+        self.start = self.i;
+        self.start_line = self.line;
+        if (self.counted < self.line_start) {     // a new line
+            self.counted = self.line_start;
+            self.counted_chars = 0;
+        }
+        self.counted_chars += text.utf8_count(self.s, self.counted, self.i);
+        self.counted = self.i;
+        self.start_column = self.counted_chars + 1;
+    }
+
+    def run(self) {
+        // possible UTF-8 byte order mark
+        if (self.n >= 3 && self.at(0) == 0xEF && self.at(1) == 0xBB && self.at(2) == 0xBF) {
+            self.i = 3;
+            self.line_start = 3;
+        }
+        while (self.i < self.n) {
+            c := self.at(self.i);
+            if (c == int(' ') || c == int('\t') || c == int('\r') || c == int('\n')) {
+                self.advance_to(self.i + 1);
+                continue;
+            }
+            if (self.comment()) continue;
+            self.begin();
+            self.token(c);
+        }
+        self.begin();
+        self.emit(TokenKind.Eof);
+    }
+
+    // One token, which starts at i with the byte c (begin() is done).
+    def token(self, c: int) {
+        if (is_letter(c)) {
+            self.word();
+            return;
+        }
+        if (is_digit(c)) {
+            self.number();
+            return;
+        }
+        if (c == int('"')) {
+            if (self.triple(self.i)) self.multiline(false);
+            else self.string();
+            return;
+        }
+        if (c == int('\'')) {
+            self.character();
+            return;
+        }
+        if (self.operator()) return;
+        text.utf8_decode(self.s, self.i, self.n, self.d);
+        count := self.d.count;
+        if (count > 0 && is_accented(self.d.cp)) {
+            self.word();
+            return;
+        }
+        if (count == 0) {
+            self.error(self.i, 1, null, "invalid byte: the file is not valid UTF-8");
+            count = 1;
+        } else {
+            desc := "'" + self.s[self.i..self.i + count] + "'";
+            if (self.d.cp < 0x20 || self.d.cp == 0x7F) desc = "U+" + text.hex4(self.d.cp);
+            self.error(self.i, count, null, "unknown character " + desc);
+        }
+        self.advance_to(self.i + count);
+        self.emit(TokenKind.Error);
+    }
+}
+
+// Splits the whole file. Errors are reported (diag) and give an Error token; the list always
+// ends with an Eof token.
+def lex(src: Source) -> Token[] {
+    l := Lexer(src);
+    l.run();
+    return l.tokens;
+}
+
+// ---------- Printing (--dump-tokens)
+
+// A float as the stage 0 prints it: "600.0" for an integer below 1e16, otherwise the shortest
+// spelling that gives back the value (%g style).
+def float_text(v: float) -> str {
+    s := str(v);
+    if (v < 1e16 && float(int(v)) == v) return s;
+    // str gives the shortest digits; %g writes an exponent only below 1e-4 or when there are
+    // fewer digits than the exponent, and without ".0".
+    e := s.find("e+");
+    if (e == null) return s;
+    exponent := s[e + 2..].to_int() catch 0;
+    digits := "".join(s[..e].split("."));
+    if (exponent >= digits.len) return s;
+    return digits + "0" * (exponent + 1 - digits.len);
+}
+
+// The value of an integer literal: 2^63 is kept as -2^63.
+def unsigned_text(v: int) -> str {
+    if (v == INT_MIN) return "9223372036854775808";
+    return str(v);
+}
+
+// One token per line: "line:column  category  text", then the value when it helps.
+def print_tokens(src: Source, tokens: Token[]) {
+    out: str[] = [];
+    for (t in tokens) {
+        out.push(text.pad(str(t.line) + ":" + str(t.column), 8));
+        if (t.kind == TokenKind.Eof) {
+            out.push("end\n");
+            continue;
+        }
+        out.push(text.pad(CATEGORY_NAMES[int(category(t.kind))], 14));
+        spelling := src.text[t.offset..t.offset + t.length];
+        out.push(spelling);
+        match (t.kind) {
+            TokenKind.IntLit => {
+                value := unsigned_text(t.integer);
+                if (value != spelling) out.push("  = " + value);
+            }
+            TokenKind.FloatLit => {
+                if (spelling.contains("_") || spelling.contains("e") || spelling.contains("E"))
+                    out.push("  = " + float_text(t.number));
+            }
+            TokenKind.CharLit => out.push("  = U+" + text.hex4(t.character));
+            TokenKind.String => {
+                if (t.size > 1) out.push("  (" + str(t.size) + " bytes)");
+                else out.push("  (" + str(t.size) + " byte)");
+            }
+            else => {}
+        }
+        out.push("\n");
+        if (out.len >= 4096) {
+            io.write("".join(out));
+            out = [];
+        }
+    }
+    io.write("".join(out));
+}

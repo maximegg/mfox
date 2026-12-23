@@ -1,0 +1,10 @@
+// random.choice on an empty array: a panic at the call (§11.4, §13.3).
+import io;
+import random;
+
+def main() {
+    names: str[] = ["a"];
+    io.print(random.choice(names));
+    names.clear();
+    io.print(random.choice(names));
+}

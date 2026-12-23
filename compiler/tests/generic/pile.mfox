@@ -1,0 +1,17 @@
+// A generic class and a generic function in a module of their own (§4.5): their instances are
+// made in this module, with the types of the module that asks for them.
+class Pile[T] {
+    cells: T[] = [];
+    def push(self, x: T) { self.cells.push(x); }
+    def pop(self) -> T? {
+        if (self.cells.len == 0) return null;
+        return self.cells.pop();
+    }
+    def size(self) -> int { return self.cells.len; }
+    def empty() -> Pile[T] { return Pile[T](); }
+}
+
+def top[T](p: Pile[T]) -> T? {
+    if (p.cells.len == 0) return null;
+    return p.cells[p.cells.len - 1];
+}

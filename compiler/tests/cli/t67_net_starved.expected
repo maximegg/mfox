@@ -1,0 +1,9 @@
+after the episode: pong
+after the episode: pong
+clients: 0
+server: 0
+--- stdout
+serve returned
+--- stderr
+net: accept: too many open files (waiting)
+net: accept: too many open files (waiting)

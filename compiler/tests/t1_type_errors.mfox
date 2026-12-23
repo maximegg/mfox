@@ -1,0 +1,26 @@
+// Type errors: each one is reported, and checking goes on.
+extern def printf(format: cstr, ...) -> i32;
+
+def f(x: int) -> int { return x; }
+
+def main() -> int {
+    a := 1 + 2.5;
+    b: int = 3.0;
+    c: float = 2;
+    d := true + 1;
+    e := 1 < 2.0;
+    g := 1 && true;
+    h := !5;
+    i := -true;
+    j := 5 & 1.0;
+    if (a) {}
+    while (1.5) {}
+    k := f(1.5);
+    l := f(1, 2);
+    m := f();
+    n := bool(1);
+    o := float(true);
+    p := printf(42);
+    q := g == 1;
+    return 1.0;
+}

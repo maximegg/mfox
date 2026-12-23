@@ -1,0 +1,279 @@
+// Error and warning messages in the format of §16.2, written to standard error:
+//
+//   error: message
+//     --> main.mfox:47:14
+//      |
+//   47 |     io.print(j.nom);
+//      |              ^ optional note
+//
+// With check --json (§16.1): one JSON object per line on standard output, for the tools:
+//   {"kind":"diagnostic","file":"main.mfox","line":47,"column":14,"end_line":47,"end_column":15,
+//    "severity":"error","message":"…","notes":["…"],"doc":"collections"}
+// The messages of the compiler cite the spec, "(§4.9)"; what is shown names the page of the
+// documentation instead, "(mfox doc collections)", by the table doc-pages.tsv (§16.2).
+import doc_pages;
+import io;
+import math;
+import text;
+
+// A source file loaded in memory.
+class Source {
+    name: str;
+    text: str;
+    def __init__(self, name: str, contents: str) {
+        self.name = name;
+        self.text = contents;
+    }
+}
+
+errors: int = 0;
+warnings: int = 0;
+strict: bool = false;          // --strict: warnings are errors (§16.1)
+json: bool = false;            // check --json: JSON Lines on standard output (§16.1)
+
+// ---------- References to the spec (§16.2)
+
+pages: {str: str} = {};         // section ("§13.5") -> page of mfox doc ("threads"), read once
+
+// The page of mfox doc for a section of the spec ("§4.9"), or null if the table does not have it.
+def page_of(section: str) -> str? {
+    if (pages.len == 0) {
+        for (line in doc_pages.PAGES.split("\n")) {
+            cells := line.split("\t");
+            if (cells.len == 2) pages[cells[0]] = cells[1];
+        }
+    }
+    return pages.get(section);
+}
+
+// The groups "(§X)" and "(§X, §Y)" of s: for each, its start, its end (after ")") and its sections.
+static def groups(s: str) -> (start: int, end: int, sections: str[])[] {
+    out: (start: int, end: int, sections: str[])[] = [];
+    k := 0;
+    while (k + 3 <= s.len) {
+        if (char(s[k]) != '(' || s[k + 1] != 0xC2 || s[k + 2] != 0xA7) {      // "(§", without cutting a character
+            k += 1;
+            continue;
+        }
+        e := k + 1;
+        while (e < s.len && char(s[e]) != ')' && char(s[e]) != '(') e += 1;
+        if (e == s.len || char(s[e]) != ')') {
+            k += 1;
+            continue;
+        }
+        sections := s[k + 1..e].split(", ");
+        all := true;
+        for (x in sections) {
+            if (!x.starts_with("§")) all = false;
+        }
+        if (all) out.push((start: k, end: e + 1, sections: sections));
+        k = e + 1;
+    }
+    return out;
+}
+
+// s as shown: each "(§X)" becomes "(mfox doc page)", "(§X, §Y)" "(mfox doc p, mfox doc q)" (a page
+// once). A group with a section that the table lacks stays as it is (tests/cli/doc_pages checks
+// that none does).
+def with_doc(s: str) -> str {
+    gs := groups(s);
+    if (gs.len == 0) return s;
+    parts: str[] = [];
+    from := 0;
+    for (g in gs) {
+        shown: str[] = [];
+        known := true;
+        for (x in g.sections) {
+            if (p := page_of(x)) {
+                if (!shown.contains("mfox doc " + p)) shown.push("mfox doc " + p);
+            } else {
+                known = false;
+            }
+        }
+        if (!known) continue;
+        parts.push(s[from..g.start]);
+        parts.push("(" + ", ".join(shown) + ")");
+        from = g.end;
+    }
+    parts.push(s[from..]);
+    return "".join(parts);
+}
+
+// The field "doc" of check --json: the page of the first section cited by the message, or else by
+// the note; null when there is none. The section itself is not given: the specification is not
+// published, the pages of mfox doc are (§16.3).
+static def refs_json(message: str, note: str?) -> str {
+    gs := groups(message);
+    if (gs.len == 0 && note != null) gs = groups(note);
+    if (gs.len == 0) return ",\"doc\":null";
+    doc := "null";
+    if (p := page_of(gs[0].sections[0])) doc = json_text(p);
+    return f",\"doc\":{doc}";
+}
+
+// s, with "a" turned into "an" before a word that starts with a vowel ("an int"), as the stage 0 does.
+static def article(s: str) -> str {
+    parts: str[] = [];
+    from := 0;                                // start of the part not yet copied
+    for (k := 0; k + 2 < s.len; k += 1) {
+        if (char(s[k]) == 'a' && (k == 0 || char(s[k - 1]) == ' ') && char(s[k + 1]) == ' '
+            && "aeioAEIO".contains(s[k + 2..k + 3]) && !s[k + 2..].starts_with("is ")) {     // "a is a Dog": a variable
+            parts.push(s[from..k + 1]);
+            parts.push("n");
+            from = k + 1;
+        }
+    }
+    if (from == 0) return s;
+    parts.push(s[from..]);
+    return "".join(parts);
+}
+
+// s as a JSON string, in quotes: ", \ and the control characters escaped; the bytes that are not
+// valid UTF-8 become U+FFFD, so that the line stays valid JSON.
+def json_text(s: str) -> str {
+    b := StrBuilder.with_capacity(s.len + 2);
+    b.add('"');
+    d := text.Decoded();
+    k := 0;
+    while (k < s.len) {
+        text.utf8_decode(s, k, s.len, d);
+        if (d.count == 0) {
+            b.add(char(0xFFFD));
+            k += 1;
+            continue;
+        }
+        c := d.cp;
+        if (c == 34) b.add("\\\"");
+        else if (c == 92) b.add("\\\\");
+        else if (c == 10) b.add("\\n");
+        else if (c == 13) b.add("\\r");
+        else if (c == 9) b.add("\\t");
+        else if (c < 32 || c == 127) {
+            b.add("\\u00");
+            b.add("0123456789abcdef"[c >> 4..(c >> 4) + 1]);
+            b.add("0123456789abcdef"[c & 15..(c & 15) + 1]);
+        } else {
+            b.add(s[k..k + d.count]);
+        }
+        k += d.count;
+    }
+    b.add('"');
+    return str(b);
+}
+
+// Line and column (in characters, from 1) of the byte at offset in t.
+def position(t: str, offset: int) -> (line: int, column: int) {
+    line := 1;
+    line_start := 0;
+    for (i := 0; i < offset; i += 1) {
+        if (char(t[i]) == '\n') {
+            line += 1;
+            line_start = i + 1;
+        }
+    }
+    return (line: line, column: text.utf8_count(t, line_start, offset) + 1);
+}
+
+// A diagnostic as a line of JSON (§16.1). The end is the position after the last character
+// marked (at least one).
+static def report_json(is_error: bool, src: Source, at: int, length: int, note: str?, message: str) {
+    t := src.text;
+    end := at + length;
+    if (length <= 0) {
+        end = at + 1;
+        while (end < t.len && t[end] & 0xC0 == 0x80) end += 1;
+    }
+    end = math.max(math.min(end, t.len), at);
+    p := position(t, at);
+    q := position(t, end);
+    if (end == at) q = (line: p.line, column: p.column + 1);
+    notes := "";
+    if (note != null) notes = json_text(article(with_doc(note)));
+    b := StrBuilder();
+    b.add(f"{{\"kind\":\"diagnostic\",\"file\":{json_text(src.name)},\"line\":{p.line},\"column\":{p.column},");
+    b.add(f"\"end_line\":{q.line},\"end_column\":{q.column},\"severity\":\"{if (is_error) "error" else "warning"}\",");
+    b.add(f"\"message\":{json_text(article(with_doc(message)))},\"notes\":[{notes}]{refs_json(message, note)}}}");
+    io.print(str(b));
+}
+
+// A line on standard output: check --errors and --json (§16.1).
+def print_line(s: str) { io.print(s); }
+
+// An error that has no position in a source (a file that cannot be read).
+def error_in_file(path: str, message: str) {
+    errors += 1;
+    if (json) {
+        b := StrBuilder();
+        b.add(f"{{\"kind\":\"diagnostic\",\"file\":{json_text(path)},\"line\":1,\"column\":1,\"end_line\":1,\"end_column\":1,");
+        b.add(f"\"severity\":\"error\",\"message\":{json_text(with_doc(message))},\"notes\":[]{refs_json(message, null)}}}");
+        io.print(str(b));
+    } else {
+        io.eprint(f"error: {with_doc(message)}");
+    }
+}
+
+// Line of the byte at offset in src (counted from 1).
+def line_of(src: Source, offset: int) -> int {
+    t := src.text;
+    at := math.min(offset, t.len);
+    line := 1;
+    for (i := 0; i < at; i += 1) {
+        if (char(t[i]) == '\n') line += 1;
+    }
+    return line;
+}
+
+// An error on the bytes [offset, offset + length) of src (at least one ^).
+def error(src: Source, offset: int, length: int, note: str?, message: str) {
+    report(true, src, offset, length, note, message);
+}
+
+// A warning (an error with --strict).
+def warning(src: Source, offset: int, length: int, note: str?, message: str) {
+    report(strict, src, offset, length, note, message);
+}
+
+static def report(is_error: bool, src: Source, offset: int, length: int, note: str?, message: str) {
+    level := "warning: ";
+    if (is_error) {
+        errors += 1;
+        level = "error: ";
+    } else {
+        warnings += 1;
+    }
+    t := src.text;
+    size := t.len;
+    at := math.min(offset, size);
+    if (json) {
+        report_json(is_error, src, at, length, note, message);
+        return;
+    }
+    // line and column (in characters) of offset
+    line := 1;
+    line_start := 0;
+    for (i := 0; i < at; i += 1) {
+        if (char(t[i]) == '\n') {
+            line += 1;
+            line_start = i + 1;
+        }
+    }
+    column := text.utf8_count(t, line_start, at) + 1;
+    number := str(line);
+    margin := " " * number.len;
+    end := line_start;
+    while (end < size && char(t[end]) != '\n' && char(t[end]) != '\r') end += 1;
+    out := [f"{level}{article(with_doc(message))}\n{margin}--> {src.name}:{number}:{column}\n{margin} |\n{number} | {t[line_start..end]}\n{margin} | "];
+    // the line of ^: tabs are copied to stay aligned
+    for (i := line_start; i < at && i < end; i += 1) {
+        c := t[i];
+        if (char(c) == '\t') out.push("\t");
+        else if (c & 0xC0 != 0x80) out.push(" ");
+    }
+    mark_end := math.min(at + length, end);
+    count := 0;
+    if (mark_end > at) count = text.utf8_count(t, at, mark_end);
+    if (count == 0) count = 1;
+    out.push("^" * count);
+    if (note != null) out.push(f" {article(with_doc(note))}");
+    io.eprint("".join(out));
+}

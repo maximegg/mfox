@@ -1,0 +1,176 @@
+// Which objects can be on a cycle (§15.2): an exact analysis of the types, since all the modules
+// are compiled together. The nodes are the kinds of objects: each class, each array type, each
+// dictionary type, each lambda environment. An edge goes from a kind to each kind that one of its
+// references can point to: a field of type D points to D and to all its subclasses; a field of an
+// interface to all the classes that implement it (§9.8); a T! to Error
+// and its subclasses; a function value to any environment. A kind is cyclic when it lies on a
+// cycle of this graph (a strongly connected component of several nodes, or an edge to itself).
+// The objects of the other kinds are never candidates of the cycle detector, nor visited by it:
+// nothing they reach can lead back to them.
+from types import Type, TypeKind, ClassInfo;
+from ast import LambdaExpr;
+from sema import Program;
+
+const ENV: int = -1;              // key of the node that stands for all the environments
+
+class Cycles {
+    keys: {int: int} = {};        // key -> node: the id of a type, or -2 - lambda_id for an environment
+    succ: int[][] = [];
+    types: Type?[] = [];          // the type of a node (null for the environments)
+    pending: int[] = [];          // nodes whose successors are still to compute
+    family: {int: ClassInfo[]} = {};     // id of a class type -> the class and its subclasses
+    errors: ClassInfo[] = [];     // Error and its subclasses
+    cyclic: bool[] = [];
+    // Tarjan
+    index: int[] = [];
+    low: int[] = [];
+    on_stack: bool[] = [];
+    stack: int[] = [];
+    counter: int = 0;
+
+    def __init__(self, prog: Program) {
+        for (k in prog.classes) {
+            a := k;
+            while (true) {                // k belongs to the family of each of its ancestors
+                if (found := self.family.get(a.type.id)) found.push(k);
+                else self.family[a.type.id] = [k];
+                if (p := a.parent) a = p;
+                else break;
+            }
+        }
+        for (k in prog.classes) {
+            for (i in k.all_ifaces) {     // k (and its subclasses, which list i too) implements i
+                if (found := self.family.get(i.type.id)) found.push(k);
+                else self.family[i.type.id] = [k];
+            }
+        }
+        for (k in prog.classes) {
+            if (k.builtin_class && k.name.text == "Error") self.errors = self.members(k);
+        }
+        env := self.node(ENV, null);
+        for (k in prog.classes) self.node(k.type.id, k.type);
+        for (e in prog.lambdas) {
+            if (info := e.info) {
+                n := self.node(-2 - info.lambda_id, null);
+                self.succ[env].push(n);
+                for (c in e.captures) self.refs(c.get_type(prog.types), self.succ[n]);
+            }
+        }
+        while (self.pending.len > 0) {
+            n := self.pending.pop();
+            if (t := self.types[n]) {
+                out := self.succ[n];
+                if (t.kind == TypeKind.Class) {
+                    if (k := t.cls) {
+                        for (f in k.fields) self.refs(f.type, out);
+                    }
+                } else if (t.kind == TypeKind.Array) {
+                    if (x := t.elem) self.refs(x, out);
+                } else if (t.kind == TypeKind.Dict) {
+                    if (x := t.elem) self.refs(x, out);
+                    self.refs(t.key, out);           // objects and tuples as keys (§9.8)
+                }
+            }
+        }
+        self.cyclic = [false] * self.succ.len;
+        self.index = [-1] * self.succ.len;
+        self.low = [0] * self.succ.len;
+        self.on_stack = [false] * self.succ.len;
+        for (n := 0; n < self.succ.len; n += 1) {
+            if (self.index[n] < 0) self.connect(n);
+        }
+    }
+
+    def members(self, k: ClassInfo) -> ClassInfo[] {
+        return self.family.get(k.type.id) ?? [k];
+    }
+
+    // The node of a key, created (and its successors to compute) the first time.
+    def node(self, key: int, t: Type?) -> int {
+        if (found := self.keys.get(key)) return found;
+        n := self.succ.len;
+        self.keys[key] = n;
+        self.succ.push([]);
+        self.types.push(t);
+        if (t != null) self.pending.push(n);
+        return n;
+    }
+
+    // The nodes that a value of type t points to directly.
+    def refs(self, t: Type?, out: int[]) {
+        if (t == null) return;
+        k := t.kind;
+        if (k == TypeKind.Class) {
+            if (c := t.cls) {
+                for (m in self.members(c)) out.push(self.node(m.type.id, m.type));
+            }
+        } else if (k == TypeKind.Interface || k == TypeKind.SelfType) {
+            if (i := t.iface) {
+                if (found := self.family.get(i.type.id)) {
+                    for (m in found) out.push(self.node(m.type.id, m.type));
+                }
+            }
+        } else if (k == TypeKind.Array || k == TypeKind.Dict) {
+            out.push(self.node(t.id, t));
+        } else if (k == TypeKind.Option) {
+            self.refs(t.elem, out);
+        } else if (k == TypeKind.Result) {
+            for (m in self.errors) out.push(self.node(m.type.id, m.type));
+            self.refs(t.elem, out);
+        } else if (k == TypeKind.Tuple) {
+            for (p in t.params) self.refs(p, out);
+        } else if (k == TypeKind.Function) {
+            out.push(self.node(ENV, null));
+        }
+    }
+
+    // Tarjan: the strongly connected component of n.
+    def connect(self, n: int) {
+        self.index[n] = self.counter;
+        self.low[n] = self.counter;
+        self.counter += 1;
+        self.stack.push(n);
+        self.on_stack[n] = true;
+        for (m in self.succ[n]) {
+            if (self.index[m] < 0) {
+                self.connect(m);
+                if (self.low[m] < self.low[n]) self.low[n] = self.low[m];
+            } else if (self.on_stack[m] && self.index[m] < self.low[n]) {
+                self.low[n] = self.index[m];
+            }
+        }
+        if (self.low[n] != self.index[n]) return;
+        members: int[] = [];
+        m := -1;
+        while (m != n) {
+            m = self.stack.pop();
+            self.on_stack[m] = false;
+            members.push(m);
+        }
+        cycle := members.len > 1;
+        if (!cycle) {
+            for (s in self.succ[n]) {
+                if (s == n) cycle = true;
+            }
+        }
+        if (cycle) {
+            for (x in members) self.cyclic[x] = true;
+        }
+    }
+
+    def class_cyclic(self, k: ClassInfo) -> bool { return self.type_cyclic(k.type); }
+
+    // An array, a dictionary or an object of type t: may it be on a cycle? (A type that no field,
+    // cell or capture holds is never pointed to by another object: it is not.)
+    def type_cyclic(self, t: Type) -> bool {
+        if (n := self.keys.get(t.id)) return self.cyclic[n];
+        return false;
+    }
+
+    def env_cyclic(self, e: LambdaExpr) -> bool {
+        if (info := e.info) {
+            if (n := self.keys.get(-2 - info.lambda_id)) return self.cyclic[n];
+        }
+        return true;
+    }
+}

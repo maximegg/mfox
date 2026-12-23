@@ -1,0 +1,11 @@
+error: only a C function can be renamed: 'extern def name as other(…)' (mfox doc ref-ffi)
+ --> tests/t12_extern_rename_syntax.mfox:2:7
+  |
+2 | def f as g() {}                                    // only a C function can be renamed
+  |       ^^^^ a function written in mfox is simply given the name it is called by
+error: expected a name after 'as', found '('
+ --> tests/t12_extern_rename_syntax.mfox:3:20
+  |
+3 | extern def puts as (s: cstr) -> i32;               // a name is expected after 'as'
+  |                    ^
+[exit code: 1]

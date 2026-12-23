@@ -1,0 +1,3 @@
+a
+tests/t43_panic_choice_empty.mfox:9:14: panic: random.choice: the array is empty
+[exit code: 101]

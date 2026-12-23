@@ -1,0 +1,23 @@
+// options: --dump-tokens
+// All the literals, keywords and operators of the spec (§3).
+42 1_000_000 0xFF 0XFF 0x_FF 0xdead_BEEF 0
+3.14 0.5 1e10 2.5e-3 1_000.5 6E+2
+true false null
+"Bonjour\n" "" "tab\tguillemet\"apostrophe\'barre\\nul\0" "accents : dégâts ✓"
+'a' '\n' '\'' '"' 'é' '✓' '\0'
+[1, 2, 3] []
+t.len 1.len
+/* block comment /* not nested */
+// line comment: « UTF-8 accepted » ✓
+if else while for return break continue match
+try catch is
+def class enum type const static extern
+import from as self super
+int float bool char byte str Null
+ptr cstr i8 i16 i32 i64 u8 u16 u32 u64 usize f32 f64
+Error panic Joueur _vie __id __init__ x1 _
++ - * / % == != < <= > >= && || ! & | ^ ~ << >>
+= += -= *= /= %= := : -> ? => :: ...
+. , ; ( ) [ ] { }
+a<<=b x:=-1 a->b c==d e!=f
+Joueur?! T?[]? 

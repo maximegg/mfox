@@ -1,0 +1,24 @@
+// Renaming a C function (§14): extern def getenv as c_getenv(…). The real name comes first, then the
+// local one after "as" (a contextual keyword, §3.4).
+import io;
+import rename.c;
+
+extern def getenv as c_getenv(name: cstr) -> cstr?;
+extern def strlen as c_strlen(s: cstr) -> usize;
+static extern def abs as iabs(x: i32) -> i32;      // also declared as abs in rename.c: one C function
+extern def labs(x: i64) -> i64;
+
+// The mfox name getenv is free for a function written in mfox.
+def getenv(name: str) -> str {
+    v := c_getenv(name);
+    if (v == null) return "(not set)";
+    return v;
+}
+
+def main() {
+    io.print(getenv("MFOX_SURELY_NOT_SET"));
+    io.print(str(getenv("PATH") != "(not set)"));
+    io.print(str(c_strlen("hello")) + " " + str(c.len_of("four")) + " " + str(c.abs(-3)) + " " + str(iabs(-4)) + " " + str(labs(-7)));
+    as := 1;               // still an ordinary name
+    io.print(str(as));
+}

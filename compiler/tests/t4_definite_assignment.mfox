@@ -1,0 +1,71 @@
+// §5.1 and §9.2: an object has no neutral value; it must receive a value on every path.
+extern def printf(format: cstr, ...) -> i32;
+
+class Forme {
+    nom: str;
+    def __init__(self, nom: str) { self.nom = nom; }
+    def aire(self) -> float { return 0.0; }
+}
+
+class Carre(Forme) {
+    cote: float;
+    def __init__(self, cote: float) {
+        super.__init__("carré");
+        self.cote = cote;
+    }
+    def aire(self) -> float { return self.cote * self.cote; }
+}
+
+class Cercle(Forme) {
+    r: float;
+    def __init__(self, r: float) {
+        super.__init__("cercle");
+        self.r = r;
+    }
+    def aire(self) -> float { return 3.14159 * self.r * self.r; }
+}
+
+class Scene {
+    principale: Forme;
+    def __init__(self, ronde: bool) {
+        if (ronde) {
+            self.principale = Cercle(1.0);
+        } else {
+            self.principale = Carre(2.0);
+        }
+        printf("scène : %s\n", self.principale.nom);    // all the fields are filled: self is usable
+    }
+}
+
+def choisir(n: int) -> Forme {
+    f: Forme;
+    if (n > 0) {
+        f = Carre(float(n));
+    } else if (n < 0) {
+        f = Cercle(float(-n));
+    } else {
+        return Forme("rien");
+    }
+    return f;
+}
+
+def premiere_grande(tailles: int[]) -> Forme {
+    trouvee: Forme;
+    i := 0;
+    while (true) {
+        if (tailles[i] > 2) {
+            trouvee = Carre(float(tailles[i]));
+            break;
+        }
+        i += 1;
+    }
+    return trouvee;                  // while (true) is only left by the break
+}
+
+def main() -> int {
+    printf("%.2f %.2f %s\n", choisir(3).aire(), choisir(-1).aire(), choisir(0).nom);
+    printf("%.1f\n", premiere_grande([1, 2, 5, 7]).aire());
+    s := Scene(true);
+    printf("%.2f\n", Scene(false).principale.aire() + s.principale.aire());
+    return 0;
+}

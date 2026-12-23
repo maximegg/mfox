@@ -1,0 +1,11 @@
+// Refusals of the checked operations (§4.1): an int argument, the right count, on an int only, and
+// the result is an int? to check.
+def main() {
+    a := 1.checked_add(2.5);
+    b := 1.checked_add();
+    c := 1.checked_neg(2);
+    d := 1.5.checked_add(1);
+    e := byte(1).checked_add(byte(2));
+    f: int = 1.checked_mul(2);
+    g := 1.checked_mod(2);
+}

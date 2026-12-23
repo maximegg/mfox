@@ -1,0 +1,23 @@
+// mfox standard library: the time module (§13.3). Durations are in seconds, as floats.
+// The C part is in the runtime (runtime/mfox_rt.c). Dates (calendar, time zones) will come later.
+
+static extern def mfox_time_now() -> float;
+static extern def mfox_time_elapsed() -> float;
+static extern def mfox_time_sleep(seconds: float);
+
+// Seconds since January 1st 1970 (UTC), to the microsecond or so. It follows the date of the
+// system, which can be changed: to measure a duration, use elapsed().
+def now() -> float { return mfox_time_now(); }
+
+// Seconds since the start of the program, on a monotonic clock: it never goes back, even if the
+// date of the system is changed. time.elapsed() alone says how long the program has been running;
+// a duration: start := time.elapsed(); …; d := time.elapsed() - start. Not C's clock(), which counts
+// the processor time of the program.
+def elapsed() -> float { return mfox_time_elapsed(); }
+
+// Waits `seconds`: time.sleep(0.5). A duration of 0 or less returns at once, so that
+// time.sleep(deadline - time.elapsed()) works when the deadline is already past; NaN is a panic.
+def sleep(seconds: float) {
+    if (seconds != seconds) panic("time.sleep: the duration is NaN");
+    if (seconds > 0.0) mfox_time_sleep(seconds);
+}

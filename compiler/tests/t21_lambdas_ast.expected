@@ -1,0 +1,11 @@
+def main()
+  var f := (lambda(x: int) -> bool
+    return (> x 1)
+  )
+  var g: F = (lambda(a, b) => (+ a b))
+  def aide(k: int) -> int
+    var h := (lambda() => k)
+    return (call h)
+  (call run (lambda()
+    (call (. io print) "x")
+  ))

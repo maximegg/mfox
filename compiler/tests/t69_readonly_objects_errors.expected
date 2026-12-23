@@ -1,0 +1,211 @@
+error: __str__ is readonly in Printable: write 'def __str__(readonly self)' (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:52:9
+   |
+52 |     def __str__(self) -> str { return "base"; }
+   |         ^^^^^^^
+error: size is readonly in Base: write 'def size(readonly self)' (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:55:9
+   |
+55 |     def size(self) -> int { return 1; }
+   |         ^^^^
+error: area is readonly in Shape: write 'def area(readonly self)' (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:63:9
+   |
+63 |     def area(self) -> int { return 1; }
+   |         ^^^^
+error: __eq__ is readonly in Equatable: write 'def __eq__(readonly self, other: readonly City)' (mfox doc ref-classes)
+   --> tests/t69_readonly_objects_errors.mfox:122:9
+    |
+122 |     def __eq__(self, other: City) -> bool { return true; }
+    |         ^^^^^^
+error: __hash__ is readonly in Hashable: write 'def __hash__(readonly self)' (mfox doc ref-classes)
+   --> tests/t69_readonly_objects_errors.mfox:123:9
+    |
+123 |     def __hash__(self) -> int { return 0; }
+    |         ^^^^^^^^
+error: __cmp__ is readonly in Comparable: write 'def __cmp__(readonly self, other: readonly City)' (mfox doc ref-classes)
+   --> tests/t69_readonly_objects_errors.mfox:124:9
+    |
+124 |     def __cmp__(readonly self, other: City) -> int { return 0; }
+    |         ^^^^^^^
+error: c is a readonly Counter: assigning its field 'n' would change it (mfox doc collections)
+  --> tests/t69_readonly_objects_errors.mfox:80:5
+   |
+80 |     c.n = 1;
+   |     ^^^
+error: c.log is a readonly str[]: push would change it
+  --> tests/t69_readonly_objects_errors.mfox:81:5
+   |
+81 |     c.log.push("y");
+   |     ^^^^^^^^^^^^^^^ change a copy: 'c.log.copy()' (mfox doc collections)
+error: c.log is a readonly str[]: assigning a cell would change it
+  --> tests/t69_readonly_objects_errors.mfox:82:5
+   |
+82 |     c.log[0] = "z";
+   |     ^^^^^^^^ change a copy: 'c.log.copy()' (mfox doc collections)
+error: h.mine is a readonly Point: assigning its field 'x' would change it (mfox doc collections)
+  --> tests/t69_readonly_objects_errors.mfox:83:5
+   |
+83 |     h.mine.x = 3;
+   |     ^^^^^^^^
+error: argument 1 of 'take': expected a Point, but this value has type readonly Point
+  --> tests/t69_readonly_objects_errors.mfox:84:10
+   |
+84 |     take(h.mine);
+   |          ^^^^^^ a view of an object never becomes an object that can change: take a readonly Point there (mfox doc collections)
+error: declaration: expected a Point, but this value has type readonly Point
+  --> tests/t69_readonly_objects_errors.mfox:85:16
+   |
+85 |     m: Point = h.mine;
+   |                ^^^^^^ a view of an object never becomes an object that can change: take a readonly Point there (mfox doc collections)
+error: h.p() is a readonly Point: assigning its field 'x' would change it (mfox doc collections)
+  --> tests/t69_readonly_objects_errors.mfox:86:5
+   |
+86 |     h.p().x = 1;
+   |     ^^^^^^^
+error: h.mine.doubled() is a readonly Point: assigning its field 'x' would change it (mfox doc collections)
+  --> tests/t69_readonly_objects_errors.mfox:87:5
+   |
+87 |     h.mine.doubled().x = 1;                                     // a new value, but reached through a view
+   |     ^^^^^^^^^^^^^^^^^^
+error: a is a readonly Dog: assigning its field 'tricks' would change it (mfox doc collections)
+  --> tests/t69_readonly_objects_errors.mfox:88:19
+   |
+88 |     if (a is Dog) a.tricks = 1;
+   |                   ^^^^^^^^
+error: b is a readonly StrBuilder: add would change it (mfox doc collections)
+  --> tests/t69_readonly_objects_errors.mfox:89:5
+   |
+89 |     b.add("x");
+   |     ^^^^^^^^^^
+error: b is a readonly StrBuilder: clear would change it (mfox doc collections)
+  --> tests/t69_readonly_objects_errors.mfox:90:5
+   |
+90 |     b.clear();
+   |     ^^^^^^^^^
+error: bag is a readonly Bag: a for would call __iter__, which is not a readonly method (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:91:15
+   |
+91 |     for (x in bag) {}
+   |               ^^^ expose its cells: 'def items(readonly self) -> int[]'
+error: declaration: expected a Shape, but this value has type readonly Shape
+  --> tests/t69_readonly_objects_errors.mfox:95:19
+   |
+95 |     back: Shape = rs;
+   |                   ^^ a view of an object never becomes an object that can change: take a readonly Shape there (mfox doc collections)
+error: v is a readonly Point: assigning its field 'x' would change it (mfox doc collections)
+   --> tests/t69_readonly_objects_errors.mfox:102:5
+    |
+102 |     v.x = 7;
+    |     ^^^
+error: o is a readonly Point: assigning its field 'x' would change it (mfox doc collections)
+   --> tests/t69_readonly_objects_errors.mfox:105:20
+    |
+105 |     if (o != null) o.x = 9;
+    |                    ^^^
+error: 'c' is captured by the thread: assigning its field 'n' would change only its copy (mfox doc threads)
+   --> tests/t69_readonly_objects_errors.mfox:112:9
+    |
+112 |         c.n = 2;
+    |         ^^^ a capture is a copy: return the value and read it with join()
+error: random.choice(view) is a readonly Counter: assigning its field 'n' would change it (mfox doc collections)
+   --> tests/t69_readonly_objects_errors.mfox:138:5
+    |
+138 |     random.choice(view).n += 1;
+    |     ^^^^^^^^^^^^^^^^^^^^^
+error: first(view) is a readonly Counter: assigning its field 'n' would change it (mfox doc collections)
+   --> tests/t69_readonly_objects_errors.mfox:139:5
+    |
+139 |     first(view).n += 1;
+    |     ^^^^^^^^^^^^^
+error: first[Counter](view) is a readonly Counter: assigning its field 'n' would change it (mfox doc collections)
+   --> tests/t69_readonly_objects_errors.mfox:140:5
+    |
+140 |     first[Counter](view).n += 1;
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+error: either(shops, view) is a readonly Counter: assigning its field 'n' would change it (mfox doc collections)
+   --> tests/t69_readonly_objects_errors.mfox:141:5
+    |
+141 |     either(shops, view).n += 1;                                 // a view as soon as one argument is
+    |     ^^^^^^^^^^^^^^^^^^^^^
+error: kept(shops) is a readonly Counter: assigning its field 'n' would change it (mfox doc collections)
+   --> tests/t69_readonly_objects_errors.mfox:142:5
+    |
+142 |     kept(shops).n += 1;
+    |     ^^^^^^^^^^^^^
+error: first(g) is a readonly int[]: push would change it
+   --> tests/t69_readonly_objects_errors.mfox:144:5
+    |
+144 |     first(g).push(1);
+    |     ^^^^^^^^^^^^^^^^ change a copy: 'first(g).copy()' (mfox doc collections)
+error: Pile[int[]]().first_of(g) is a readonly int[]: push would change it
+   --> tests/t69_readonly_objects_errors.mfox:145:5
+    |
+145 |     Pile[int[]]().first_of(g).push(1);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ change a copy: 'Pile[int[]]().first_of(g).copy()' (mfox doc collections)
+error: self.log is a view, in a readonly method: push would change it (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:18:9
+   |
+18 |         self.log.push("peek");
+   |         ^^^^^^^^^^^^^^^^^^^^^
+error: returned value: expected a Point, but this value has type readonly Point
+  --> tests/t69_readonly_objects_errors.mfox:32:44
+   |
+32 |     def p(readonly self) -> Point { return self.ro; }
+   |                                            ^^^^^^^ declare it: '-> readonly Point'
+error: returned value: expected a Point, but this value has type readonly Point
+  --> tests/t69_readonly_objects_errors.mfox:33:66
+   |
+33 |     def pick(readonly self, o: readonly Point) -> Point { return o; }
+   |                                                                  ^ declare it: '-> readonly Point'
+error: returned value: expected a Point, but this value has type readonly Point
+  --> tests/t69_readonly_objects_errors.mfox:36:16
+   |
+36 |         return x;
+   |                ^ declare it: '-> readonly Point'
+error: c is a readonly Counter: bump is not a readonly method (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:75:5
+   |
+75 |     c.bump();
+   |     ^^^^^^^^ bump assigns self.n, line 12
+error: c is a readonly Counter: note is not a readonly method (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:76:5
+   |
+76 |     c.note("x");
+   |     ^^^^^^^^^^^ note calls self.log.push(…), line 13
+error: c is a readonly Counter: reset is not a readonly method (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:77:5
+   |
+77 |     c.reset();
+   |     ^^^^^^^^^ reset calls self.bump(), line 14
+error: c is a readonly Counter: total is not a readonly method (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:78:10
+   |
+78 |     n := c.total();
+   |          ^^^^^^^^^ total changes nothing: mark it 'def total(readonly self)'
+error: c is a readonly Counter: size is not a readonly method (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:79:5
+   |
+79 |     c.size(1);
+   |     ^^^^^^^^^ size changes nothing: mark it 'def size(readonly self, …)'
+error: rs is a readonly Shape: grow is not a readonly method (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:94:5
+   |
+94 |     rs.grow();
+   |     ^^^^^^^^^ mark it 'def grow(readonly self)' in Shape, and in each class that implements it
+error: 'c' is captured by the thread: calling bump (not readonly) would change only its copy (mfox doc threads)
+   --> tests/t69_readonly_objects_errors.mfox:111:9
+    |
+111 |         c.bump();
+    |         ^^^^^^^^ a capture is a copy: return the value and read it with join()
+error: 'c' is captured by the thread, a read-only copy: total is not a readonly method (mfox doc threads)
+   --> tests/t69_readonly_objects_errors.mfox:115:32
+    |
+115 |     u := thread.start(def() => c.total());                      // total changes nothing: the note says so
+    |                                ^^^^^^^^^ total changes nothing: mark it 'def total(readonly self)'
+error: self is a view, in a readonly method: bump is not a readonly method (mfox doc ref-classes)
+  --> tests/t69_readonly_objects_errors.mfox:19:9
+   |
+19 |         self.bump();
+   |         ^^^^^^^^^^^ bump assigns self.n, line 12
+[exit code: 1]

@@ -1,0 +1,28 @@
+// Global values that need each other (§12.4), each cycle reported once with the way each value
+// reaches the next: through functions, a method override, a function value of unknown target (any
+// function used as a value, or lambda, may be the one called), and written types.
+import io;
+
+class Base {
+    def get(self) -> int { return 0; }
+}
+
+class Loop(Base) {
+    def get(self) -> int { return BY_METHOD; }        // an override that reads the global below
+}
+
+def f() -> int { return B + 1; }
+def g() -> int { return A + 1; }
+def apply(h: () -> int) -> int { return h(); }        // a function value: any of them
+
+A := f();
+B := g();
+BY_METHOD := Base().get();
+UNKNOWN := apply(def() => 1);
+READER := def() -> int { return UNKNOWN; };           // a lambda that reads UNKNOWN
+TYPED: int = TYPED_TOO;
+TYPED_TOO: int = TYPED;
+FINE := A_FINE + 1;                                   // no cycle: no message
+A_FINE := 2;
+
+def main() { io.print(str(A)); }

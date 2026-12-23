@@ -1,0 +1,17 @@
+// Slice 1: global variables initialized by a literal (§12.4), main without an arrow (§8.4).
+extern def printf(format: cstr, ...) -> i32;
+
+compteur: int = 0;
+static pas := 2;
+taux: float = -1.5;
+actif := true;
+
+def avancer() {
+    compteur += pas;
+}
+
+def main() {
+    for (i := 0; i < 5; i += 1) avancer();
+    if (actif) taux *= 2.0;
+    printf("compteur = %lld, taux = %.1f\n", compteur, taux);
+}

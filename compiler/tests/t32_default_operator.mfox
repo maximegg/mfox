@@ -1,0 +1,93 @@
+// The ?? operator (§7.1): the value of a T?, or a default value if it is null. The chain ?. then ??,
+// the right side evaluated only when needed (visible side effect), right associativity, a T default
+// (the result is a T) or a T? default (it stays a T?), objects, interfaces, tuples, str, a generic
+// T?, and the precedence: below ||, above catch.
+import io;
+
+interface Named {
+    def name(self) -> str;
+}
+
+class Weapon(Named) {
+    label: str;
+    def __init__(self, label: str) { self.label = label; }
+    def name(self) -> str { return self.label; }
+}
+
+class Player {
+    weapon: Weapon? = null;
+}
+
+type Twice = (int) -> int;
+
+calls: int = 0;
+
+def noisy(s: str) -> str {
+    calls += 1;
+    io.print("evaluated: " + s);
+    return s;
+}
+
+def maybe(x: int, keep: bool) -> int? {
+    if (keep) return x;
+    return null;
+}
+
+def some(p: Player) -> Player? { return p; }
+def none() -> Player? { return null; }
+
+def first[T](xs: T[]) -> T? {
+    if (xs.len == 0) return null;
+    return xs[0];
+}
+
+def fails() -> int! { return Error("no"); }
+
+def named(n: Named?) -> str { return n?.name() ?? "nobody"; }
+
+def main() {
+    // The chain ?. then ??.
+    p := Player();
+    io.print(some(p)?.weapon?.label ?? "no weapon");
+    p.weapon = Weapon("sword");
+    io.print(some(p)?.weapon?.label ?? noisy("not evaluated"));
+    io.print(none()?.weapon?.label ?? noisy("evaluated"));
+    io.print("calls: " + str(calls));
+
+    // Right associative: a ?? b ?? c is a ?? (b ?? c).
+    io.print(str(maybe(1, false) ?? maybe(2, false) ?? 3));
+    io.print(str(maybe(1, true) ?? maybe(2, false) ?? 3));
+    io.print(str(maybe(1, false) ?? maybe(2, true) ?? 3));
+
+    // A T? default: the result stays a T?.
+    b := maybe(1, false) ?? maybe(2, false);
+    io.print(str(b == null));
+    c := maybe(5, true) ?? null;
+    io.print(str(c ?? 0));
+
+    // Objects (the reference is kept or given), interfaces, tuples, str.
+    w := p.weapon ?? Weapon("stick");
+    w2 := Player().weapon ?? Weapon("stick");
+    io.print(w.label + " " + w2.label);
+    n: Named? = null;
+    io.print(named(n) + " " + named(w) + " " + (n ?? w2).name());
+    t: (x: int, y: str)? = null;
+    io.print((t ?? (x: 1, y: "one")).y);
+    s: str? = null;
+    io.print(s ?? "x" + "y");
+    words := ["a", "b"];
+    io.print((first(words) ?? "none") + " " + (first(words[..0]) ?? "none"));
+    e: int[] = [];
+    io.print(str(first(e) ?? -1) + " " + str(first([4]) ?? -1));
+
+    // Precedence: ?? is below || and above catch.
+    flag: bool? = null;
+    io.print(str(flag ?? false || true));
+    k := (fails() catch null) ?? 8;
+    io.print(str(k));
+
+    // A lambda as the default of a function?.
+    f: Twice? = null;
+    g := f ?? def(x: int) => x * 2;
+    io.print(str(g(21)));
+}

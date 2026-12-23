@@ -1,0 +1,77 @@
+// The errors of threads and channels (§13.5): what can be sent (Sendable), thread.start, Channel.
+import io;
+import thread;
+from thread import Channel, Thread;
+
+type Make = () -> int;
+
+class Key(Hashable) {
+    n: int;
+    def __init__(self, n: int) { self.n = n; }
+    def __eq__(readonly self, other: readonly Key) -> bool { return self.n == other.n; }
+    def __hash__(readonly self) -> int { return self.n; }
+}
+
+// A Sendable class: each of its fields is copied, so each one must be Sendable.
+class Logger(Sendable) {
+    out: io.Writer;
+    format: (str) -> str;
+    counts: {Key: int} = {};
+    ok: {str: (a: int, b: str)[]} = {};
+    def __init__(self, out: io.Writer) {
+        self.out = out;
+        self.format = def(s) => s;
+    }
+}
+
+class Base(Sendable) {
+    id: int = 0;
+}
+
+// Sendable through its parent: its own fields are checked too.
+class Child(Base) {
+    callback: Make? = null;
+}
+
+class Box[T](Sendable) {
+    value: T;
+    def __init__(self, value: T) { self.value = value; }
+}
+
+class Fine[T: Sendable](Sendable) {
+    value: T;
+    def __init__(self, value: T) { self.value = value; }
+}
+
+class MyChannel(Channel[int]) {}
+
+def send_all[T: Sendable](ch: Channel[T], values: T[]) {
+    for (v in values) ch.send(v);
+}
+
+def keep[T: Sendable](x: T) -> T { return x; }
+
+def work() -> int { return 1; }
+
+def main() {
+    a := Channel[int?](1);
+    b := Channel[io.Writer](1);
+    c := Channel[() -> int](1);
+    d := Channel[int!](1);
+    w := io.stdout();
+    f := work;
+    t1 := thread.start(f);
+    t2 := thread.start(def() {
+        w.print("shared");
+    });
+    t3 := thread.start(def() => f());
+    thread.start(work);
+    t4 := Thread[int]();
+    ok := Channel[int](0);
+    for (i, x in ok) {}
+    t5 := thread.start(work);
+    threads := Channel[Thread[int]](1);
+    send_all(ok, [1, 2]);
+    keep([w]);
+    keep({1: def() => 2});
+}

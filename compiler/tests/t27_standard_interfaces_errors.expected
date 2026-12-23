@@ -1,0 +1,76 @@
+error: 'Equatable' mentions Self: it is not the type of a value (mfox doc interfaces)
+  --> tests/t27_standard_interfaces_errors.mfox:25:17
+   |
+25 | def eq_value(e: Equatable) {}
+   |                 ^^^^^^^^^ it constrains the type of a generic: [T: Equatable] (mfox doc interfaces)
+error: 'Hashable' mentions Self: it is not the type of a value (mfox doc interfaces)
+  --> tests/t27_standard_interfaces_errors.mfox:27:19
+   |
+27 | def hash_value(h: Hashable?) {}
+   |                   ^^^^^^^^ it constrains the type of a generic: [T: Hashable] (mfox doc interfaces)
+error: '__eq__' is defined without Equatable (mfox doc classes)
+ --> tests/t27_standard_interfaces_errors.mfox:5:9
+  |
+5 |     def __eq__(readonly self, other: readonly NoEq) -> bool { return true; }
+  |         ^^^^^^ write 'class NoEq(…, Equatable)'
+error: '__hash__' is defined without Hashable (mfox doc classes)
+ --> tests/t27_standard_interfaces_errors.mfox:6:9
+  |
+6 |     def __hash__(readonly self) -> int { return 0; }
+  |         ^^^^^^^^ write 'class NoEq(…, Hashable)'
+error: '__str__' is defined without Printable (mfox doc classes)
+ --> tests/t27_standard_interfaces_errors.mfox:7:9
+  |
+7 |     def __str__(readonly self) -> str { return ""; }
+  |         ^^^^^^^ write 'class NoEq(…, Printable)'
+error: '__cmp__' is defined without Comparable (mfox doc classes)
+ --> tests/t27_standard_interfaces_errors.mfox:8:9
+  |
+8 |     def __cmp__(readonly self, other: readonly NoEq) -> int { return 0; }
+  |         ^^^^^^^ write 'class NoEq(…, Comparable)'
+error: HalfKey does not implement Hashable: missing __hash__(readonly self) -> int
+  --> tests/t27_standard_interfaces_errors.mfox:11:7
+   |
+11 | class HalfKey(Hashable) {
+   |       ^^^^^^^ write them in HalfKey (mfox doc interfaces)
+error: '__eq__' of WrongEq does not match Equatable.__eq__(readonly self, other: readonly Self) -> bool
+  --> tests/t27_standard_interfaces_errors.mfox:16:9
+   |
+16 |     def __eq__(readonly self, other: int) -> bool { return true; }
+   |         ^^^^^^ an implementation keeps exactly the parameters and the return type (mfox doc interfaces)
+error: str(…) does not convert a Plain, which is not Printable
+  --> tests/t27_standard_interfaces_errors.mfox:30:18
+   |
+30 |     io.print(str(Plain()));
+   |                  ^^^^^^^ implement Printable (mfox doc interfaces)
+error: a Plain cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t27_standard_interfaces_errors.mfox:31:9
+   |
+31 |     d: {Plain: int} = {};
+   |         ^^^^^ a key is Hashable: make Plain implement Hashable, never by identity (mfox doc interfaces)
+error: a float cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t27_standard_interfaces_errors.mfox:32:9
+   |
+32 |     f: {float: int} = {};
+   |         ^^^^^ a float is not Hashable: NaN equals nothing, a dictionary would lose it (mfox doc interfaces)
+error: a Shape cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t27_standard_interfaces_errors.mfox:33:9
+   |
+33 |     s: {Shape: int} = {};
+   |         ^^^^^ a key is Hashable: an int, a str, a char, a bool, a byte, an enumeration, a tuple of keys, or an object whose class implements Hashable (mfox doc interfaces)
+error: a (p: Plain, n: int) cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t27_standard_interfaces_errors.mfox:34:9
+   |
+34 |     t: {(p: Plain, n: int): int} = {};
+   |         ^^^^^^^^^^^^^^^^^^ its field Plain is not a key: a key is Hashable: make Plain implement Hashable, never by identity (mfox doc interfaces)
+error: a float cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t27_standard_interfaces_errors.mfox:35:11
+   |
+35 |     u := {1.5: "x"};
+   |           ^^^ a float is not Hashable: NaN equals nothing, a dictionary would lose it (mfox doc interfaces)
+error: a (a: float, b: int) cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t27_standard_interfaces_errors.mfox:40:11
+   |
+40 |     v := {x: 1};                       // but not Hashable (§9.8)
+   |           ^ its field float is not a key: a float is not Hashable: NaN equals nothing, a dictionary would lose it (mfox doc interfaces)
+[exit code: 1]

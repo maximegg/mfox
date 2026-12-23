@@ -1,0 +1,21 @@
+// Module for the slice 7 tests: an enumeration, constants, an alias and a function value
+// used from another module (t7_modules).
+enum Color {
+    Red,
+    Green,
+    Blue = 10,
+}
+
+const DEFAULT: Color = Color.Green;
+const SIZE: int = 4 * 4;
+const TITLE: str = "palette " + str(SIZE);
+static const HIDDEN: int = 7;
+
+type Painter = (Color) -> str;
+
+def describe(c: Color) -> str {
+    return "color " + str(c) + " (" + str(int(c)) + ")";
+}
+
+painter: Painter = describe;
+counts: {Color: int} = {Color.Red: 1, Color.Blue: HIDDEN};

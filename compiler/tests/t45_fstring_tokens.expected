@@ -1,0 +1,91 @@
+7:1     identifier    x
+7:3     operator      :=
+7:6     string        f"
+7:8     string        a{{b}} 
+7:15    punctuation   {
+7:16    identifier    n
+7:18    operator      +
+7:20    identifier    g
+7:21    punctuation   (
+7:22    integer       1
+7:23    punctuation   )
+7:24    punctuation   }
+7:25    string         
+7:26    punctuation   {
+7:27    identifier    d
+7:28    punctuation   [
+7:29    string        "k"  (1 byte)
+7:32    punctuation   ]
+7:33    string        :>5
+7:36    punctuation   }
+7:37    string         
+7:38    punctuation   {
+7:39    identifier    h
+7:40    punctuation   (
+7:41    punctuation   {
+7:42    integer       1
+7:43    operator      :
+7:45    integer       2
+7:46    punctuation   }
+7:47    punctuation   )
+7:48    punctuation   }
+7:49    string         
+7:50    punctuation   {
+7:51    string        f"
+7:53    punctuation   {
+7:54    identifier    y
+7:55    punctuation   }
+7:56    string        "
+7:57    punctuation   }
+7:58    string        \n
+7:60    string        "
+7:61    punctuation   ;
+8:1     identifier    z
+8:3     operator      :=
+8:6     string        f"
+8:8     string        \u{7b}
+8:14    punctuation   {
+8:15    identifier    n
+8:16    punctuation   }
+8:17    string        \u{1F600}
+8:26    string        "
+8:27    punctuation   ;
+9:1     identifier    y
+9:3     operator      :=
+9:6     identifier    f
+9:8     string        "not an f-string"  (15 bytes)
+9:26    operator      +
+9:28    identifier    elif
+9:32    string        "x"  (1 byte)
+9:35    punctuation   ;
+10:1    identifier    m
+10:3    operator      :=
+10:6    string        """
+    one "two" \"""
+      three \
+    four
+    """  (26 bytes)
+14:8    punctuation   ;
+15:1    identifier    w
+15:3    operator      :=
+15:6    string        f"""
+15:10   string        
+    a 
+16:7    punctuation   {
+16:8    identifier    n
+16:9    string        :>3
+16:12   punctuation   }
+16:13   string         "q"
+    {{b}} 
+17:11   punctuation   {
+17:12   string        f"
+17:14   punctuation   {
+17:15   identifier    y
+17:16   punctuation   }
+17:17   string        "
+17:18   punctuation   }
+18:5    string        """
+18:9    operator      +
+18:11   string        "end"  (3 bytes)
+18:16   punctuation   ;
+19:1    end

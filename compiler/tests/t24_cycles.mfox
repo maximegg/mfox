@@ -1,0 +1,128 @@
+// Cycle detector (§15.2): cycles of objects, arrays, dictionaries, tuples and lambda environments
+// are freed by a pass; what is still held from outside stays. mfox_collect() runs a pass now.
+import io;
+import os;
+
+extern def mfox_live_objects() -> i64;
+extern def mfox_collect();
+
+type Thunk = () -> int;
+
+class Node {
+    next: Node? = null;
+    name: str = "node";                    // a literal: an immortal str in the cycle
+    def __init__(self) {}
+}
+
+class Parent {
+    children: Child[] = [];
+    def __init__(self) {}
+}
+
+class Child {
+    parent: Parent? = null;
+    label: str;
+    def __init__(self, label: str) { self.label = label; }
+}
+
+class Holder {
+    items: Holder[] = [];
+    table: {str: Holder} = {};
+    pair: (h: Holder?, k: int) = (null, 0);
+    action: () -> int = def() => 0;
+    value: int = 0;
+    def __init__(self, value: int) { self.value = value; }
+}
+
+// MFOX_COLLECT_ALWAYS=1 (make stress) frees a cycle as soon as it is left: "before" is then 0.
+stress := false;
+
+def check(what: str, start: int, alive: int) {
+    before := mfox_live_objects() - start;
+    mfox_collect();
+    after := mfox_live_objects() - start;
+    if (stress && before < alive) before = alive;
+    io.print(what + ": " + str(before) + " -> " + str(after));
+}
+
+def two_nodes() {
+    a := Node();
+    b := Node();
+    a.next = b;
+    b.next = a;
+    b.name = "b" + str(1);                 // a counted str in the cycle
+}
+
+def family() {
+    p := Parent();
+    for (k := 0; k < 3; k += 1) {
+        c := Child("c" + str(k));
+        c.parent = p;
+        p.children.push(c);
+    }
+}
+
+def through_array() {
+    h := Holder(1);
+    h.items.push(h);
+    g := Holder(2);
+    g.items.push(h);
+    h.items.push(g);
+}
+
+def through_dict() {
+    h := Holder(1);
+    h.table["me"] = h;
+}
+
+def through_tuple() {
+    h := Holder(1);
+    g := Holder(2);
+    h.pair = (g, 1);
+    g.pair = (h, 2);
+}
+
+def through_lambda() {
+    h := Holder(5);
+    h.action = def() => h.value;           // h -> environment -> h
+}
+
+def through_lambdas() {
+    fs: Thunk[] = [];
+    fs.push(def() => fs.len);              // fs -> environment -> fs
+}
+
+def main() {
+    stress = os.get_env("MFOX_COLLECT_ALWAYS") == "1";
+    start := mfox_live_objects();
+    two_nodes();
+    check("two nodes", start, 3);
+    family();
+    check("parent and children", start, 8);
+    through_array();
+    check("array", start, 6);
+    through_dict();
+    check("dictionary", start, 3);
+    through_tuple();
+    check("tuple field", start, 6);
+    through_lambda();
+    check("lambda in a field", start, 4);
+    through_lambdas();
+    check("array of lambdas", start, 2);
+
+    // Held from outside: nothing is freed, and the objects stay usable
+    a := Node();
+    b := Node();
+    a.next = b;
+    b.next = a;
+    check("held", start, 2);
+    if (n := a.next) {
+        if (m := n.next) io.print(m.name + " " + str(m == a));
+    }
+    h := Holder(7);
+    h.action = def() => h.value * 6;
+    check("held lambda", start, 6);
+    io.print(str(h.action()));
+    b.next = null;                         // the cycle is broken by hand
+    check("broken by hand", start, 6);
+}

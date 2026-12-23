@@ -1,0 +1,91 @@
+error: 'Self' is only written in an interface (mfox doc interfaces)
+  --> tests/t29_generic_classes_errors.mfox:28:21
+   |
+28 |     def me(self) -> Self { return self; }
+   |                     ^^^^ in a class, write the name of the class
+error: field 'value' has no default value, and Bad has no __init__ (mfox doc ref-classes)
+  --> tests/t29_generic_classes_errors.mfox:25:5
+   |
+25 |     value: T;
+   |     ^^^^^ give it a default value, or write an __init__ that fills it
+error: 'Pile' is generic: write its type arguments Pile[T] (mfox doc interfaces)
+  --> tests/t29_generic_classes_errors.mfox:34:8
+   |
+34 |     a: Pile = Pile[int]();
+   |        ^^^^ for example Pile[int]
+error: 'Pile' takes 1 type argument, not 2
+  --> tests/t29_generic_classes_errors.mfox:35:10
+   |
+35 |     b := Pile[int, str]();
+   |          ^^^^^^^^^^^^^^ its parameters: Pile[T]
+error: 'Joueur' is not generic: it takes no type arguments (mfox doc interfaces)
+  --> tests/t29_generic_classes_errors.mfox:36:8
+   |
+36 |     c: Joueur[int] = Joueur();
+   |        ^^^^^^^^^^^
+error: float is not Hashable
+  --> tests/t29_generic_classes_errors.mfox:37:10
+   |
+37 |     t := Table[float, int]();
+   |          ^^^^^^^^^^^^^^^^^ NaN equals nothing: a float is neither Equatable, Hashable nor Comparable (mfox doc interfaces)
+error: Joueur is not Hashable
+  --> tests/t29_generic_classes_errors.mfox:38:8
+   |
+38 |     u: Table[Joueur, int] = Table();
+   |        ^^^^^^^^^^^^^^^^^^ make Joueur implement Hashable: K of Table is constrained by Hashable (mfox doc interfaces)
+error: Joueur is not Printable
+  --> tests/t29_generic_classes_errors.mfox:39:10
+   |
+39 |     s := Shown(Joueur());
+   |          ^^^^^ make Joueur implement Printable: T of Shown is constrained by Printable (mfox doc interfaces)
+error: argument 1 of 'take': expected a Pile[Joueur], but this value has type Pile[Mage]
+  --> tests/t29_generic_classes_errors.mfox:41:10
+   |
+41 |     take(pm);
+   |          ^^
+error: argument 1 of 'push': expected an int, but this value has type str
+  --> tests/t29_generic_classes_errors.mfox:43:13
+   |
+43 |     pi.push("x");
+   |             ^^^
+error: class Pile[int] has no method 'pop'
+  --> tests/t29_generic_classes_errors.mfox:44:8
+   |
+44 |     pi.pop();
+   |        ^^^
+error: cannot infer T: write Pile[…]
+  --> tests/t29_generic_classes_errors.mfox:45:10
+   |
+45 |     p := Pile();
+   |          ^^^^ write them: Pile[…](…); they are inferred from the arguments, then from the expected type
+error: 'Pile[int]' is a class: to create an object, write Pile[int](…)
+  --> tests/t29_generic_classes_errors.mfox:46:10
+   |
+46 |     f := Pile[int];
+   |          ^^^^^^^^^
+error: declaration: expected a Pile[int], but this value has type Pile[str]
+  --> tests/t29_generic_classes_errors.mfox:47:20
+   |
+47 |     m: Pile[int] = Pile[str]();
+   |                    ^^^^^^^^^^^
+error: 'Pile' is generic: write its type arguments Pile[T] (mfox doc interfaces)
+  --> tests/t29_generic_classes_errors.mfox:48:10
+   |
+48 |     e := Pile.empty();
+   |          ^^^^ for example Pile[int].empty(…)
+error: 'Pile' is generic: write its type arguments Pile[T] (mfox doc interfaces)
+  --> tests/t29_generic_classes_errors.mfox:49:14
+   |
+49 |     w: int = Pile.empty();
+   |              ^^^^ for example Pile[int].empty(…)
+error: str(…) does not convert a T, which is not Printable
+  --> tests/t29_generic_classes_errors.mfox:26:40
+   |
+26 |     def text(self) -> str { return str(self.value); }
+   |                                        ^^^^^^^^^^ constrain it: [T: Printable] (mfox doc interfaces)
+error: '==' compares two T, which is not Equatable
+  --> tests/t29_generic_classes_errors.mfox:27:54
+   |
+27 |     def same(self, o: T) -> bool { return self.value == o; }
+   |                                                      ^^ constrain it: [T: Equatable] (mfox doc interfaces)
+[exit code: 1]

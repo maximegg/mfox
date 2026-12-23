@@ -1,0 +1,6 @@
+// options: --root tests/jeu
+// Slice 6: with --root, the directory of the main file is no longer searched (§12.1).
+import jeu.outils;
+import cycle.a;
+
+def main() {}

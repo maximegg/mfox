@@ -1,0 +1,187 @@
+// thread.Shared[T] (§13.5): a value shared between threads, under a lock. Threads that count
+// together; a large cache; what with returns, and its errors, copied out; the captures copied in;
+// values received from a channel or made inside with belong to the Shared; cycles made inside are
+// freed; a Shared sent on a channel and captured by serve is the same Shared.
+import io;
+import net;
+import thread;
+
+class Counter(Sendable) {
+    n: int = 0;
+}
+
+class Stats(Sendable) {
+    hits: {str: int};
+    def __init__(self) { self.hits = {}; }
+}
+
+class Node(Sendable) {
+    name: str;
+    next: Node? = null;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+class Graph(Sendable) {
+    nodes: Node[] = [];
+}
+
+// A cycle of the main thread that holds a Shared: freed by the detector of the thread, which frees
+// the world of the Shared during its pass.
+class Box(Sendable) {
+    shared: thread.Shared[Graph];
+    other: Box? = null;
+    def __init__(self, shared: thread.Shared[Graph]) { self.shared = shared; }
+}
+
+class NotFound(Error) {
+    key: str;
+    def __init__(self, key: str) {
+        super.__init__("no key " + key);
+        self.key = key;
+    }
+}
+
+def hits_of(s: Stats) -> int {
+    t := 0;
+    for (k, v in s.hits) t += v;
+    return t;
+}
+
+def lookup(stats: thread.Shared[Stats], key: str) -> int! {
+    return try stats.with(def(s: Stats) -> int! {
+        if (n := s.hits.get(key)) return n;
+        return NotFound(key);
+    });
+}
+
+def parse_in(c: thread.Shared[Counter], text: str) -> int! {
+    return try c.with(def(v: Counter) -> int! {
+        v.n += try text.to_int();
+        return v.n;
+    });
+}
+
+def main() {
+    // four threads count together, each one through its own copy of the Shared (the same Shared)
+    counter := thread.Shared(Counter());
+    stats := thread.Shared(Stats());
+    workers: thread.Thread[Null][] = [];
+    for (i := 0; i < 4; i += 1) {
+        workers.push(thread.start(def() {
+            for (j := 0; j < 1000; j += 1) {
+                counter.with(def(c: Counter) { c.n += 1; });
+                key := f"k{j % 10}";
+                stats.with(def(s: Stats) { s.hits[key] = (s.hits.get(key) ?? 0) + 1; });
+            }
+        }));
+    }
+    for (t in workers) t.join();
+    io.print("count: " + str(counter.with(def(c: Counter) => c.n)));
+    io.print("k3: " + str(stats.with(def(s) => s.hits["k3"])) + ", total: " + str(stats.with(hits_of)));
+
+    // what with returns is a copy: changing it does not change the Shared
+    keys := stats.with(def(s) => s.hits.keys());
+    keys.sort();
+    io.print(", ".join(keys));
+    keys.push("mine");
+    io.print("still " + str(stats.with(def(s) => s.hits.len)) + " keys");
+
+    // errors: one of the program, a ParseError of to_int, copied out with their class
+    io.print(str(lookup(stats, "k7") catch 0));
+    r := lookup(stats, "nope");
+    if (r is NotFound) io.print("not found: " + r.key);
+    io.print(str(parse_in(counter, "10") catch -1));
+    p := parse_in(counter, "ten");
+    if (p is ParseError) io.print("parse error: " + p.message);
+    io.print("count: " + str(counter.with(def(c: Counter) => c.n)));
+
+    // a large cache, filled by two threads, read by a third
+    cache := thread.Shared[{int: str}]({});
+    fill := def(from: int) -> thread.Thread[Null] {
+        return thread.start(def() {
+            for (k in from..from + 5000) cache.with(def(d) { d[k] = str(k * k); });
+        });
+    };
+    a := fill(0);
+    b := fill(5000);
+    a.join();
+    b.join();
+    reader := thread.start(def() => cache.with(def(d: {int: str}) => (count: d.len, last: d[9999])));
+    got := reader.join();
+    io.print("cache: " + str(got.count) + " entries, 9999 -> " + got.last);
+
+    // values received from a channel inside with belong to the Shared
+    ch := thread.Channel[Node](0);
+    graph := thread.Shared(Graph());
+    sender := thread.start(def() {
+        for (name in ["a", "b", "c"]) ch.send(Node(name));
+        ch.close();
+    });
+    graph.with(def(g: Graph) {
+        for (n in ch) g.nodes.push(n);
+    });
+    sender.join();
+    io.print("received: " + ", ".join(graph.with(def(g: Graph) -> str[] {
+        names: str[] = [];
+        for (n in g.nodes) names.push(n.name);
+        return names;
+    })));
+
+    // cycles made inside with, then dropped: freed in the world of the Shared
+    for (round := 0; round < 3; round += 1) {
+        graph.with(def(g: Graph) {
+            for (k := 0; k < 1000; k += 1) {
+                x := Node("x");
+                y := Node("y");
+                x.next = y;
+                y.next = x;
+                g.nodes.push(x);
+            }
+            g.nodes = g.nodes[0..3];
+        });
+    }
+    io.print("nodes kept: " + str(graph.with(def(g: Graph) => g.nodes.len)));
+    for (round := 0; round < 3; round += 1) {
+        b1 := Box(thread.Shared(Graph()));
+        b2 := Box(b1.shared);
+        b1.other = b2;
+        b2.other = b1;
+        b1.shared.with(def(g: Graph) {
+            x := Node("cycle");
+            x.next = x;
+            g.nodes.push(x);
+        });
+    }
+
+    // a Shared sent on a channel is the same Shared
+    route := thread.Channel[thread.Shared[Counter]](1);
+    route.send(counter);
+    other := route.receive();
+    if (o := other) o.with(def(c: Counter) { c.n = 100; });
+    io.print("through a channel: " + str(counter.with(def(c: Counter) => c.n)));
+
+    // captured by serve: each connection counts in the same Shared
+    server := net.listen("127.0.0.1", 0) catch panic;
+    port := server.port();
+    seen := thread.Shared(Counter());
+    clients := thread.start(def() -> Null! {
+        for (i := 0; i < 3; i += 1) {
+            c := try net.connect("127.0.0.1", port);
+            c.print("hi");
+            io.print("client: " + (try c.read_line() ?? "?"));
+            try c.close();
+        }
+        server.close();
+    });
+    server.serve(def(c: net.Conn) -> Null! {
+        if (line := try c.read_line()) {
+            n := seen.with(def(s: Counter) -> int {
+                s.n += 1;
+                return s.n;
+            });
+            c.print(line + " " + str(n));
+        }
+    });
+    clients.join() catch panic;
+    io.print("served: " + str(seen.with(def(s: Counter) => s.n)));
+}

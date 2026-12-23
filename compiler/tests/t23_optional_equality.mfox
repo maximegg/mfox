@@ -1,0 +1,62 @@
+// == and != on a T? (§7.3): between two T?, or a T? and a T. Equal if both are null, or if
+// neither is and they are equal by the rule of T. The values come in as parameters, so that the
+// flow does not narrow them to a T.
+import io;
+
+enum Color { Red, Green }
+
+class P {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+def show(b: bool) -> str {
+    if (b) return "T";
+    return "F";
+}
+
+def find(t: str[], x: str) -> int? {
+    for (k, y in t) {
+        if (y == x) return k;
+    }
+    return null;
+}
+
+def ints(a: int?, b: int?, c: int?) {
+    io.print(show(a == 3) + show(3 == a) + show(a == c) + show(a == b) + show(b == b) + show(b != 3) + show(a != c));
+}
+
+def strs(s: str?, t: str?) {
+    io.print(show(s == "x") + show("y" == s) + show(s == t) + show(t == t) + show(t != "x"));
+    // Values computed for the comparison are released (checked under ASan)
+    io.print(show(("x" + "") == s) + show(s == ("a" + "b")) + show(t == ("a" + "b")));
+}
+
+def floats(f: float?, nan: float?, none: float?) {
+    io.print(show(f == 1.5) + show(nan == nan) + show(nan != nan) + show(none == none) + show(none == f));
+}
+
+def others(k: Color?, by: byte?, ch: char?, flag: bool?, none: Color?) {
+    io.print(show(k == Color.Red) + show(k == Color.Green) + show(k == none) + show(none != Color.Red));
+    io.print(show(by == 200) + show(200 == by) + show(by != 1));
+    io.print(show(ch == 'a') + show(flag == false) + show(flag == true));
+}
+
+def objects(p: P, q: P?, r: P?) {
+    io.print(show(q == p) + show(r == p) + show(q != r) + show(r == r) + show(q == P("p")));
+}
+
+def main() {
+    ints(3, null, 3);
+    ints(4, 3, null);
+    strs("x", null);
+    strs(null, "x");
+    floats(1.5, 0.0 / 0.0, null);
+    others(Color.Red, 200, 'a', false, null);
+    p := P("p");
+    objects(p, p, null);
+
+    // A function that returns a T?
+    words := ["a", "b", "c"];
+    io.print(show(find(words, "b") == 1) + show(find(words, "z") == 1) + show(find(words, "z") == null) + show(find(words, "c") != 2));
+}

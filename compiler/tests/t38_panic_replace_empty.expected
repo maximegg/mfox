@@ -1,0 +1,3 @@
+axc
+tests/t38_panic_replace_empty.mfox:7:14: panic: replace: the text to replace is empty
+[exit code: 101]

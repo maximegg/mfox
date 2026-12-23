@@ -1,0 +1,2 @@
+tests/t22_sort_modified.mfox:4:5: panic: the array was modified during sort
+[exit code: 101]

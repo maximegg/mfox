@@ -1,0 +1,111 @@
+// Messages full of cycles, in both directions, between threads that each have their own cycle
+// detector (§13.5, §15.2): no object of a message may stay in the candidate list of the thread that
+// sent it, since the receiving thread frees it. Under make stress (ASan, MFOX_COLLECT_ALWAYS=1: a
+// pass at each new candidate, in every thread), a pointer left behind would be read after free.
+import io;
+import thread;
+from thread import Channel;
+
+extern def mfox_live_objects() -> i64;
+extern def mfox_collect();
+
+class Ring(Sendable) {
+    id: int;
+    label: str;
+    next: Ring? = null;
+    peers: Ring[] = [];                // back to the first nodes: more cycles
+    index: {str: Ring} = {};
+    def __init__(self, id: int, label: str) {
+        self.id = id;
+        self.label = label;
+    }
+}
+
+// n nodes in a cycle; each one also holds the first node and its neighbors, by name.
+def make_ring(n: int, base: int) -> Ring {
+    first := Ring(base, "r" + str(base));
+    prev := first;
+    for (i := 1; i < n; i += 1) {
+        node := Ring(base + i, "r" + str(base + i));
+        prev.next = node;
+        node.peers.push(first);
+        node.peers.push(prev);
+        first.index[node.label] = node;
+        prev = node;
+    }
+    prev.next = first;
+    first.peers.push(prev);
+    return first;
+}
+
+// The sum of the ids around the cycle, -1 if the copy lost its shape.
+def check(r: Ring) -> int {
+    sum := r.id;
+    count := 1;
+    cur := r.next;
+    while (cur != null && cur != r) {
+        if (cur.peers.len != 2 || cur.peers[0] != r) return -1;
+        if (r.index.get(cur.label) != cur) return -1;
+        sum += cur.id;
+        count += 1;
+        if (count > 1000) return -1;
+        cur = cur.next;
+    }
+    if (cur == null || r.peers.len != 1 || r.index.len != count - 1) return -1;
+    return sum;
+}
+
+// main -> worker: rings; worker -> main: new rings built from them, and the rings received, sent
+// back as they are (copied again), inside an array where the same ring appears twice.
+def run(rounds: int) -> (total: int, broken: int) {
+    to_worker := Channel[Ring](3);
+    from_worker := Channel[Ring[]](3);
+    worker := thread.start(def() -> int {
+        bad := 0;
+        for (r in to_worker) {
+            s := check(r);
+            if (s < 0) bad += 1;
+            fresh := make_ring(2 + s % 4, s);
+            from_worker.send([fresh, r, fresh]);
+        }
+        from_worker.close();
+        return bad;
+    });
+    total := 0;
+    bad := 0;
+    for (i := 0; i < rounds; i += 1) {
+        mine := make_ring(3 + i % 5, i * 10);
+        to_worker.send(mine);
+        if (i >= 2) {               // two rounds ahead: both channels hold messages at once
+            got := from_worker.receive() ?? [];
+            if (got.len != 3 || got[0] != got[2] || check(got[1]) < 0) bad += 1;
+            total += check(got[0]);
+        }
+        mine.label = "changed after the send";
+    }
+    to_worker.close();
+    for (got in from_worker) {
+        if (got.len != 3 || got[0] != got[2] || check(got[1]) < 0) bad += 1;
+        total += check(got[0]);
+    }
+    bad += worker.join();
+    return (total, bad);
+}
+
+// Two threads that run the same exchange at once, each with its own worker and channels.
+def two_at_once() {
+    a := thread.start(def() => run(25));
+    b := thread.start(def() => run(25));
+    ra := a.join();
+    rb := b.join();
+    io.print(f"workers: {ra.total} {rb.total}, broken copies: {ra.broken} {rb.broken}");
+}
+
+def main() {
+    start := mfox_live_objects();
+    r := run(60);
+    io.print(f"total: {r.total}, broken copies: {r.broken}");
+    two_at_once();
+    mfox_collect();
+    io.print("live objects: " + str(mfox_live_objects() - start));
+}

@@ -1,0 +1,17 @@
+// A with inside a with on the same Shared would wait forever: it panics at once (§13.5), at
+// the inner with; here the Shared is captured by the outer lambda, a copy that is the same Shared.
+import io;
+import thread;
+
+class Counter(Sendable) {
+    n: int = 0;
+}
+
+def main() {
+    c := thread.Shared(Counter());
+    c.with(def(x: Counter) {
+        io.print("outer");
+        c.with(def(y: Counter) { y.n += 1; });
+        io.print("never printed");
+    });
+}

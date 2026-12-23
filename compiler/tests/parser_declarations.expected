@@ -1,0 +1,35 @@
+import io
+import jeu.joueur
+static var compteur: int = 0
+var noms := (array "a" "b")
+const VIE_MAX: int = 100
+const DOUBLE: int = (* VIE_MAX 2)
+static const SECRET: str = "x"
+extern def printf(format: cstr, ...) -> i32
+extern def malloc(taille: usize) -> ptr
+extern def free(p: ptr)
+enum SorteJeton
+  Ident
+  Entier
+  Plus
+enum CodeSortie
+  Ok = 0
+  Erreur = 1
+  Panique = 101
+  Moins = -1
+static def aide()
+def appliquer(valeurs: int[], f: Transfo) -> int[]
+  return valeurs
+class Joueur
+  field nom: str
+  field _vie: int = 100
+  field __id: int = 0
+  def __init__(self, nom: str)
+    (= (. self nom) nom)
+  def creer_defaut() -> Joueur
+    return (call Joueur "Anonyme")
+class Mage(Joueur)
+  field mana: float = 50.0
+class ErreurReseau(jeu.Erreur)
+static class Interne
+def main()

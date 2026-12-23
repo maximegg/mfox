@@ -1,0 +1,9 @@
+// A panic while the globals get their values, before main (§12.4): it shows the place in the value
+// of the global; main never runs.
+import io;
+
+SIZES := [1, 2, 3];
+THIRD := SIZES[2];
+FOURTH := SIZES[3];
+
+def main() { io.print("never printed " + str(THIRD + FOURTH)); }

@@ -1,0 +1,7 @@
+type A = readonly int[]
+type B = readonly int[][]?
+type C = readonly {str: int[]}
+type D = (readonly int[])[]
+type E = (readonly str[]) -> readonly str[]
+type F = {str: readonly int[]}
+type G = (readonly int[])?

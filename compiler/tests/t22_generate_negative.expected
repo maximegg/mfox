@@ -1,0 +1,2 @@
+tests/t22_generate_negative.mfox:4:10: panic: array.generate: the length is negative
+[exit code: 101]

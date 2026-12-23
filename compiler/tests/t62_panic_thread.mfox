@@ -1,0 +1,14 @@
+// A panic in a thread stops the whole program (§13.5): its message names the place of the panic,
+// then the place where the thread was started.
+import io;
+import thread;
+
+def nth(t: readonly int[], i: int) -> int { return t[i]; }
+
+def main() {
+    t := [1, 2, 3];
+    io.print("before");
+    worker := thread.start(def() => nth(t, 5));
+    io.print(str(worker.join()));
+    io.print("never printed");
+}

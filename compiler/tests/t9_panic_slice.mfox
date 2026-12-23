@@ -1,0 +1,9 @@
+// A slice s[a..b] beyond the length panics (§7.6).
+import io;
+
+def main() -> int {
+    s := "abc";
+    io.print("before");
+    io.print(str(s[2..9].len));
+    return 0;
+}

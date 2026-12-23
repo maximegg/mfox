@@ -1,0 +1,59 @@
+// Slice 5: a try that leaves the function releases the local variables and the values being
+// evaluated; catch releases the error it catches (§11.2, §15.1). Nothing must stay alive.
+extern def printf(format: cstr, ...) -> i32;
+extern def mfox_live_objects() -> i64;
+
+class Boite {
+    nom: str;
+    def __init__(self, nom: str) { self.nom = nom; }
+}
+
+def verifier(x: str) -> str! {
+    if (x == "non") { return Error("refusé : " + x); }
+    return x + "!";
+}
+
+// "début " + …: the string already built is being evaluated when the 2nd try leaves.
+def construire(a: str, b: str) -> Boite! {
+    garde := Boite("locale");
+    t := [Boite("case")];
+    s := "début " + try verifier(a) + " " + try verifier(b);
+    return Boite(s + garde.nom + str(t.len));
+}
+
+// The array is being filled when the try leaves; the 1st argument too.
+def paire(a: str, b: str) -> Boite[]! {
+    return [Boite(try verifier(a)), Boite(try verifier(b))];
+}
+
+def deux(a: Boite, b: str) -> str { return a.nom + b; }
+
+def appel(a: str, b: str) -> str! {
+    return deux(Boite(try verifier(a)), try verifier(b));
+}
+
+def essai() {
+    b := construire("oui", "oui");
+    if (b is Error) { printf("inattendu\n"); } else { printf("%s\n", b.nom); }
+    e := construire("oui", "non");
+    if (e is Error) { printf("%s\n", e.message); }
+    p := paire("a", "non") catch [];
+    q := paire("a", "b") catch [];
+    printf("%lld %lld\n", p.len, q.len);
+    printf("%s\n", appel("x", "non") catch "repli");
+    printf("%s\n", appel("x", "y") catch "repli");
+    for (i := 0; i < 10; i += 1) {
+        x := verifier("non") catch "attrapée";
+        verifier("non") catch null;
+    }
+    r: str!;
+    r = verifier("oui");
+    r = verifier("non");              // the old value is released
+    if (r is Error) { printf("%s\n", r.message); }
+}
+
+def main() {
+    depart := mfox_live_objects();
+    essai();
+    printf("vivants : %lld\n", mfox_live_objects() - depart);
+}

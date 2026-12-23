@@ -1,0 +1,61 @@
+// Slice 7: const (§5.2) and globals initialized by a constant expression (§12.4).
+import io;
+
+const MAX_LIFE: int = 100;
+const DOUBLE: int = MAX_LIFE * 2;            // a constant of another constant
+const LATER: int = EARLIER + 1;              // declared further down: allowed
+const EARLIER: int = -9223372036854775807 - 1 + 9223372036854775807;
+const NAME: str = "mf" + "ox";
+const LINE: str = "=" * 12;
+const HALF: float = 1.0 / 2.0;
+const THIRD: float = 1.0 / 3.0;
+const BIG: float = 1e16;
+const TEXT: str = str(THIRD) + " " + str(BIG) + " " + str(0.1 + 0.2);
+const NAN_TEXT: str = str(0.0 / 0.0) + " " + str(-1.0 / 0.0);
+const B: byte = 200;
+const MASK: byte = ~B & 0x0F;
+const LETTER: char = 'é';
+const LETTERS: str = str(LETTER) + str(char(66)) + str(char(byte(67)));
+const FLAGS: bool = DOUBLE > 150 && !(NAME == "x");
+const ORDER: bool = "Ayla" < "Bran";
+const SHIFT: int = -8 >> 1;
+const REMAINDER: int = -7 % 2;
+const TRUNC: int = int(-3.9);
+const BYTE_TEXT: str = str(B) + str(byte(65));
+
+count: int = DOUBLE + 1;
+ratio: float = HALF * 3.0;
+title: str = NAME + "!";
+maybe: int? = MAX_LIFE;
+nothing: str? = null;
+letters: str[] = ["a", NAME] * 2;
+zeros: int[] = [0] * 5;
+table: {str: int} = {"life": MAX_LIFE, "double": DOUBLE};
+empty: {int: str} = {};
+
+def main() {
+    const LOCAL: int = MAX_LIFE + LATER;
+    io.print(str(LOCAL));
+    io.print(str(DOUBLE) + " " + str(EARLIER) + " " + str(LATER));
+    io.print(LINE);
+    io.print(TEXT);
+    io.print(NAN_TEXT);
+    // the same spellings at run time
+    t := 1.0;
+    io.print(str(t / 3.0) + " " + str(BIG) + " " + str(0.1 + t / 5.0));
+    io.print(str(MASK) + " " + LETTERS + " " + str(FLAGS) + " " + str(ORDER));
+    io.print(str(SHIFT) + " " + str(REMAINDER) + " " + str(TRUNC) + " " + BYTE_TEXT);
+    io.print(str(count) + " " + str(ratio) + " " + title);
+    m := maybe;                       // a global is not narrowed: a local copy is
+    if (m != null) io.print("maybe " + str(m));
+    if (nothing == null) io.print("nothing is null");
+    io.print(str(letters.len) + " " + letters[3] + " " + str(zeros.len));
+    io.print(str(table["double"]) + " " + str(empty.len));
+    count += 1;
+    letters.push("z");
+    io.print(str(count) + " " + str(letters.len));
+    {
+        const INNER: str = NAME * 2;
+        io.print(INNER);
+    }
+}

@@ -1,0 +1,150 @@
+// Iterable[T] and Iterator[T] (§6.4, §9.8): for (x in v) calls v.__iter__() once, then __next__()
+// until null. An iterator is an Iterable whose __iter__ gives itself: a second loop over the same
+// iterator is empty. Arrays and dictionaries (their keys) are Iterables by decree; a readonly
+// array gives views of its cells. thread.Channel[T] declares Iterator[T]: 'is' sees it through an
+// interface value. An io.Reader is not an Iterable: its lines are str! (§13.3).
+import io;
+import os;
+import thread;
+
+class Count(Iterator[int]) {
+    k: int = 0;
+    end: int;
+    def __init__(self, end: int) { self.end = end; }
+    def __next__(self) -> int? {
+        if (self.k == self.end) return null;
+        self.k += 1;
+        return self.k - 1;
+    }
+}
+
+class Stack[T](Iterable[T]) {
+    cells: T[] = [];
+    def push(self, x: T) { self.cells.push(x); }
+    def __iter__(self) -> Iterator[T] { return self.cells.__iter__(); }     // a new iterator each time
+}
+
+def names_of(src: Iterable[str]) -> str[] {
+    r: str[] = [];
+    for (x in src) r.push(x);
+    return r;
+}
+
+class Node {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+def total(c: Iterable[int]) -> int {
+    s := 0;
+    for (x in c) s += x;
+    return s;
+}
+
+def first[T](c: Iterable[T]) -> T? {
+    for (x in c) return x;
+    return null;
+}
+
+def count[C: Iterable[str]](c: C) -> int {
+    n := 0;
+    for (_ in c) n += 1;
+    return n;
+}
+
+def names(c: Iterable[Node]) -> str {
+    parts: str[] = [];
+    for (n in c) {
+        if (n.name == "skip") continue;
+        if (n.name == "stop") break;
+        parts.push(n.name);
+    }
+    return ", ".join(parts);
+}
+
+def main() {
+    for (x in Count(3)) io.print(str(x));
+
+    // the trap: a second loop over the same iterator is empty
+    c := Count(2);
+    for (x in c) io.print("first loop " + str(x));
+    for (x in c) io.print("second loop " + str(x));
+    // a class whose __iter__ makes a new iterator, or an array, can be walked again
+    s := Stack[str]();
+    s.push("a");
+    s.push("b");
+    for (w in s) io.print("again " + w);
+    for (w in s) io.print("again " + w);
+
+    io.print(str(total([1, 2, 3])) + " " + str(total(Count(5))) + " " + str(total(Stack[int]())));
+    io.print((first(s) ?? "none") + " " + str(first([7, 8]) ?? 0) + " " + str(first(Count(0)) ?? -1));
+    d := {"x": 1, "y": 2};
+    io.print((first(d) ?? "?") + " " + str(count(["a", "b"])) + " " + str(count(s)) + " " + str(count(d)));
+    it := [10, 20].__iter__();
+    while (v := it.__next__()) io.print(str(v));
+    for (k in d.__iter__()) io.print("key " + k);
+
+    // objects through an Iterable: counted references, break and continue
+    nodes := [Node("a"), Node("skip"), Node("b"), Node("stop"), Node("c")];
+    io.print(names(nodes));
+    st := Stack[Node]();
+    st.push(Node("x"));
+    io.print(names(st));
+
+    // a readonly array gives views of its cells
+    g: readonly int[][] = [[1], [2, 3]];
+    for (row in g) io.print(str(row.len));
+    if (r := first(g)) io.print(str(r));
+    for (row in g.__iter__()) io.print(str(row));
+    rd: readonly {str: int[]} = {"k": [1]};
+    io.print(first(rd) ?? "?");
+
+    // nested loops over the same Iterable
+    pairs := 0;
+    for (a in s) {
+        for (b in s) pairs += 1;
+    }
+    io.print("pairs " + str(pairs));
+
+    // the lines of a file, read at once; thread.Channel
+    dir := os.make_temp_dir() catch panic;
+    path := dir + "/lines.txt";
+    io.write_file(path, "one\ntwo\nthree\n") catch panic;
+    io.print("lines " + str(count((io.read_file(path) catch panic).lines())));
+    ch := thread.Channel[int](3);
+    ch.send(4);
+    ch.send(5);
+    ch.close();
+    io.print("received " + str(total(ch)));
+    results := thread.Channel[int](1);
+    t := thread.start(def() {
+        inner := thread.Channel[int](2);
+        inner.send(6);
+        inner.send(7);
+        inner.close();
+        results.send(total(inner));
+    });
+    t.join();
+    io.print("in a thread " + str(results.receive() ?? 0));
+
+    // 'is' on interface values that hold an array and a Channel
+    words := thread.Channel[str](2);
+    words.send("a");
+    words.send("b");
+    words.close();
+    sources: Iterable[str][] = [["x", "y"], words];
+    for (src in sources) {
+        io.print("is " + str(src is thread.Channel[str]) + " " + str(src is Iterator[str]) + " " + str(src is thread.Channel[int]));
+    }
+    for (src in sources) {
+        if (src is thread.Channel[str]) io.print("channel " + ",".join(names_of(src)));
+    }
+    numbers := thread.Channel[int](2);
+    numbers.send(8);
+    numbers.close();
+    io.print("next " + str(numbers.__next__() ?? 0) + " " + str(numbers.__next__() ?? -1));
+    walker: Iterator[int] = numbers;
+    io.print("same channel " + str(walker.__iter__() is thread.Channel[int]));
+    os.remove(path) catch panic;
+    os.remove(dir) catch panic;
+}

@@ -1,0 +1,31 @@
+// A readonly view is Sendable when its cells are (§4.9, §13.5): sent on a channel or captured
+// by a thread, it is copied; the thread works on a copy, and a Channel[T[]] gives a T[] that can change.
+import io;
+import thread;
+from thread import Channel;
+
+def main() {
+    rows: int[][] = [[1, 2], [3]];
+    view: readonly int[][] = rows;
+    ch := Channel[int[][]](2);
+    ch.send(view);                                  // a view, sent: the receiver can change its copy
+    ch.close();
+    t := thread.start(def() -> int {
+        n := 0;
+        for (r in ch) {
+            r[0].push(99);
+            n += r[0].len;
+        }
+        return n;
+    });
+    io.print(f"received and changed: {t.join()}, the original: {rows}");
+    u := thread.start(def() -> int {                 // a captured view stays a view, of a copy
+        return view[0].len + view.len;
+    });
+    rows[0].push(5);
+    io.print(f"captured: {u.join()}, now: {view}");
+    views := Channel[readonly str[]](1);
+    views.send(["a", "b"]);
+    views.close();
+    for (v in views) io.print(f"{v} {v.len}");
+}

@@ -1,0 +1,87 @@
+// Parallel assignment (§4.8): a positional literal to the right of a destructuring; all the values
+// are computed before the first assignment.
+import io;
+
+class P {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+g: int = 1;
+
+def main() {
+    a := 1;
+    b := 2;
+    a, b = (b, a);
+    io.print(str(a) + " " + str(b));
+    s := "left";
+    t := "right";
+    s, t = (t, s);
+    io.print(s + " " + t);
+    p := P("p");
+    q := P("q");
+    p, q = (q, p);
+    p, q = (q, p);
+    p, q = (q, p);
+    io.print(p.name + " " + q.name);
+
+    // := with the own type of each value
+    n, w, o := (3, "three" + "!", P("o"));
+    io.print(str(n) + " " + w + " " + o.name);
+    x, _ := (10, P("ignored"));
+    io.print(str(x));
+
+    // = with the type of each target: wrapped into a T?, byte context
+    m: str? = null;
+    k: byte = 0;
+    m, k = ("set", 200);
+    if (m != null) io.print(m + " " + str(k));
+    j: P? = null;
+    j, a = (P("narrowed"), a + 1);
+    io.print(j.name + " " + str(a));     // j is a P after the assignment
+    g, a = (a, g);                       // a global
+    io.print(str(g) + " " + str(a));
+
+    // The three-way rotation
+    c := "c";
+    d := "d";
+    e := "e";
+    c, d, e = (d, e, c);
+    io.print(c + d + e);
+
+    // From a tuple returned by a function, with try and catch (§4.8)
+    num := 0;
+    word := "";
+    num, word = pair(true);
+    io.print(str(num) + word);
+    num, word = fallible(false) catch (9, "z");
+    io.print(str(num) + word);
+    num, word = via_try() catch (0, "");
+    io.print(str(num) + word);
+    num, word = via_try_failing() catch (-1, "caught");
+    io.print(str(num) + word);
+}
+
+def pair(ok: bool) -> (q: int, s: str) {
+    if (ok) return (1, "a");
+    return (0, "");
+}
+
+def fallible(ok: bool) -> (q: int, s: str)! {
+    if (!ok) return Error("no");
+    return (2, "b");
+}
+
+def via_try() -> (q: int, s: str)! {
+    a := 0;
+    b := "";
+    a, b = try fallible(true);
+    return (a, b + "!");
+}
+
+def via_try_failing() -> (q: int, s: str)! {
+    a := 0;
+    b := "x";
+    a, b = try fallible(false);
+    return (a, b);
+}

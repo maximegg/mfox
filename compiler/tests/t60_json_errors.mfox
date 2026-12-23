@@ -1,0 +1,63 @@
+// The texts that json.parse refuses (§13.4): a JsonError, with its line and column (in
+// characters, from 1).
+import io;
+import json;
+
+def refuse(name: str, text: str) {
+    r := json.parse(text);
+    if (r is json.JsonError) {
+        io.print(f"{name}: {r.message} [{r.line}:{r.column}]");
+    } else if (r is Error) {
+        io.print(f"{name}: another error: {r.message}");
+    } else {
+        io.print(f"{name}: accepted: {r}");
+    }
+}
+
+def main() {
+    refuse("empty", "");
+    refuse("blanks", "  \n ");
+    refuse("trailing comma in an array", "[1,]");
+    refuse("trailing comma in an object", "{\"a\": 1,}");
+    refuse("missing colon", "{\"a\" 1}");
+    refuse("key without quotes", "{a: 1}");
+    refuse("missing comma", "[1 2]");
+    refuse("not closed", "[1, 2");
+    refuse("object not closed", "{\"a\": 1");
+    refuse("text after the value", "1 2");
+    refuse("duplicate key", "{\n  \"port\": 1,\n  \"host\": \"h\",\n  \"port\": 2\n}");
+    refuse("duplicate key, nested", "[{\"a\": {\"b\": 1, \"b\": 1}}]");
+    refuse("513 levels", "[" * 513 + "]" * 513);
+    refuse("513 levels of objects", "{\"a\":" * 513 + "1" + "}" * 513);
+    refuse("word", "tru");
+    refuse("word", "nul");
+    refuse("capital", "True");
+    refuse("single quotes", "'a'");
+    refuse("leading zero", "01");
+    refuse("leading zero, negative", "-012");
+    refuse("dot at the end", "1.");
+    refuse("dot at the start", ".5");
+    refuse("minus alone", "-");
+    refuse("plus", "+1");
+    refuse("exponent without digits", "1e");
+    refuse("exponent sign alone", "1e+");
+    refuse("too large for a float", "[1, 1e400]");
+    refuse("infinity", "Infinity");
+    refuse("NaN", "NaN");
+    refuse("string not closed", "[\"abc");
+    refuse("control character in a string", "\"a\tb\"");
+    refuse("line end in a string", "\"a\nb\"");
+    refuse("invalid escape", "\"a\\x\"");
+    refuse("short \\u", "\"\\u12\"");
+    refuse("bad \\u digit", "\"\\u12g4\"");
+    refuse("lone high surrogate", "\"\\ud800\"");
+    refuse("high surrogate then a letter", "\"\\ud800\\u0041\"");
+    refuse("lone low surrogate", "\"x\\udc00\"");
+    refuse("a letter with an accent", "[é]");
+    refuse("columns count characters", "[\"éé\", \"😀\", x]");
+    refuse("columns on a later line", "{\n  \"é\": [1,\n         2,,\n  ]\n}");
+
+    // a JsonError is a ParseError: catch it as one
+    r := json.parse("[");
+    if (r is ParseError) io.print(f"a ParseError, text {r.text}");
+}

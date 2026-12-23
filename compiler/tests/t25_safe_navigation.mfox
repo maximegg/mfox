@@ -1,0 +1,70 @@
+// Safe navigation x?.f and x?.m(…) (§7.6): null if x is null, otherwise x.f, as a U? (never a
+// U??); chained; the call and its arguments are not evaluated when x is null. The values come in
+// as parameters, so that the flow does not narrow them.
+import io;
+
+class Weapon {
+    name: str;
+    damage: int = 3;
+    owner: Player? = null;
+    def __init__(self, name: str) { self.name = name; }
+    def hit(self, times: int) -> int { return self.damage * times; }
+    def shout(self, s: str) { io.print("shout " + s); }
+    def nickname(self) -> str? {
+        if (self.name == "axe") return null;
+        return "the " + self.name;
+    }
+}
+
+class Player {
+    weapon: Weapon? = null;
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+calls := [0];
+
+def effect(n: int) -> int {
+    calls[0] += 1;
+    return n;
+}
+
+def show(x: str?) -> str {
+    if (s := x) return s;
+    return "null";
+}
+
+def chains(p: Player?) {
+    io.print(show(p?.weapon?.name) + " " + str(p?.weapon?.damage == 3) + " " + show(p?.weapon?.owner?.name));
+}
+
+def calls_with(w: Weapon?) {
+    before := calls[0];
+    r := w?.hit(effect(2));                // not evaluated when w is null
+    io.print(str(r == null) + " " + str(r == 6) + " evaluated: " + str(calls[0] - before));
+    w?.shout("loud " + str(effect(1)));    // a method that returns nothing: a statement
+    io.print(show(w?.nickname()) + " " + str(w?.name?.len == 5));
+    n: int? = w?.damage;
+    if (k := n) io.print("damage " + str(k));
+    io.print(str(w?.name == "sword") + " " + str(w?.name != "sword"));
+}
+
+def strings(s: str?, t: int[]?) {
+    io.print(str(s?.len == 3) + " " + str(s?.find("b") == 1) + " " + str(t?.len == 2));
+}
+
+def main() {
+    p := Player("ann");
+    w := Weapon("sword");
+    w.owner = p;
+    p.weapon = w;
+    chains(p);
+    chains(Player("bob"));
+    chains(null);
+    calls_with(w);
+    calls_with(null);
+    calls_with(Weapon("axe"));
+    strings("abc", [1, 2]);
+    strings(null, null);
+    p.weapon = null;                       // the cycle is broken (checked under ASan)
+}

@@ -1,0 +1,26 @@
+error: json.JInt cannot be extended (mfox doc std-json)
+ --> tests/t75_json_final.mfox:7:13
+  |
+7 | class MyInt(json.JInt) { def __init__(self) { super.__init__(1); } }
+  |             ^^^^^^^^^ keep one in a field of the class instead
+error: json.JArr cannot be extended (mfox doc std-json)
+ --> tests/t75_json_final.mfox:8:13
+  |
+8 | class MyArr(json.JArr) { def __init__(self) { super.__init__([]); } }
+  |             ^^^^^^^^^ keep one in a field of the class instead
+error: json.JNull cannot be extended (mfox doc std-json)
+ --> tests/t75_json_final.mfox:9:14
+  |
+9 | class MyNull(json.JNull) {}
+  |              ^^^^^^^^^^ keep one in a field of the class instead
+error: 'Json' is sealed: its direct subclasses are declared in its module (mfox doc ref-classes)
+  --> tests/t75_json_final.mfox:10:14
+   |
+10 | class MyJson(json.Json) {}
+   |              ^^^^^^^^^ keep one in a field of the class instead
+error: 'MAX_DEPTH' is static in module json
+  --> tests/t75_json_final.mfox:16:19
+   |
+16 |     io.print(json.MAX_DEPTH);
+   |                   ^^^^^^^^^ static makes a name private to its file (mfox doc modules)
+[exit code: 1]

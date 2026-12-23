@@ -1,0 +1,9 @@
+// options: --dump-ast
+// Parentheses group a function type (§4.3): the tree keeps the suffix outside.
+type A = (() -> int)?;
+type B = ((int, int) -> int)[];
+type C = ((str) -> Null)!;
+type D = ((int) -> int) -> Null;
+type E = {str: (str) -> Null};
+type F = ((int) -> bool)?[]?;
+type G = (() -> int) -> () -> int;

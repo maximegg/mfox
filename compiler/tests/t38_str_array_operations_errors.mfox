@@ -1,0 +1,30 @@
+// The operations of §4.2 added for str and arrays: the refusals.
+class Plain {}
+
+def any[T](t: T[], x: T) -> bool { return t.contains(x); }
+
+def main() {
+    d := {"a": 1};
+    x := d.has("a");
+    f := d.has;
+    t := [1, 2];
+    i := t.index(2);
+    grid := [[StrBuilder()], [StrBuilder()]];
+    a := grid.contains(grid[0]);
+    builders := [StrBuilder()];
+    p := builders.find(builders[0]);
+    funcs := [def(n: int) -> int => n];
+    c := funcs.contains(funcs[0]);
+    u := t.contains();
+    v := t.find(1, 2);
+    w := t.contains("1");
+    t.reverse(1);
+    r := t.reverse;
+    s := "abc";
+    k := s.trim(1);
+    l := s.replace("a");
+    m := s.replace(1, "b");
+    n := s.lines("\n");
+    o := s.upper;
+    q := s.has("a");
+}

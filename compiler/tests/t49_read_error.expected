@@ -1,0 +1,5 @@
+a directory: IsADirectory
+read_line: /proc/self/mem: Input/output error
+turn 1: /proc/self/mem: Input/output error (Other, line 0)
+1 turn, then the loop ended
+an explicit read tries again: /proc/self/mem: Input/output error

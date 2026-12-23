@@ -1,0 +1,20 @@
+// if used as a value (§7.1): no common parent (mage then joueur, the note proposes declaring the
+// type), branches of different types, both null, a condition that is not a bool, a missing else,
+// a block as a branch, a branch without a value.
+import io;
+
+class Joueur {}
+class Mage(Joueur) {}
+
+def nothing() {}
+
+def main() {
+    c := true;
+    a := if (c) Mage() else Joueur();
+    b := if (c) 1 else "one";
+    d := if (c) null else null;
+    e := if (1) 2 else 3;
+    f := if (c) nothing() else nothing();
+    g: str = if (c) "a" else 2;
+    io.print("x");
+}

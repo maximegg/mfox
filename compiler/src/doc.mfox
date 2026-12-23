@@ -1,0 +1,257 @@
+// mfox doc [--lang fr] [topic]: opens the documentation, installed apart from the compiler (§16.1).
+// Each language is two files: one page where each section has an id (index.html#std-json opens a
+// section, index.html#q=word opens the search already filled), and one line per section in a table,
+// id<TAB>part<TAB>title. English, by default: index.html and pages.tsv; French: fr.html and
+// pages.fr.tsv. The ids are the same in both.
+import io;
+import os;
+import text;
+
+class Page {
+    id: str;
+    part: str;
+    title: str;
+    def __init__(self, id: str, part: str, title: str) {
+        self.id = id;
+        self.part = part;
+        self.title = title;
+    }
+}
+
+const HEX: str = "0123456789ABCDEF";
+
+// Each accented letter, then the letter without its accent (after lower()).
+static FOLDS: str[] = [
+    "à", "a", "á", "a", "â", "a", "ã", "a", "ä", "a", "å", "a", "æ", "ae",
+    "ç", "c", "è", "e", "é", "e", "ê", "e", "ë", "e",
+    "ì", "i", "í", "i", "î", "i", "ï", "i", "ñ", "n",
+    "ò", "o", "ó", "o", "ô", "o", "õ", "o", "ö", "o", "œ", "oe",
+    "ù", "u", "ú", "u", "û", "u", "ü", "u", "ý", "y", "ÿ", "y"
+];
+
+static def error(message: str) { io.eprint("error: " + message); }
+
+// Without case or accents: "Opérateurs" and "operateurs" are the same word.
+def fold(s: str) -> str {
+    t := s.lower();
+    ascii := true;
+    for (b in t.bytes()) {
+        if (int(b) >= 0x80) ascii = false;
+    }
+    if (ascii) return t;
+    for (k := 0; k + 1 < FOLDS.len; k += 2) t = t.replace(FOLDS[k], FOLDS[k + 1]);
+    return t;
+}
+
+// The words of a text, folded: cut at each ASCII byte that is neither a letter nor a digit (a
+// letter outside ASCII, left after fold, belongs to its word).
+def words(s: str) -> str[] {
+    t := fold(s);
+    out: str[] = [];
+    start := 0;
+    for (k := 0; k <= t.len; k += 1) {
+        cut := k == t.len;
+        if (!cut) {
+            c := int(t[k]);
+            cut = c < 0x80 && !((c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x7A));
+        }
+        if (cut) {
+            if (k > start) out.push(t[start..k]);
+            start = k + 1;
+        }
+    }
+    return out;
+}
+
+// %XX for every byte but the unreserved ones (RFC 3986), and '/' in a path.
+def percent(s: str, path: bool) -> str {
+    parts: str[] = [];
+    for (k := 0; k < s.len; k += 1) {
+        c := int(s[k]);
+        keep := (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)
+            || c == 0x2D || c == 0x2E || c == 0x5F || c == 0x7E || (path && c == 0x2F);
+        if (keep) parts.push(s[k..k + 1]);
+        else parts.push("%" + HEX[c / 16..c / 16 + 1] + HEX[c % 16..c % 16 + 1]);
+    }
+    return "".join(parts);
+}
+
+// MFOX_DOC, otherwise PREFIX/share/mfox/doc, the executable being PREFIX/lib/mfox/bin/mfox (make
+// install); null if the executable cannot be found.
+def doc_dir() -> str? {
+    d := os.get_env("MFOX_DOC");
+    if (d != null && d.len > 0) return d;
+    exe := os.real_path("/proc/self/exe") catch null;
+    if (exe == null) return null;
+    dir := exe;
+    for (k := 0; k < 4; k += 1) {
+        slash := last_slash(dir);
+        if (slash > 0) dir = dir[..slash];
+    }
+    return dir + "/share/mfox/doc";
+}
+
+static def last_slash(s: str) -> int {
+    for (k := s.len - 1; k >= 0; k -= 1) {
+        if (s[k] == byte('/')) return k;
+    }
+    return -1;
+}
+
+// The lines of pages.tsv; null after an error, said.
+def read_pages(path: str) -> Page[]? {
+    contents := io.read_file(path);
+    if (contents is Error) {
+        error("the documentation is incomplete (looked for " + path + ")");
+        return null;
+    }
+    pages: Page[] = [];
+    for (n, raw in contents.split("\n")) {
+        line := if (raw.ends_with("\r")) raw[..raw.len - 1] else raw;
+        if (line.len == 0) continue;
+        fields := line.split("\t");
+        if (fields.len != 3 || fields[0].len == 0) {
+            error(path + ":" + str(n + 1) + ": expected id<TAB>part<TAB>title");
+            return null;
+        }
+        pages.push(Page(fields[0], fields[1], fields[2]));
+    }
+    return pages;
+}
+
+// The section of a topic, in this order, without case or accents: (a) an id, (b) std-<topic>, then
+// ref-<topic>, (c) the title of a single page that holds every word of the topic. Null: the search.
+def find_page(pages: Page[], topic: str[]) -> str? {
+    key := "-".join(topic);
+    for (p in pages) {
+        if ("-".join(words(p.id)) == key) return p.id;
+    }
+    for (prefix in ["std-", "ref-"]) {
+        for (p in pages) {
+            if ("-".join(words(p.id)) == prefix + key) return p.id;
+        }
+    }
+    found: str? = null;
+    count := 0;
+    for (p in pages) {
+        title := words(p.title);
+        all := true;
+        for (w in topic) {
+            if (!title.contains(w)) all = false;
+        }
+        if (all) {
+            count += 1;
+            found = p.id;
+        }
+    }
+    if (count == 1) return found;
+    return null;
+}
+
+// $BROWSER (one program, or several separated by ':'), then xdg-open (open on macOS): the first
+// one that succeeds. Otherwise the address is written, to be opened by hand.
+static def open_url(url: str) -> int {
+    tried: str[] = [];
+    if (b := os.get_env("BROWSER")) {
+        for (name in b.split(":")) {
+            if (name.len > 0) tried.push(name);
+        }
+    }
+    tried.push(if (os.is_dir("/System/Library/CoreServices")) "open" else "xdg-open");
+    for (program in tried) {
+        code := os.run([program, url]);
+        if (!(code is Error) && code == 0) return 0;
+    }
+    io.print(url);
+    error("cannot open a browser (tried " + ", ".join(tried) + "): open the address above by hand");
+    return 1;
+}
+
+const USAGE: str = "mfox doc [--lang fr] [--list | --url] [topic]";
+
+// The files of a language: its page and its table of sections; null for a language not known.
+def files_of(lang: str) -> (page: str, table: str, name: str)? {
+    if (lang == "en") return ("index.html", "pages.tsv", "English");
+    if (lang == "fr") return ("fr.html", "pages.fr.tsv", "French");
+    return null;
+}
+
+// mfox doc [--lang fr] [--list | --url] [topic…]
+def main(args: str[]) -> int {
+    list := false;
+    url_only := false;
+    lang: str? = null;
+    topic: str[] = [];
+    for (k := 0; k < args.len; k += 1) {
+        a := args[k];
+        if (a == "--list") list = true;
+        else if (a == "--url") url_only = true;
+        else if (a == "--lang") {
+            if (k + 1 == args.len) {
+                error("--lang needs a language: en or fr (" + USAGE + ")");
+                return 2;
+            }
+            if (lang != null) {
+                error("--lang is given twice");
+                return 2;
+            }
+            k += 1;
+            lang = args[k];
+        } else if (a.starts_with("-")) {
+            error("unknown option '" + a + "' (" + USAGE + ")");
+            return 2;
+        } else topic.push(a);
+    }
+    language := lang ?? "en";
+    files := files_of(language);
+    if (files == null) {
+        error("unknown language '" + language + "': the documentation is in en (the default) and fr");
+        return 2;
+    }
+    if (list && (url_only || topic.len > 0)) {
+        error("--list takes no topic and no --url");
+        return 2;
+    }
+    dir := doc_dir();
+    if (dir == null) {
+        error("the documentation is not installed (cannot find the directory of mfox; set MFOX_DOC)");
+        return 1;
+    }
+    index := dir + "/" + files.page;
+    if (!os.is_file(index)) {
+        if (language == "en") error("the documentation is not installed (looked for " + index + ")");
+        else error("the " + files.name + " documentation is not installed (looked for " + index + ")");
+        return 1;
+    }
+    table := dir + "/" + files.table;
+    if (list) {
+        pages := read_pages(table);
+        if (pages == null) return 1;
+        id_width := 0;
+        part_width := 0;
+        for (p in pages) {
+            id_width = math_max(id_width, text.utf8_count(p.id, 0, p.id.len));
+            part_width = math_max(part_width, text.utf8_count(p.part, 0, p.part.len));
+        }
+        for (p in pages) io.print(text.pad(p.id, id_width + 2) + text.pad(p.part, part_width + 2) + p.title);
+        return 0;
+    }
+    url := "file://" + percent(os.real_path(index) catch index, true);
+    folded: str[] = [];
+    for (a in topic) {
+        for (w in words(a)) folded.push(w);
+    }
+    if (folded.len > 0) {
+        pages := read_pages(table);
+        if (pages == null) return 1;
+        if (id := find_page(pages, folded)) url = url + "#" + percent(id, false);
+        else url = url + "#q=" + percent(" ".join(topic), false);
+    }
+    if (url_only) {
+        io.print(url);
+        return 0;
+    }
+    return open_url(url);
+}
+
+static def math_max(a: int, b: int) -> int { return if (a > b) a else b; }

@@ -1,0 +1,23 @@
+port chosen: true
+1: hello, local: true
+2: twice 84
+bytes back [104, 105, 0, 255]
+all: first|second|
+then true
+["line 1", "line 2", "line 3"]
+line: ok
+bad line: HOST:PORT: line 2: invalid UTF-8 at byte 1
+line: after
+line: end
+bad all: HOST:PORT: line 2: invalid UTF-8 at byte 1
+held: echo hold
+after close: HOST:PORT: connection refused
+open one: echo still there?
+serve returned
+refused: HOST:PORT: connection refused
+port 0 is out of range (1 to 65535)
+port 70000 is out of range (1 to 65535)
+give the host: "localhost", or "0.0.0.0" ("::" for IPv6) to listen on every interface
+port -1 is out of range (0 to 65535)
+unknown host: true
+busy: 127.0.0.1:PORT: address already in use

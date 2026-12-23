@@ -1,0 +1,2 @@
+tests/t60_panic_json_nan.mfox:7:14: panic: json.write: inf is not a JSON number
+[exit code: 101]

@@ -1,0 +1,36 @@
+error: a slice t[a..b] applies to an array or a str, not to a {int: str} (mfox doc collections)
+ --> tests/t36_slices_errors.mfox:5:10
+  |
+5 |     x := d[0..1];
+  |          ^
+error: a slice t[a..b] applies to an array or a str, not to an int (mfox doc collections)
+ --> tests/t36_slices_errors.mfox:7:10
+  |
+7 |     y := n[0..1];
+  |          ^
+error: 'o' has type str? and can be null
+ --> tests/t36_slices_errors.mfox:9:10
+  |
+9 |     z := o[0..1];
+  |          ^ check '!= null' first: then it is a T (mfox doc null)
+error: bound of the slice: expected an int, but this value has type float
+  --> tests/t36_slices_errors.mfox:11:12
+   |
+11 |     w := s[1.5..];
+   |            ^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+error: bound of the slice: expected an int, but this value has type char
+  --> tests/t36_slices_errors.mfox:13:14
+   |
+13 |     v := t[..'c'];
+   |              ^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+error: there is no method 'slice': use t[a..b]
+  --> tests/t36_slices_errors.mfox:14:12
+   |
+14 |     a := s.slice(0, 1);
+   |            ^^^^^ t[a..b], t[a..] or t[..b] (mfox doc collections)
+error: there is no method 'slice': use t[a..b]
+  --> tests/t36_slices_errors.mfox:15:12
+   |
+15 |     b := t.slice(0, 1);
+   |            ^^^^^ t[a..b], t[a..] or t[..b] (mfox doc collections)
+[exit code: 1]

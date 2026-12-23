@@ -1,0 +1,61 @@
+error: net.Conn cannot be extended (mfox doc std-net)
+ --> tests/t67_net_errors.mfox:8:12
+  |
+8 | class Mine(net.Conn) {
+  |            ^^^^^^^^ keep one in a field of the class instead
+error: a net.Conn is not created directly
+  --> tests/t67_net_errors.mfox:21:13
+   |
+21 |     made := net.Conn(null);
+   |             ^^^^^^^^ connect with net.connect(host, port), or receive one in l.serve(def(c: net.Conn) { … }) (mfox doc std-net)
+error: a net.Listener is not created directly
+  --> tests/t67_net_errors.mfox:22:10
+   |
+22 |     l := net.Listener(null);
+   |          ^^^^^^^^^^^^ listen with net.listen(host, port) (mfox doc std-net)
+error: the thread captures 'conn', a Conn, which cannot be copied to another thread (mfox doc threads)
+  --> tests/t67_net_errors.mfox:25:23
+   |
+25 |     t := thread.start(def() { conn.print("from another thread"); });
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a net.Conn stays in its thread: serve gives each connection a thread of its own (mfox doc std-net)
+error: l.serve takes a lambda or a function named directly: what a function value captures is not known (mfox doc threads)
+  --> tests/t67_net_errors.mfox:29:18
+   |
+29 |     server.serve(g);
+   |                  ^ write the lambda here, 'l.serve(def(c: net.Conn) { … })', or name a function: 'l.serve(handle)'
+error: the function of each connection captures 'h', a Holder, which cannot be copied to another thread (mfox doc threads)
+  --> tests/t67_net_errors.mfox:31:18
+   |
+31 |     server.serve(def(c: net.Conn) { c.print(str(h.n)); });
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ make Holder implement Sendable: 'class Holder(Sendable)'; its fields are then copied (mfox doc threads)
+error: l.serve takes a function (Conn) -> Null or (Conn) -> Null!, not a (Conn) -> int
+  --> tests/t67_net_errors.mfox:32:18
+   |
+32 |     server.serve(wrong);
+   |                  ^^^^^ for example: 'l.serve(def(c: net.Conn) { … })' (mfox doc std-net)
+error: l.serve takes a function (Conn) -> Null or (Conn) -> Null!, not a (int) -> Null
+  --> tests/t67_net_errors.mfox:33:18
+   |
+33 |     server.serve(def(x: int) { io.print(str(x)); });
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ for example: 'l.serve(def(c: net.Conn) { … })' (mfox doc std-net)
+error: l.serve takes a lambda or a function named directly: what a function value captures is not known (mfox doc threads)
+  --> tests/t67_net_errors.mfox:35:18
+   |
+35 |     server.serve(f);
+   |                  ^ write the lambda here, 'l.serve(def(c: net.Conn) { … })', or name a function: 'l.serve(handle)'
+error: print takes a single argument: c.print(x)
+  --> tests/t67_net_errors.mfox:36:5
+   |
+36 |     conn.print(42, 43);
+   |     ^^^^^^^^^^^^^^^^^^
+error: 'read' was renamed 'read_bytes'
+  --> tests/t67_net_errors.mfox:38:10
+   |
+38 |     conn.read(4) catch null;
+   |          ^^^^ write 'c.read_bytes(max)'
+error: declaration: expected an Iterable[str], but this value has type Conn
+  --> tests/t67_net_errors.mfox:39:28
+   |
+39 |     lines: Iterable[str] = conn;
+   |                            ^^^^ its lines can be errors, so it is not an Iterable: take a net.Conn there, or read the lines at once: '(try conn.read_all()).lines()' (mfox doc std-io)
+[exit code: 1]

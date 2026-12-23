@@ -1,0 +1,18 @@
+// options: --strict
+// With --strict, the warnings of match are errors (§6.9).
+import io;
+enum Light { On, Off }
+def main() {
+    l := Light.On;
+    match (l) {
+        Light.On => io.print("on");
+        Light.Off => io.print("off");
+        else => {}
+    }
+    for (x in [Light.On]) {
+        match (x) {
+            Light.On => break;
+            Light.Off => {}
+        }
+    }
+}

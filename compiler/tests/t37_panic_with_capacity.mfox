@@ -1,0 +1,9 @@
+// StrBuilder.with_capacity(n) with a negative n panics (§4.2).
+import io;
+
+def main() {
+    n := -1;
+    io.print("before");
+    b := StrBuilder.with_capacity(n);
+    io.print(str(b));
+}

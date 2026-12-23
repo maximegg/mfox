@@ -1,0 +1,6 @@
+// if used as a value (§7.1): the branches are expressions, not blocks; the else is required.
+def main() {
+    x := if (true) { 1 } else { 2 };
+    y := if (true) 1;
+    z := if (false) 1 else 2;
+}

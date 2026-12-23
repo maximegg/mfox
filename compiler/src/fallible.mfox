@@ -1,0 +1,250 @@
+// The errors a function can return, deduced by the compiler (§11.6). While the bodies are checked,
+// the checker notes where the errors come from (types.ErrorSources) and the series of false
+// "r is …" after which r is used as a T (types.Obligation). Once the whole program is checked, the
+// sets are computed together until nothing changes (calls can be recursive), then the series are
+// checked against them.
+import diag;
+import types;
+import modules;
+from types import ClassInfo, FunctionInfo, ErrorSources, Obligation, SymbolKind;
+from modules import Module;
+
+// Is a class a or one of its subclasses?
+static def is_a(a: ClassInfo, b: ClassInfo) -> bool {
+    c: ClassInfo? = a;
+    while (c != null) {
+        if (c == b) return true;
+        c = c.parent;
+    }
+    return false;
+}
+
+// The versions of the method m that a call can run: m and its overrides in the subclasses; for a
+// method of an interface, the method of each class that implements it (and its default body).
+def versions(m: FunctionInfo, classes: ClassInfo[]) -> FunctionInfo[] {
+    out: FunctionInfo[] = [];
+    owner := m.cls;
+    if (owner == null || m.f.body != null) out.push(m);
+    if (owner == null) return out;
+    for (k in classes) {
+        if (k == owner || k.is_interface) continue;
+        v: FunctionInfo? = null;
+        if (owner.is_interface) {
+            if (k.all_ifaces.contains(owner)) v = types.method_named(k, m.f.name.text);
+        } else if (is_a(k, owner) && m.index_vtable >= 0 && m.index_vtable < k.vtable.len) {
+            v = k.vtable[m.index_vtable];
+        }
+        if (v != null && !out.contains(v)) out.push(v);
+    }
+    return out;
+}
+
+// Adds what `from` has found to `to`; true if `to` changed.
+static def merge(to: ErrorSources, from: ErrorSources) -> bool {
+    changed := false;
+    for (c in from.found) {
+        if (!to.found.contains(c)) {
+            to.found.push(c);
+            changed = true;
+        }
+    }
+    if (to.any == null) {
+        if (reason := from.any) {
+            to.any = reason;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+// Computes `found` and `any` of all the sets.
+def resolve(sets: ErrorSources[], classes: ClassInfo[]) {
+    for (s in sets) {
+        for (m in s.dispatched) {
+            for (v in versions(m, classes)) {
+                if (e := v.errors) s.add_set(e);
+            }
+        }
+        for (c in s.classes) {
+            if (!s.found.contains(c)) s.found.push(c);
+        }
+        s.any = s.any_reason;
+    }
+    changed := true;
+    while (changed) {
+        changed = false;
+        for (s in sets) {
+            for (o in s.sets) {
+                if (merge(s, o)) changed = true;
+            }
+        }
+    }
+}
+
+// "a FileError", "a FileError or a ParseError", "a FileError, a ParseError or a SaveError".
+static def listed(names: str[], word: str) -> str {
+    b := StrBuilder();
+    for (k, n in names) {
+        if (k > 0 && k == names.len - 1) b.add(f" {word} ");
+        else if (k > 0) b.add(", ");
+        b.add(n);
+    }
+    return str(b);
+}
+
+// The name under which a module is imported: the last part of its name (import jeu.joueur: joueur).
+static def import_name(m: Module) -> str {
+    parts := m.name.split(".");
+    return parts[parts.len - 1];
+}
+
+// How the class c is shown from the module `home`: alone in its own module and for the prelude
+// (ParseError), otherwise after the name of its module (io.FileError), as it is written with a
+// simple "import io;" (§11.6).
+def class_text(c: ClassInfo, home: Module) -> str {
+    m := c.module;
+    if (m.builtin || m == home) return c.type.name;
+    return f"{import_name(m)}.{c.type.name}";
+}
+
+// The names of the classes as shown from `home`, sorted.
+def names_of(cs: ClassInfo[], home: Module) -> str[] {
+    names: str[] = [];
+    for (c in cs) names.push(class_text(c, home));
+    names.sort();
+    return names;
+}
+
+// How to test the class c in "r is …" in the module of the obligation: its name alone if it is
+// visible so (its module, the prelude, "from io import FileError"), otherwise after the name of
+// its module; `note`: that module is not imported.
+static def test_text(c: ClassInfo, ob: Obligation) -> (text: str, note: str?) {
+    m := c.module;
+    if (m.builtin || m == ob.module) return (text: c.type.name, note: null);
+    if (s := ob.names.get(c.type.name)) {
+        if (s.cls == c) return (text: c.type.name, note: null);
+    }
+    n := import_name(m);
+    q := f"{n}.{c.type.name}";
+    if (s := ob.names.get(n)) {
+        if (s.kind == SymbolKind.Module && s.module == m) return (text: q, note: null);
+    }
+    return (text: q, note: f"{c.type.name} lives in {n}: add 'import {m.name};'");
+}
+
+static def by_name(a: ClassInfo, b: ClassInfo) -> bool { return a.type.name < b.type.name; }
+
+// After false "r is A", "r is B"…, r is used as a T: the classes tested must cover all the errors
+// r can hold (a class covers its subclasses); otherwise the use is refused, naming what is missing.
+def check_obligations(obligations: Obligation[]) {
+    for (ob in obligations) {
+        if (ob.used_at < 0) continue;
+        v := ob.variable;
+        name := v.name.text;
+        set := v.errors;
+        any: str? = null;
+        missing: ClassInfo[] = [];
+        if (set == null) {
+            any = f"'{name}' receives a value whose errors are not known";
+            if (v.kind == SymbolKind.Param) any = f"'{name}' is a parameter";
+        } else {
+            any = set.any;
+            for (c in set.found) {
+                covered := false;
+                for (x in ob.excluded) {
+                    if (is_a(c, x)) covered = true;
+                }
+                if (!covered) missing.push(c);
+            }
+        }
+        if (missing.len == 0 && any == null) continue;
+        src := ob.module.src;
+        length := ob.used_end - ob.used_at;
+        if (reason := any) {
+            diag.error(src, ob.used_at, length, f"its errors are not known: {reason} (§11.6)",
+                       f"{name} can still be any Error: add '{name} is Error'");
+            continue;
+        }
+        missing.sort(by_name);
+        tests: str[] = [];
+        articles: str[] = [];
+        import_note: str? = null;
+        for (c in missing) {
+            articles.push(f"a {c.type.name}");
+            if (c.module.builtin && c.parent == null) continue;          // Error itself: 'r is Error' below
+            t := test_text(c, ob);
+            tests.push(f"'{name} is {t.text}'");
+            if (import_note == null) import_note = t.note;
+        }
+        tests.push(f"'{name} is Error'");
+        all: str[] = [];
+        if (s := set) all = names_of(s.found, ob.module);
+        note := import_note ?? f"the errors '{name}' can hold: {", ".join(all)} (§11.6)";
+        diag.error(src, ob.used_at, length, note, f"{name} can still be {listed(articles, "or")}: add {listed(tests, "or")}");
+    }
+}
+
+// load(path: str) -> Player!, or Player.load(path: str) -> Player! for a method.
+def signature(fn: FunctionInfo) -> str {
+    parts: str[] = [];
+    for (k, p in fn.params) {
+        if (k == 0 && fn.has_self) continue;
+        parts.push(f"{fn.f.params[k].name.text}: {p.name}");
+    }
+    return f"{qualified_name(fn)}({", ".join(parts)}) -> {fn.ret.name}";
+}
+
+def qualified_name(fn: FunctionInfo) -> str {
+    if (c := fn.cls) return f"{c.type.name}.{fn.f.name.text}";
+    return fn.f.name.text;
+}
+
+// check --errors: one line per function that can fail; check --json: one object per function that
+// returns a T! (§16.1).
+def report(functions: FunctionInfo[], json: bool) {
+    for (fn in functions) {
+        set := fn.errors;
+        names: str[] = [];
+        any: str? = null;
+        if (s := set) {
+            names = names_of(s.found, fn.module);
+            any = s.any;
+        }
+        src := fn.module.src;
+        p := diag.position(src.text, fn.f.name.offset);
+        if (json) {
+            b := StrBuilder();
+            b.add("{\"kind\":\"errors\",\"file\":");
+            b.add(diag.json_text(src.name));
+            b.add(",\"line\":");
+            b.add(p.line);
+            b.add(",\"column\":");
+            b.add(p.column);
+            b.add(",\"function\":");
+            b.add(diag.json_text(qualified_name(fn)));
+            b.add(",\"signature\":");
+            b.add(diag.json_text(signature(fn)));
+            b.add(",\"errors\":[");
+            for (k, n in names) {
+                if (k > 0) b.add(",");
+                b.add(diag.json_text(n));
+            }
+            b.add("],\"any\":");
+            b.add(any != null);
+            if (reason := any) {
+                b.add(",\"any_reason\":");
+                b.add(diag.json_text(reason));
+            }
+            b.add("}");
+            diag.print_line(str(b));
+            continue;
+        }
+        if (names.len == 0 && any == null) continue;
+        what := ", ".join(names);
+        if (reason := any) {
+            if (what.len > 0) what += ", ";
+            what += f"any Error ({reason})";
+        }
+        diag.print_line(f"{src.name}:{p.line}:{p.column}: {signature(fn)}   can fail: {what}");
+    }
+}

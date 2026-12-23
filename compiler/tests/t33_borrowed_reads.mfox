@@ -1,0 +1,66 @@
+// Borrowed reads (§15.2): a field or a cell read without +1 must stay alive until its use. Each
+// case puts between the read and the use something that would free it if the read were borrowed:
+// clean under ASan and in stress mode (a pass of the detector at each candidate).
+import io;
+
+class Node {
+    name: str;
+    next: Node? = null;
+    items: str[] = [];
+    def __init__(self, name: str) { self.name = name; }
+}
+
+class Holder {
+    node: Node;
+    def __init__(self, n: Node) { self.node = n; }
+}
+
+// Changes p.name through another name: the old str is freed here if nothing else holds it.
+def rename(q: Node, s: str) -> str {
+    q.name = s + "";
+    return "new";
+}
+
+def grow(t: str[]) -> str {
+    for (k := 0; k < 100; k += 1) t.push("cell " + str(k));      // the storage moves
+    t[0] = "replaced" + "";
+    return "x";
+}
+
+def drop_node(h: Holder) -> int {
+    h.node = Node("other" + "");
+    return 3;
+}
+
+def main() {
+    // A chain a.b.c.len.
+    h := Holder(Node("first" + ""));
+    h.node.next = Node("second" + "");
+    if (n := h.node.next) io.print(str(n.name.len) + " " + str(h.node.name.len));
+
+    // A field changed through an alias between the read and the use: read with +1.
+    p := Node("old" + "");
+    alias := p;
+    io.print(str(p.name == rename(alias, "renamed")) + " " + p.name);
+    io.print(str(p.name < rename(alias, "again")) + " " + p.name);
+
+    // A field read, then an allocation (concatenation) before the use.
+    io.print(p.name + str(p.name.len) + p.name);
+
+    // A cell read, then a push on the same array before the use.
+    p.items.push("zero" + "");
+    io.print(str(p.items[0] == grow(p.items)) + " " + p.items[0] + " " + str(p.items.len));
+    x := p.items[0];
+    p.items.push("one more");
+    io.print(x);
+
+    // The holder itself replaced before the use of its field.
+    io.print(str(h.node.name.len + drop_node(h)) + " " + h.node.name);
+
+    // Borrowed reads that are safe: comparisons, len, is, identity, null.
+    a := Node("same" + "");
+    b := Node("same" + "");
+    a.next = b;
+    io.print(str(a.name == b.name) + " " + str(a.next == b) + " " + str(a.next != null) + " " + str(b.next == null));
+    io.print(str(a.items.len) + " " + str(p.items[1].len) + " " + str(h.node is Node));
+}

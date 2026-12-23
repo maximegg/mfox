@@ -1,0 +1,2 @@
+tests/t1_panic_division_min.mfox:4:33: panic: integer overflow (/)
+[exit code: 101]

@@ -1,0 +1,34 @@
+// A local named like an imported module, or like a name imported with from, would hide it (§5.1):
+// a variable, a parameter of a function, of a method or of a lambda, a loop variable, a name bound
+// by if (x := …), and an alias given with 'as'.
+import io;
+import math;
+import os as system;
+from math import max;
+from generic.a import Item as Thing;
+
+class Box {
+    v: int = 0;
+    def set(self, io: int) { self.v = io; }
+}
+
+def f(math: int) -> int { return math; }
+
+def g(x: int?) -> int {
+    if (max := x) return max;
+    return 0;
+}
+
+def main() {
+    xs := [1, 2];
+    for (max in xs) io.print(str(max));
+    for (io := 0; io < 2; io += 1) {}
+    for (k, math in xs) {}
+    h := def(max: int) => max + 1;
+    q: (int) -> int = def(Thing) => 0;
+    io.print(str(h(1)));
+    math := 1;
+    system := "linux";
+    Thing := 2;
+    ok := 3;
+}

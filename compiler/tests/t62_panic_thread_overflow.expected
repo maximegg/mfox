@@ -1,0 +1,2 @@
+panic: stack overflow (in the thread started at tests/t62_panic_thread_overflow.mfox:8:15)
+[exit code: 101]

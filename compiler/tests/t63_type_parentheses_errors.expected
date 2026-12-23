@@ -1,0 +1,56 @@
+error: tuple fields need names
+ --> tests/t63_type_parentheses_errors.mfox:5:13
+  |
+5 | type Pair = (int, str);                        // an alias
+  |             ^^^^^^^^^^ write '(a: int, b: str)' (mfox doc collections); for a function, '(int, str) -> Null' (mfox doc ref-types)
+error: a function type has an arrow (mfox doc ref-types)
+ --> tests/t63_type_parentheses_errors.mfox:6:13
+  |
+6 | type Ping = (int);                             // one parameter, no arrow
+  |             ^^^^^ write '(int) -> Null' for a function that returns nothing
+error: a function type has an arrow (mfox doc ref-types)
+ --> tests/t63_type_parentheses_errors.mfox:7:13
+  |
+7 | type Tick = ();                                // no parameter, no arrow
+  |             ^^ write '() -> Null' for a function that returns nothing
+error: parentheses group only a function type or a readonly type
+ --> tests/t63_type_parentheses_errors.mfox:8:12
+  |
+8 | type Ops = (str)[];                            // parentheses group only a function type
+  |            ^^^^^ write 'str' without them; for a function, '(str) -> Null' (mfox doc ref-types)
+error: tuple fields need names
+  --> tests/t63_type_parentheses_errors.mfox:11:11
+   |
+11 |     pair: (int, str);                          // a field
+   |           ^^^^^^^^^^ write '(a: int, b: str)' (mfox doc collections); for a function, '(int, str) -> Null' (mfox doc ref-types)
+error: tuple fields need names
+  --> tests/t63_type_parentheses_errors.mfox:12:12
+   |
+12 |     three: (int, str, bool)[];                 // inside an array
+   |            ^^^^^^^^^^^^^^^^ write '(a: int, b: str, c: bool)' (mfox doc collections); for a function, '(int, str, bool) -> Null' (mfox doc ref-types)
+error: tuple fields need names
+  --> tests/t63_type_parentheses_errors.mfox:15:13
+   |
+15 | def take(p: (int, str)) {}                     // a parameter
+   |             ^^^^^^^^^^ write '(a: int, b: str)' (mfox doc collections); for a function, '(int, str) -> Null' (mfox doc ref-types)
+error: tuple fields need names
+  --> tests/t63_type_parentheses_errors.mfox:17:15
+   |
+17 | def give() -> (int, float) {                   // a return type
+   |               ^^^^^^^^^^^^ write '(a: int, b: float)' (mfox doc collections); for a function, '(int, float) -> Null' (mfox doc ref-types)
+error: tuple fields need names
+  --> tests/t63_type_parentheses_errors.mfox:22:8
+   |
+22 |     v: (str, int)? = null;                     // a variable
+   |        ^^^^^^^^^^ write '(a: str, b: int)' (mfox doc collections); for a function, '(str, int) -> Null' (mfox doc ref-types)
+error: tuple fields need names
+  --> tests/t63_type_parentheses_errors.mfox:23:14
+   |
+23 |     d: {str: (int, int)} = {};                 // a dictionary value
+   |              ^^^^^^^^^^ write '(a: int, b: int)' (mfox doc collections); for a function, '(int, int) -> Null' (mfox doc ref-types)
+error: tuple fields need names
+  --> tests/t63_type_parentheses_errors.mfox:24:8
+   |
+24 |     t: (int, str)[] = [];                      // an array element
+   |        ^^^^^^^^^^ write '(a: int, b: str)' (mfox doc collections); for a function, '(int, str) -> Null' (mfox doc ref-types)
+[exit code: 1]

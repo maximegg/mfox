@@ -1,0 +1,9 @@
+argument: caf� (4 characters)
+get_env: b�d
+list_dir: names: a name is not valid UTF-8: caf�.txt (InvalidUtf8, line 0)
+real_path: names/link: the absolute path is not valid UTF-8: <work>/names/caf�.txt (InvalidUtf8, names/link)
+real_path: <work>/names/ok.txt
+valid from C: été
+absent: null
+t.mfox:20:14: panic: the C function secure_getenv returned a text that is not valid UTF-8: a str is always valid UTF-8 (mfox doc ref-types)
+[exit code: 101]

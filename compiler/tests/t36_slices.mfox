@@ -1,0 +1,42 @@
+// Slices (§7.6): t[a..b], t[a..] and t[..b] on an array and on a str; a copy for an array (the
+// original does not change), shared bytes for a str; empty slices at both ends; bounds evaluated
+// from left to right, after the object; a slice of a field, of a call, of a slice.
+import io;
+
+class Box {
+    items: str[] = ["a", "b", "c", "d"];
+}
+
+calls: str[] = [];
+
+def at(n: int, what: str) -> int {
+    calls.push(what);
+    return n;
+}
+
+def words() -> str[] { return "x y z".split(" "); }
+
+def show(t: int[]) -> str {
+    parts: str[] = [];
+    for (x in t) parts.push(str(x));
+    return "[" + ", ".join(parts) + "]";
+}
+
+def main() {
+    t := [10, 20, 30, 40, 50];
+    io.print(show(t[1..3]) + " " + show(t[2..]) + " " + show(t[..2]) + " " + show(t[0..]));
+    io.print(show(t[0..0]) + " " + show(t[5..5]) + " " + show(t[5..]) + " " + show(t[..0]));
+    u := t[1..4];
+    u[0] = 99;
+    io.print(show(t) + " " + show(u));
+
+    s := "héllo wörld";
+    io.print(s[0..1] + "|" + s[1..3] + "|" + s[7..] + "|" + s[..6] + "|" + s[s.len..] + "|");
+    io.print(str(s[0..] == s) + " " + str(s[..3].len));
+
+    io.print(show(t[at(1, "low")..at(3, "high")]) + " " + ", ".join(calls));
+    b := Box();
+    io.print(", ".join(b.items[1..]) + " / " + ", ".join(words()[..2]) + " / " + ", ".join(b.items[1..][1..2]));
+    n := 2;
+    io.print(s[n - 1..n + 2]);
+}

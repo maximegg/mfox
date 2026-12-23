@@ -1,0 +1,28 @@
+[Circle(3.0)] circle [Circle(3.0)] 1 {"k": Circle(3.0)} (a: Circle(3.0), b: 1) circle
+a circle Circle(3.0)
+[Tag] tag [Tag] 1 {"k": Tag} (a: Tag, b: 1) tag
+other Tag
+circle: area 3.0, Circle(1.0), Circle(1.0), Circle(1.0)
+  show: Circle(1.0)
+  Circle(1.0) Circle(1.0) circle described Circle(1.0)
+  radius 1.0 Circle(1.0)
+  same: true, Circle(1.0)
+  lambda: Circle(1.0)!
+square is not printable
+tag: area 0.0, Tag, Tag, Tag
+  show: Tag
+  Tag Tag tag described Tag
+  the tag tag Tag
+  same: true, Tag
+  lambda: Tag!
+  named: the tag
+board is not printable
+  named: a board
+before: Tag
+after: tag+
+maybe Circle(2.0) 12.0
+interface: Tag 0.0
+both: the tag Tag 0.0
+described Circle(5.0), area 75.0, Circle(5.0)
+not printable
+described Tag, area 0.0, Tag

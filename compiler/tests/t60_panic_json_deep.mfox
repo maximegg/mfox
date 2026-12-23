@@ -1,0 +1,11 @@
+// json.write panics past 512 levels: an array that holds itself (§13.4).
+import io;
+import json;
+from json import Json, JArr, JInt;
+
+def main() {
+    items: Json[] = [JInt(1)];
+    a := JArr(items);
+    a.items.push(a);
+    io.print(json.write(a));
+}

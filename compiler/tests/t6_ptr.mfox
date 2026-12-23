@@ -1,0 +1,53 @@
+// Slice 6: ptr outside extern declarations (§14): variable, field, global, parameter, return,
+// comparison to null, and passing to a C function. A C resource kept in an object.
+extern def fopen(chemin: cstr, mode: cstr) -> ptr;
+extern def fclose(flux: ptr) -> i32;
+extern def fgetc(flux: ptr) -> i32;
+extern def printf(format: cstr, ...) -> i32;
+
+dernier: ptr = null;
+
+class Fichier {
+    _flux: ptr;
+    def __init__(self, flux: ptr) { self._flux = flux; }
+    def ouvert(self) -> bool { return self._flux != null; }
+    def premier_octet(self) -> int { return fgetc(self._flux); }
+    def fermer(self) {
+        if (self._flux != null) {
+            fclose(self._flux);
+            self._flux = null;
+        }
+    }
+}
+
+def ouvrir(chemin: str) -> Fichier! {
+    flux := fopen(chemin, "rb");
+    if (flux == null) { return Error("impossible d'ouvrir " + chemin); }
+    dernier = flux;
+    return Fichier(flux);
+}
+
+def brut(chemin: str) -> ptr! {
+    p := fopen(chemin, "rb");
+    if (p == null) { return Error("absent"); }
+    return p;
+}
+
+def main() {
+    vide: ptr;
+    printf("vide : %d, dernier : %d\n", vide == null, dernier == null);
+    f := ouvrir("tests/donnees/texte.txt");
+    if (f is Error) { return; }
+    printf("ouvert : %d, dernier : %d\n", f.ouvert(), dernier != null);
+    printf("premier octet : %c\n", f.premier_octet());
+    f.fermer();
+    printf("ouvert : %d\n", f.ouvert());
+    g := ouvrir("tests/donnees/absent.txt");
+    if (g is Error) { printf("%s\n", g.message); }
+
+    flux: ptr[] = [null, null];
+    p := brut("tests/donnees/texte.txt") catch null;
+    flux[1] = p;
+    for (i := 0; i < flux.len; i += 1) { printf("flux[%lld] : %d\n", i, flux[i] != null); }
+    if (p != null) { fclose(p); }
+}

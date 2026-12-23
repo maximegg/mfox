@@ -1,0 +1,28 @@
+// null, the only value of Null, is the success of a Null! (§11.1): an argument, a declaration, an
+// assignment; 'r is Error' stays false afterwards. The error it replaces is released.
+import io;
+def b(r: Null!) -> str {
+    if (r is Error) return "error " + r.message;
+    return "ok";
+}
+def save(fail: bool) -> Null! {
+    if (fail) return Error("disk full");
+    return null;
+}
+def main() {
+    io.print(b(null));
+    io.print(b(Error("e")));
+    io.print(b(save(false)) + " " + b(save(true)));
+    r: Null! = null;
+    io.print(str(r is Error));
+    r = Error("x");
+    io.print(str(r is Error));
+    r = null;
+    io.print(str(r is Error));
+    s: Null! = save(true);
+    s = null;
+    if (s is Error) io.print("?"); else io.print("s ok");
+    t: Null!;
+    t = null;
+    io.print(b(t));
+}

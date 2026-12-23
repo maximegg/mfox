@@ -1,0 +1,14 @@
+// main can return a Null! (or an int!): an unhandled error is printed, exit code 1.
+extern def printf(format: cstr, ...) -> i32;
+
+def lire(n: int) -> int! {
+    if (n > 2) { return Error("trop grand : " + str(n)); }
+    return n * 10;
+}
+
+def main() -> Null! {
+    for (i := 0; i < 5; i += 1) {
+        v := try lire(i);
+        printf("%lld\n", v);
+    }
+}

@@ -1,0 +1,83 @@
+// no stress
+// Releasing a long chain frees it without recursion in C (§15.1, the "trashcan" of the runtime):
+// a list of a million cells, a tree leaning left (like a + b + c + … parsed), nested arrays, a
+// chain through dictionaries. Nothing is left: the count of live objects comes back to its start.
+// (no stress: a pass at each candidate would walk the whole chain each time.)
+import io;
+
+extern def mfox_live_objects() -> i64;
+
+class Cell {
+    value: int;
+    next: Cell? = null;
+    def __init__(self, value: int) { self.value = value; }
+}
+
+sealed class Node {}
+class Leaf(Node) {
+    v: int;
+    def __init__(self, v: int) { self.v = v; }
+}
+class Sum(Node) {
+    left: Node;
+    right: Node;
+    def __init__(self, left: Node, right: Node) { self.left = left; self.right = right; }
+}
+
+class Holder {
+    inner: {str: Holder} = {};
+}
+
+def list(n: int) -> int {
+    head: Cell? = null;
+    for (k in 0..n) {
+        c := Cell(k);
+        c.next = head;
+        head = c;
+    }
+    count := 0;
+    p := head;
+    while (q := p) {
+        count += 1;
+        p = q.next;
+    }
+    return count;
+}
+
+def tree(n: int) -> int {
+    t: Node = Leaf(0);
+    for (k in 1..n) t = Sum(t, Leaf(k));
+    depth := 0;
+    x := t;
+    while (x is Sum) {
+        depth += 1;
+        x = x.left;
+    }
+    return depth;
+}
+
+def nested(n: int) -> int {
+    outer: int[][] = [];
+    for (k in 0..n) outer.push([k]);
+    return outer.len;
+}
+
+def dicts(n: int) -> int {
+    top := Holder();
+    h := top;
+    for (k in 0..n) {
+        next := Holder();
+        h.inner["next"] = next;
+        h = next;
+    }
+    return n;
+}
+
+def main() {
+    start := mfox_live_objects();
+    io.print(f"list: {list(1_000_000)} cells");
+    io.print(f"tree: depth {tree(1_000_000)}");
+    io.print(f"nested: {nested(1_000_000)} arrays");
+    io.print(f"dictionaries: {dicts(300_000)} levels");
+    io.print(f"left: {mfox_live_objects() - start}");
+}

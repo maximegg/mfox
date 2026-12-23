@@ -1,0 +1,27 @@
+// Two Shareds taken in both orders can deadlock (§13.5): the second order panics at once,
+// even when it does not deadlock. Here the two transfers run one after the other, in two
+// threads: no deadlock happens, the order is found anyway. The message gives both orders.
+import io;
+import thread;
+
+class Account(Sendable) {
+    balance: int = 100;
+}
+
+def transfer(from: thread.Shared[Account], to: thread.Shared[Account], amount: int) {
+    from.with(def(a: Account) {
+        a.balance -= amount;
+        to.with(def(b: Account) { b.balance += amount; });
+    });
+}
+
+def main() {
+    alice := thread.Shared(Account());
+    bob := thread.Shared(Account());
+    first := thread.start(def() { transfer(alice, bob, 10); });
+    first.join();
+    io.print("first transfer done");
+    second := thread.start(def() { transfer(bob, alice, 5); });
+    second.join();
+    io.print("never printed");
+}

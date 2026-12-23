@@ -1,0 +1,14 @@
+// f"…" (§7.7): a plain string with {name} of a variable seen here (the f is surely forgotten), and
+// an f-string without {…} (the f is useless). JSON, IR or a {name} of nothing do not warn.
+import io;
+
+count: int = 2;
+
+def main() {
+    life := 10;
+    io.print("Life: {life}");
+    io.print("count: {count}");
+    io.print(f"no braces here");
+    io.print("{\"kind\": \"x\"} { ptr, ptr } {unknown} {} {life");
+    io.print(f"Life: {life} {{life}}");
+}

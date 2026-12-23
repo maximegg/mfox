@@ -1,0 +1,9 @@
+// A slice t[a..] whose start is beyond the length panics, and the message names that bound (§7.6).
+import io;
+
+def main() -> int {
+    t := [1, 2, 3];
+    io.print("before");
+    io.print(str(t[4..].len));
+    return 0;
+}

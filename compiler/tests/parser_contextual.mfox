@@ -1,0 +1,24 @@
+// options: --dump-ast
+// type, from and as: keywords only at their place (§3.4).
+import a.b as c;
+from a.b import x as y, z;
+type T = int;
+static type U = T?;
+type := 1;
+from: int = 2;
+as := 3;
+class C {
+    type: int;
+    from: str = "x";
+    def as(self, type: int) -> int { return type; }
+}
+def f() {
+    type = from + as;
+    x := n.type + n.from.as;
+    type T2 = int;
+    from a import b;
+    type x;
+}
+type V;
+from;
+static from io import print;

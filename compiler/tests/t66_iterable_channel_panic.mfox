@@ -1,0 +1,15 @@
+// A thread.Channel is an Iterator[T] (§9.8): a deadlock in its __next__, called by a loop over an
+// Iterable, panics at the place where the channel was made (the place of the loop is not known
+// in __next__).
+import io;
+import thread;
+
+def drain(src: Iterable[int]) {
+    for (x in src) io.print(str(x));
+}
+
+def main() {
+    ch := thread.Channel[int](2);
+    ch.send(1);
+    drain(ch);
+}

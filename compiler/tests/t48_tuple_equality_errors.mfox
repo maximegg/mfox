@@ -1,0 +1,10 @@
+// == on tuples (§4.8): refused when == does not compare two fields, with the note of that field;
+// Hashable keeps its rule (§9.8).
+def f() {}
+def main() {
+    a := (s: StrBuilder(), n: 1) == (s: StrBuilder(), n: 1);
+    b := (g: f, n: 1) == (g: f, n: 1);
+    c := (x: 1, z: 2) == (y: 1, z: 2);
+    d := (t: [StrBuilder()], n: 0) == (t: [StrBuilder()], n: 0);
+    e := {(x: 1.5, y: 0): 1};
+}

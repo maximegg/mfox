@@ -1,0 +1,26 @@
+error: '==' compares two (s: StrBuilder, n: int) field by field, and does not compare two StrBuilder
+ --> tests/t48_tuple_equality_errors.mfox:5:34
+  |
+5 |     a := (s: StrBuilder(), n: 1) == (s: StrBuilder(), n: 1);
+  |                                  ^^ compare their texts: 'str(a) == str(b)' (mfox doc ref-types)
+error: '==' compares two (g: () -> Null, n: int) field by field, and does not compare two () -> Null
+ --> tests/t48_tuple_equality_errors.mfox:6:23
+  |
+6 |     b := (g: f, n: 1) == (g: f, n: 1);
+  |                       ^^ two functions are not compared
+error: '==' compares two values of the same type, not a (x: int, z: int) and a (y: int, z: int)
+ --> tests/t48_tuple_equality_errors.mfox:7:23
+  |
+7 |     c := (x: 1, z: 2) == (y: 1, z: 2);
+  |                       ^^
+error: '==' compares two (t: StrBuilder[], n: int) field by field, and does not compare two StrBuilder
+ --> tests/t48_tuple_equality_errors.mfox:8:36
+  |
+8 |     d := (t: [StrBuilder()], n: 0) == (t: [StrBuilder()], n: 0);
+  |                                    ^^ compare their texts: 'str(a) == str(b)' (mfox doc ref-types)
+error: a (x: float, y: int) cannot be a dictionary key (mfox doc interfaces)
+ --> tests/t48_tuple_equality_errors.mfox:9:11
+  |
+9 |     e := {(x: 1.5, y: 0): 1};
+  |           ^^^^^^^^^^^^^^ its field float is not a key: a float is not Hashable: NaN equals nothing, a dictionary would lose it (mfox doc interfaces)
+[exit code: 1]

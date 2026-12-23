@@ -1,0 +1,66 @@
+// The errors a function can return are deduced (§11.6): what a series of "r is …" leaves out is
+// named at the use of r.
+import io;
+
+class SaveError(Error) {}
+class MissingError(Error) {}
+class NetError(Error) {}
+
+def load(path: str) -> int! {
+    if (path.len == 0) return MissingError("no path");
+    n := try path.to_int();
+    if (n < 0) return SaveError("negative");
+    return n;
+}
+
+// It used to return only MissingError; it now returns NetError too: the caller below, which covered
+// MissingError, no longer compiles, and the message names NetError.
+def fetch(path: str) -> int! {
+    if (path.len == 0) return MissingError("no path");
+    if (path == "far") return NetError("too far");
+    return 1;
+}
+
+// return Error("…"): the class Error itself, only covered by "r is Error"
+def plain(n: int) -> int! {
+    if (n < 0) return Error("negative");
+    return n;
+}
+
+// a lambda called through a value: any Error
+def through(f: (int) -> int!) -> int! {
+    return try f(1);
+}
+
+def main() {
+    r := load("12");
+    if (r is MissingError) io.print("missing");
+    else io.print(str(r + 1));                            // SaveError and ParseError are left
+
+    q := load("12");
+    if (q is MissingError) io.print("missing");
+    else if (q is SaveError) io.print("save");
+    else io.print(str(q + 1));                            // ParseError is left
+
+    f := fetch("far");
+    if (f is MissingError) io.print("missing");
+    else io.print(str(f));                                // NetError is new
+
+    p := plain(-1);
+    if (p is MissingError) io.print("missing");
+    else io.print(str(p));                                // Error itself
+
+    t := through(def(n: int) -> int! => n);
+    if (t is SaveError) io.print("save");
+    else io.print(str(t));                                // any Error: a function value is called
+
+    g := def(n: int) -> int! { return SaveError("x"); };
+    h := g(2);
+    if (h is SaveError) io.print("save");
+    else io.print(str(h));                                // any Error, even if the lambda is visible
+}
+
+def take(r: int!) -> int {
+    if (r is SaveError) return 0;
+    return r;                                             // a parameter: its errors are not known
+}

@@ -1,0 +1,5 @@
+// t[a..b] beyond the length: panic, as for s[a..b] (§7.6).
+def main() {
+    t := [1, 2, 3];
+    t[1..4];
+}

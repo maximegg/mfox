@@ -1,0 +1,1190 @@
+// Syntax tree produced by the parser (spec, appendix C), and its printing (--dump-ast).
+// Each node keeps the range [start, end) of its text, in bytes, for error messages.
+// The kinds of nodes are subclasses, told apart with "is" (§4.7: no enumerations with data yet).
+import io;
+import text;
+import lexer;
+from lexer import TokenKind;
+from types import Type, Symbol, FunctionInfo, FieldInfo, ClassInfo, Const;
+from modules import Module;
+
+// A name as written in the source, and its position.
+class Name {
+    text: str;
+    offset: int;
+    def __init__(self, name: str, offset: int) {
+        self.text = name;
+        self.offset = offset;
+    }
+}
+
+// ---------- Types written in the source
+
+sealed class TypeSyntax {
+    start: int = 0;
+    end: int = 0;
+}
+
+// int, Joueur, jeu.Joueur, Pile[int] (§4.5)
+class NamedType(TypeSyntax) {
+    segments: Name[];
+    keyword: TokenKind;        // TInt… for a base or raw type, otherwise Ident
+    args: TypeSyntax?[] = [];  // the type arguments of a generic class
+    def __init__(self, segments: Name[], keyword: TokenKind) {
+        self.segments = segments;
+        self.keyword = keyword;
+    }
+}
+
+// T[], T? and T!
+class ArrayType(TypeSyntax) {
+    elem: TypeSyntax;
+    def __init__(self, elem: TypeSyntax) { self.elem = elem; }
+}
+
+class OptionType(TypeSyntax) {
+    elem: TypeSyntax;
+    def __init__(self, elem: TypeSyntax) { self.elem = elem; }
+}
+
+class ResultType(TypeSyntax) {
+    elem: TypeSyntax;
+    def __init__(self, elem: TypeSyntax) { self.elem = elem; }
+}
+
+// readonly T: a view of T in which no array or dictionary can be changed (§4.9)
+class ReadonlyType(TypeSyntax) {
+    inner: TypeSyntax;
+    def __init__(self, inner: TypeSyntax) { self.inner = inner; }
+}
+
+// (A, B) -> R  or  (A, B); a parameter that could not be read is null
+class FunctionType(TypeSyntax) {
+    params: TypeSyntax?[];
+    ret: TypeSyntax?;          // null: returns Null
+    def __init__(self, params: TypeSyntax?[], ret: TypeSyntax?) {
+        self.params = params;
+        self.ret = ret;
+    }
+}
+
+// {K: V}
+class DictType(TypeSyntax) {
+    key: TypeSyntax?;
+    value: TypeSyntax?;
+    def __init__(self, key: TypeSyntax?, value: TypeSyntax?) {
+        self.key = key;
+        self.value = value;
+    }
+}
+
+// (q: int, r: int): a named tuple (§4.8)
+class TupleType(TypeSyntax) {
+    names: Name[];
+    types: TypeSyntax?[];
+    def __init__(self, names: Name[], types: TypeSyntax?[]) {
+        self.names = names;
+        self.types = types;
+    }
+}
+
+// ---------- Expressions
+
+sealed class Expr {
+    start: int = 0;
+    end: int = 0;
+    // Filled by the checker (sema.mfox, with the classes of types.mfox):
+    value_type: Type? = null;  // type of the value
+    sym: Symbol? = null;       // a name: its symbol
+    fn: FunctionInfo? = null;  // a call: the function called
+    field: FieldInfo? = null;  // o.x: the field
+    cls: ClassInfo? = null;    // x is K: the class K
+    resolved: bool = false;    // "module.X" (a MemberExpr) read as the name X of the module (§12.2)
+    constant: Const? = null;   // value computed at compile time (constant, enumeration value)
+    // The value wrapped into a T? or a T! where one is expected (T -> T?, null -> T?, T -> T!, an
+    // error -> T!): the type of each wrap, the innermost first; null: not wrapped.
+    wraps: Type[]? = null;
+}
+
+// An unreadable expression (the error is already reported).
+class ErrorExpr(Expr) {}
+
+class IntExpr(Expr) {
+    value: int;                // 2^63 (allowed before a "-") is kept as -2^63, the same bits
+    def __init__(self, value: int) { self.value = value; }
+}
+
+class FloatExpr(Expr) {
+    value: float;
+    def __init__(self, value: float) { self.value = value; }
+}
+
+class StringExpr(Expr) {
+    value: str;                // decoded
+    def __init__(self, value: str) { self.value = value; }
+}
+
+// f"…" (§7.7): its pieces of text and its {…}, in order.
+class FStringExpr(Expr) {
+    parts: FPart[];
+    def __init__(self, parts: FPart[]) { self.parts = parts; }
+}
+
+// A piece of an f-string: text (expr null), or a {expr} with its format after ':'.
+class FPart {
+    text: str = "";
+    expr: Expr? = null;
+    has_format: bool = false;
+    format: str = "";          // as written, after the ':'
+    format_start: int = 0;     // offset of the ':'
+    // The format, read by the checker: align 0 (default), 1 '<', 2 '>', 3 '^'; precision -1: none;
+    // kind 0 (none), 'x', 'X', 'b' or 'e'.
+    align: int = 0;
+    plus: bool = false;
+    zero: bool = false;
+    width: int = 0;
+    precision: int = -1;
+    kind: int = 0;
+}
+
+class CharExpr(Expr) {
+    cp: int;
+    def __init__(self, cp: int) { self.cp = cp; }
+}
+
+class TrueExpr(Expr) {}
+class FalseExpr(Expr) {}
+class NullExpr(Expr) {}
+class SelfExpr(Expr) {}
+class SuperExpr(Expr) {}
+
+// x, or a base type called as a conversion: float(3)
+class NameExpr(Expr) {
+    name: Name;
+    def __init__(self, name: Name) { self.name = name; }
+}
+
+// (q: 7, r: 1) (names) or (a, b) (positional, typed by the context) (§4.8)
+class TupleExpr(Expr) {
+    names: Name[];             // empty: positional
+    elems: Expr[];
+    def __init__(self, names: Name[], elems: Expr[]) {
+        self.names = names;
+        self.elems = elems;
+    }
+}
+
+// [a, b]
+class ArrayExpr(Expr) {
+    elems: Expr[];
+    def __init__(self, elems: Expr[]) { self.elems = elems; }
+}
+
+// {k: v}
+class DictExpr(Expr) {
+    keys: Expr[];
+    values: Expr[];
+    def __init__(self, keys: Expr[], values: Expr[]) {
+        self.keys = keys;
+        self.values = values;
+    }
+}
+
+// - ! ~ try
+class UnaryExpr(Expr) {
+    op: TokenKind;
+    op_offset: int;            // position of the operator (messages, panics)
+    operand: Expr;
+    def __init__(self, op: TokenKind, op_offset: int, operand: Expr) {
+        self.op = op;
+        self.op_offset = op_offset;
+        self.operand = operand;
+    }
+}
+
+// + - … && || catch
+class BinaryExpr(Expr) {
+    op: TokenKind;
+    op_offset: int;
+    left: Expr;
+    right: Expr;
+    def __init__(self, op: TokenKind, op_offset: int, left: Expr, right: Expr) {
+        self.op = op;
+        self.op_offset = op_offset;
+        self.left = left;
+        self.right = right;
+    }
+}
+
+// t[a..b], t[a..], t[..b]: a slice of an array or a str (§7.6); a missing bound is null
+class SliceExpr(Expr) {
+    object: Expr;
+    low: Expr?;
+    high: Expr?;
+    def __init__(self, object: Expr, low: Expr?, high: Expr?) {
+        self.object = object;
+        self.low = low;
+        self.high = high;
+    }
+}
+
+// if (cond) a else b, used as a value (§7.1)
+class IfExpr(Expr) {
+    cond: Expr;
+    then: Expr;
+    otherwise: Expr;
+    def __init__(self, cond: Expr, then: Expr, otherwise: Expr) {
+        self.cond = cond;
+        self.then = then;
+        self.otherwise = otherwise;
+    }
+}
+
+// x is T
+class IsExpr(Expr) {
+    expr: Expr;
+    type: TypeSyntax?;
+    def __init__(self, expr: Expr, type: TypeSyntax?) {
+        self.expr = expr;
+        self.type = type;
+    }
+}
+
+class CallExpr(Expr) {
+    callee: Expr;
+    args: Expr[];
+    def __init__(self, callee: Expr, args: Expr[]) {
+        self.callee = callee;
+        self.args = args;
+    }
+}
+
+class IndexExpr(Expr) {
+    object: Expr;
+    index: Expr;
+    // f[int], Pile[str, T[]]: read as type arguments when the contents cannot be an expression
+    // (§4.5); then `index` is an ErrorExpr. The checker reads f[Joueur] the same way when f is generic.
+    type_args: TypeSyntax?[]? = null;
+    def __init__(self, object: Expr, index: Expr) {
+        self.object = object;
+        self.index = index;
+    }
+}
+
+class MemberExpr(Expr) {
+    object: Expr;
+    name: Name;
+    safe: bool = false;          // x?.f, x?.m(…) (§7.6)
+    op_offset: int = 0;          // position of "?."
+    // Filled by the checker for x?.…: a hidden local that holds x once it is known not to be null,
+    // and the access (or the call) on that local.
+    hidden: Symbol? = null;
+    lowered: Expr? = null;
+    via_also: bool = false;      // x.m(…) on T & I, m a method of I only: called through x seen as an I (§7.4)
+    def __init__(self, object: Expr, name: Name) {
+        self.object = object;
+        self.name = name;
+    }
+}
+
+// def(x: int) -> bool { … } or def(x) => x > 10 (§8.3); also the function of a nested "def".
+class LambdaExpr(Expr) {
+    f: Function;               // its parameters (types null when omitted), return type, block body
+    expr_body: Expr? = null;   // the "=> expr" form
+    // Filled by the checker:
+    info: FunctionInfo? = null;
+    captures: Symbol[] = [];   // the captured variables, as locals of the lambda
+    origins: Symbol[] = [];    // for each one, the variable read when the lambda is created
+    lowered: Stmt? = null;     // "=> expr": the statement checked in its place (return e; or e;)
+    // Run in another thread or another world (§13.5): "thread.start", "l.serve", "s.with"; its
+    // captures are copies, read only. crossing_note: the note of a refusal to change one.
+    crosses: str = "";
+    crossing_note: str = "";
+    def __init__(self, f: Function) { self.f = f; }
+}
+
+// ---------- Statements
+
+sealed class Stmt {
+    start: int = 0;
+    end: int = 0;
+}
+
+class BlockStmt(Stmt) {
+    stmts: Stmt[];
+    def __init__(self, stmts: Stmt[]) { self.stmts = stmts; }
+}
+
+// def aide(…) { … } inside a body (§8.3): a local function, which can call itself.
+class FunctionStmt(Stmt) {
+    lambda: LambdaExpr;
+    sym: Symbol? = null;       // filled by the checker: the local variable that holds it
+    def __init__(self, lambda: LambdaExpr) { self.lambda = lambda; }
+}
+
+// a, b := v;  (declare) or  a, b = v;  (assign) (§4.8): "_" ignores a field.
+class DestructStmt(Stmt) {
+    names: Name[];             // with ':=' ; with '=', the name of each NameExpr target ("" for the others)
+    declare: bool;
+    value: Expr;
+    lhs: Expr[] = [];          // with '=': the targets as written (a, o.f, t[i], _)
+    // Filled by the checker: with ':=', a NameExpr per name, with its symbol; with '=', the target
+    // itself (lhs[k]); null for "_".
+    targets: Expr?[] = [];
+    def __init__(self, names: Name[], declare: bool, value: Expr) {
+        self.names = names;
+        self.declare = declare;
+        self.value = value;
+    }
+}
+
+// x: T = v;  x: T;  x := v;
+class VarStmt(Stmt) {
+    name: Name;
+    type: TypeSyntax?;         // null with :=
+    value: Expr?;              // null if declared without a value
+    sym: Symbol? = null;       // the symbol of the variable, filled by the checker
+    def __init__(self, name: Name, type: TypeSyntax?, value: Expr?) {
+        self.name = name;
+        self.type = type;
+        self.value = value;
+    }
+}
+
+// const X: T = v;  (the parts that could not be read stay empty)
+class ConstStmt(Stmt) {
+    name: Name = Name("", 0);
+    type: TypeSyntax? = null;
+    value: Expr? = null;
+}
+
+class IfStmt(Stmt) {
+    cond: Expr;
+    then: Stmt?;
+    otherwise: Stmt?;          // null, a block, a statement or another IfStmt
+    decl: VarStmt? = null;     // if (e := v): the declaration, whose value is cond (§6.2)
+    exhaustive: bool = false;  // from an exhaustive match: cond is always true when it is tested (§6.9)
+    def __init__(self, cond: Expr, then: Stmt?, otherwise: Stmt?) {
+        self.cond = cond;
+        self.then = then;
+        self.otherwise = otherwise;
+    }
+}
+
+class WhileStmt(Stmt) {
+    cond: Expr;
+    body: Stmt?;
+    decl: VarStmt? = null;     // while (e := v): the declaration, whose value is cond (§6.3)
+    def __init__(self, cond: Expr, body: Stmt?) {
+        self.cond = cond;
+        self.body = body;
+    }
+}
+
+// A pattern of a match (§6.9): "is K" (type) or a constant (value).
+class Pattern {
+    type: TypeSyntax? = null;
+    value: Expr? = null;
+    start: int = 0;
+    end: int = 0;
+}
+
+// patterns => body, or else => body (no pattern).
+class MatchArm {
+    patterns: Pattern[] = [];
+    is_else: bool = false;
+    body: Stmt? = null;
+    start: int = 0;            // the first pattern, or "else"
+    end: int = 0;              // the end of the patterns (before "=>")
+}
+
+// match (subject) { arms } or match (e := subject) { arms } (§6.9).
+class MatchStmt(Stmt) {
+    subject: Expr;
+    decl: VarStmt? = null;     // match (e := v): the declaration, whose value is subject
+    arms: MatchArm[];
+    lowered: Stmt? = null;     // filled by the checker: the chain of ifs that the code generator emits
+    def __init__(self, subject: Expr, arms: MatchArm[]) {
+        self.subject = subject;
+        self.arms = arms;
+    }
+}
+
+// for (x in t), for (k, x in t), for (k in d), for (k, v in d) (§6.4): `first` alone, or `first, second`.
+class ForInStmt(Stmt) {
+    first: Name;
+    second: Name?;
+    iterable: Expr;
+    body: Stmt?;
+    // Filled by the checker: the variables (first, then second), the hidden variable that keeps the
+    // collection alive, and whether it is s.bytes() read in place (no copy).
+    first_sym: Symbol? = null;
+    second_sym: Symbol? = null;
+    hidden: Symbol? = null;
+    over_bytes: bool = false;
+    over_chars: bool = false;      // s.chars(): its characters decoded in place, without the array
+    // An Iterable (§6.4, §9.8): the Iterable[X] interface the value is seen as; the hidden variable
+    // then keeps its iterator (an Iterator[X]).
+    as_iterable: Type? = null;
+    // for (k in a..b) or for (k in a..=b) (§6.4): iterable is a, range_end is b.
+    range_end: Expr? = null;
+    inclusive: bool = false;
+    def __init__(self, first: Name, second: Name?, iterable: Expr, body: Stmt?) {
+        self.first = first;
+        self.second = second;
+        self.iterable = iterable;
+        self.body = body;
+    }
+}
+
+class ForStmt(Stmt) {
+    init: Stmt?;               // null, VarStmt or AssignStmt
+    cond: Expr?;               // null: always true
+    step: Stmt?;               // null or AssignStmt
+    body: Stmt?;
+    def __init__(self, init: Stmt?, cond: Expr?, step: Stmt?, body: Stmt?) {
+        self.init = init;
+        self.cond = cond;
+        self.step = step;
+        self.body = body;
+    }
+}
+
+class ReturnStmt(Stmt) {
+    value: Expr?;              // null: return;
+    def __init__(self, value: Expr?) { self.value = value; }
+}
+
+class BreakStmt(Stmt) {}
+class ContinueStmt(Stmt) {}
+
+// target op value, op among = += -= *= /= %=
+class AssignStmt(Stmt) {
+    op: TokenKind;
+    op_offset: int;
+    target: Expr;
+    value: Expr;
+    def __init__(self, op: TokenKind, op_offset: int, target: Expr, value: Expr) {
+        self.op = op;
+        self.op_offset = op_offset;
+        self.target = target;
+        self.value = value;
+    }
+}
+
+class ExprStmt(Stmt) {
+    expr: Expr;
+    def __init__(self, expr: Expr) { self.expr = expr; }
+}
+
+// ---------- Declarations
+
+// T, or T: Printable + Equatable: a type parameter and its constraints (§4.5).
+class TypeParam {
+    name: Name;
+    bounds: TypeSyntax[] = [];
+    def __init__(self, name: Name) { self.name = name; }
+}
+
+class Param {
+    name: Name;
+    type: TypeSyntax? = null;  // null for self, or when it is missing
+    is_self: bool = false;
+    readonly_self: bool = false;   // "readonly self": the method changes nothing reachable from self (§9.4)
+    def __init__(self, name: Name) { self.name = name; }
+}
+
+class Function {
+    name: Name;                // for "extern def getenv as c_getenv": c_getenv, the name in mfox
+    c_name: Name? = null;      // for "extern def getenv as c_getenv": getenv, the name in C (§14)
+    type_params: TypeParam[] = [];     // def f[T](…) (§4.5)
+    params: Param[] = [];
+    variadic: bool = false;    // "..." (extern only)
+    ret: TypeSyntax? = null;   // null: returns Null
+    body: Stmt? = null;        // null for extern
+    has_self: bool = false;    // instance method
+    start: int;
+    end: int = 0;
+    def __init__(self, name: Name, start: int) {
+        self.name = name;
+        self.start = start;
+    }
+
+    // The name of the C function, for an extern.
+    def link_name(self) -> Name {
+        return self.c_name ?? self.name;
+    }
+}
+
+class Field {
+    name: Name;
+    type: TypeSyntax? = null;
+    default_value: Expr? = null;   // null: filled by __init__
+    start: int;
+    end: int = 0;
+    def __init__(self, name: Name, start: int) {
+        self.name = name;
+        self.start = start;
+    }
+}
+
+class EnumValue {
+    name: Name;
+    has_value: bool = false;
+    negative: bool = false;
+    value: int = 0;            // as an IntExpr: 2^63 is kept as -2^63
+    def __init__(self, name: Name) { self.name = name; }
+}
+
+// from a.b import X as Y: X (name) and Y (alias, empty without "as")
+class ImportedName {
+    name: Name;
+    alias: Name;
+    def __init__(self, name: Name, alias: Name) {
+        self.name = name;
+        self.alias = alias;
+    }
+}
+
+sealed class Decl {
+    is_static: bool = false;
+    start: int = 0;
+    end: int = 0;
+}
+
+// import a.b as c;  from a.b import X, Y as Z;
+class ImportDecl(Decl) {
+    path: Name[];
+    alias: Name = Name("", 0);     // empty without "as"
+    from_import: bool;
+    names: ImportedName[] = [];
+    module: Module? = null;        // filled while loading; null if not found
+    def __init__(self, path: Name[], from_import: bool) {
+        self.path = path;
+        self.from_import = from_import;
+    }
+}
+
+class FunctionDecl(Decl) {
+    function: Function;
+    def __init__(self, function: Function) { self.function = function; }
+}
+
+// extern def f(…) -> T;
+class ExternDecl(FunctionDecl) {}
+
+// class, or interface (§9.8): an interface is declared like a class, without fields.
+class ClassDecl(Decl) {
+    name: Name;
+    parents: TypeSyntax[];     // the parent class, then the interfaces (§9.8); empty: none
+    sealed: bool = false;      // sealed class (§9.5)
+    is_interface: bool = false;
+    type_params: TypeParam[] = [];     // class Pile[T] (§4.5)
+    fields: Field[];
+    methods: Function[];
+    def __init__(self, name: Name, parents: TypeSyntax[], fields: Field[], methods: Function[]) {
+        self.name = name;
+        self.parents = parents;
+        self.fields = fields;
+        self.methods = methods;
+    }
+}
+
+class EnumDecl(Decl) {
+    name: Name;
+    values: EnumValue[];
+    open: bool = false;        // open enum, of the standard library only: it will gain values (§4.7)
+    def __init__(self, name: Name, values: EnumValue[]) {
+        self.name = name;
+        self.values = values;
+    }
+}
+
+// type Name = T;
+class AliasDecl(Decl) {
+    name: Name;
+    type: TypeSyntax?;
+    def __init__(self, name: Name, type: TypeSyntax?) {
+        self.name = name;
+        self.type = type;
+    }
+}
+
+// x: T = v;  or  x := v;  at file level (§12.4)
+class VarDecl(Decl) {
+    name: Name;
+    type: TypeSyntax?;       // null with :=
+    value: Expr?;
+    def __init__(self, name: Name, type: TypeSyntax?, value: Expr?) {
+        self.name = name;
+        self.type = type;
+        self.value = value;
+    }
+}
+
+// const X: T = v;  at file level
+class ConstDecl(VarDecl) {}
+
+// ======================================================================
+// Printing (--dump-ast): statements and declarations are indented; expressions are written on
+// one line, fully parenthesized: (+ 1 (* 2 3)), which shows precedence at a glance.
+// ======================================================================
+
+class Printer {
+    parts: str[] = [];
+    level: int = 0;            // indentation of the statement being printed (a lambda's body goes below)
+
+    def w(self, s: str) {
+        self.parts.push(s);
+        if (self.parts.len >= 4096) self.flush();
+    }
+
+    def flush(self) {
+        io.write("".join(self.parts));
+        self.parts = [];
+    }
+
+    def indent(self, level: int) {
+        if (level > 0) self.w("  " * level);
+    }
+}
+
+// A function type or a readonly type before a suffix is grouped: ((int) -> int)?, (readonly int[])[] (§4.3).
+static def print_grouped(p: Printer, t: TypeSyntax?) {
+    if (t is FunctionType || t is ReadonlyType) {
+        p.w("(");
+        print_type(p, t);
+        p.w(")");
+        return;
+    }
+    print_type(p, t);
+}
+
+static def print_type(p: Printer, t: TypeSyntax?) {
+    match (t) {
+        null => p.w("?");
+        is NamedType => {
+            for (k, segment in t.segments) {
+                if (k > 0) p.w(".");
+                p.w(segment.text);
+            }
+            if (t.args.len > 0) print_type_args(p, t.args);
+        }
+        is ArrayType => {
+            print_grouped(p, t.elem);
+            p.w("[]");
+        }
+        is OptionType => {
+            print_grouped(p, t.elem);
+            p.w("?");
+        }
+        is ResultType => {
+            print_grouped(p, t.elem);
+            p.w("!");
+        }
+        is FunctionType => {
+            p.w("(");
+            for (k, param in t.params) {
+                if (k > 0) p.w(", ");
+                print_type(p, param);
+            }
+            p.w(")");
+            if (t.ret != null) {
+                p.w(" -> ");
+                print_type(p, t.ret);
+            }
+        }
+        is TupleType => {
+            p.w("(");
+            for (k, n in t.names) {
+                if (k > 0) p.w(", ");
+                p.w(n.text + ": ");
+                print_type(p, t.types[k]);
+            }
+            p.w(")");
+        }
+        is ReadonlyType => {
+            p.w("readonly ");
+            print_type(p, t.inner);
+        }
+        is DictType => {
+            p.w("{");
+            print_type(p, t.key);
+            p.w(": ");
+            print_type(p, t.value);
+            p.w("}");
+        }
+    }
+}
+
+static def print_type_args(p: Printer, args: TypeSyntax?[]) {
+    p.w("[");
+    for (k, a in args) {
+        if (k > 0) p.w(", ");
+        print_type(p, a);
+    }
+    p.w("]");
+}
+
+// [T, U: Printable + Equatable]
+static def print_type_params(p: Printer, params: TypeParam[]) {
+    if (params.len == 0) return;
+    p.w("[");
+    for (k, tp in params) {
+        if (k > 0) p.w(", ");
+        p.w(tp.name.text);
+        for (j, b in tp.bounds) {
+            if (j == 0) p.w(": ");
+            else p.w(" + ");
+            print_type(p, b);
+        }
+    }
+    p.w("]");
+}
+
+// The bytes of s, with \n \t \r \0 \\ and the quote escaped.
+static def escaped(s: str, quote: char) -> str {
+    parts: str[] = [];
+    copied := 0;                               // start of the bytes not yet in parts
+    for (k, b in s.bytes()) {
+        c := char(b);
+        e := "";
+        if (c == '\n') e = "\\n";
+        else if (c == '\t') e = "\\t";
+        else if (c == '\r') e = "\\r";
+        else if (c == '\0') e = "\\0";
+        else if (c == '\\') e = "\\\\";
+        else if (c == quote) e = "\\" + str(quote);
+        else continue;
+        parts.push(s[copied..k]);
+        parts.push(e);
+        copied = k + 1;
+    }
+    if (copied == 0) return s;
+    parts.push(s[copied..]);
+    return "".join(parts);
+}
+
+static def print_list(p: Printer, elems: Expr[]) {
+    for (elem in elems) {
+        p.w(" ");
+        print_expr(p, elem);
+    }
+}
+
+static def print_expr(p: Printer, e: Expr?) {
+    match (e) {
+        null => p.w("<nothing>");
+        is ErrorExpr => p.w("<error>");
+        is IntExpr => p.w(lexer.unsigned_text(e.value));
+        is FloatExpr => p.w(lexer.float_text(e.value));
+        is StringExpr => p.w("\"" + escaped(e.value, '"') + "\"");
+        is FStringExpr => {
+            p.w("f\"");
+            for (part in e.parts) {
+                if (x := part.expr) {
+                    p.w("{");
+                    print_expr(p, x);
+                    if (part.has_format) p.w(":" + part.format);
+                    p.w("}");
+                } else {
+                    p.w(escaped(part.text, '"').replace("{", "{{").replace("}", "}}"));
+                }
+            }
+            p.w("\"");
+        }
+        is CharExpr => p.w("'" + escaped(str(char(e.cp)), '\'') + "'");
+        is TrueExpr => p.w("true");
+        is FalseExpr => p.w("false");
+        is NullExpr => p.w("null");
+        is SelfExpr => p.w("self");
+        is SuperExpr => p.w("super");
+        is NameExpr => p.w(e.name.text);
+        is LambdaExpr => {
+            level := p.level;
+            p.w("(lambda");
+            print_signature(p, e.f, true);
+            if (x := e.expr_body) {
+                p.w(" => ");
+                print_expr(p, x);
+                p.w(")");
+            } else {
+                p.w("\n");
+                if (b := e.f.body) print_body(p, b, level + 1);
+                p.indent(level);
+                p.w(")");
+            }
+            p.level = level;
+        }
+        is TupleExpr => {
+            p.w("(tuple");
+            for (k, x in e.elems) {
+                p.w(" ");
+                if (k < e.names.len) p.w(e.names[k].text + ": ");
+                print_expr(p, x);
+            }
+            p.w(")");
+        }
+        is ArrayExpr => {
+            p.w("(array");
+            print_list(p, e.elems);
+            p.w(")");
+        }
+        is DictExpr => {
+            p.w("(dict");
+            for (k, key in e.keys) {
+                p.w(" (");
+                print_expr(p, key);
+                p.w(" ");
+                print_expr(p, e.values[k]);
+                p.w(")");
+            }
+            p.w(")");
+        }
+        is UnaryExpr => {
+            p.w("(" + lexer.TEXTS[int(e.op)] + " ");
+            print_expr(p, e.operand);
+            p.w(")");
+        }
+        is BinaryExpr => {
+            p.w("(" + lexer.TEXTS[int(e.op)] + " ");
+            print_expr(p, e.left);
+            p.w(" ");
+            print_expr(p, e.right);
+            p.w(")");
+        }
+        is SliceExpr => {
+            p.w("(slice ");
+            print_expr(p, e.object);
+            p.w(" ");
+            if (x := e.low) print_expr(p, x);
+            else p.w("_");
+            p.w(" ");
+            if (x := e.high) print_expr(p, x);
+            else p.w("_");
+            p.w(")");
+        }
+        is IfExpr => {
+            p.w("(if ");
+            print_expr(p, e.cond);
+            p.w(" ");
+            print_expr(p, e.then);
+            p.w(" ");
+            print_expr(p, e.otherwise);
+            p.w(")");
+        }
+        is IsExpr => {
+            p.w("(is ");
+            print_expr(p, e.expr);
+            p.w(" ");
+            print_type(p, e.type);
+            p.w(")");
+        }
+        is CallExpr => {
+            p.w("(call ");
+            print_expr(p, e.callee);
+            print_list(p, e.args);
+            p.w(")");
+        }
+        is IndexExpr => {
+            if (ta := e.type_args) {
+                p.w("(type-args ");
+                print_expr(p, e.object);
+                p.w(" ");
+                print_type_args(p, ta);
+                p.w(")");
+            } else {
+                p.w("(index ");
+                print_expr(p, e.object);
+                p.w(" ");
+                print_expr(p, e.index);
+                p.w(")");
+            }
+        }
+        is MemberExpr => {
+            if (e.safe) p.w("(?. ");
+            else p.w("(. ");
+            print_expr(p, e.object);
+            p.w(" " + e.name.text + ")");
+        }
+    }
+}
+
+// A "simple" statement on the current line (also the init and the step of a for).
+static def print_on_line(p: Printer, s: Stmt?) {
+    match (s) {
+        null => p.w("<nothing>");
+        is VarStmt => {
+            p.w(s.name.text);
+            if (s.type != null) {
+                p.w(": ");
+                print_type(p, s.type);
+                if (s.value != null) p.w(" = ");
+            } else {
+                p.w(" := ");
+            }
+            if (s.value != null) print_expr(p, s.value);
+        }
+        is AssignStmt => {
+            p.w("(" + lexer.TEXTS[int(s.op)] + " ");
+            print_expr(p, s.target);
+            p.w(" ");
+            print_expr(p, s.value);
+            p.w(")");
+        }
+        is ExprStmt => print_expr(p, s.expr);
+        else => p.w("<error>");
+    }
+}
+
+static def print_body(p: Printer, s: Stmt?, level: int) {
+    if (s is BlockStmt) {
+        for (stmt in s.stmts) print_stmt(p, stmt, level);
+    } else {
+        print_stmt(p, s, level);
+    }
+}
+
+static def print_stmt(p: Printer, s: Stmt?, level: int) {
+    p.indent(level);
+    p.level = level;
+    match (s) {
+        null => p.w("<nothing>\n");
+        is BlockStmt => {
+            p.w("block\n");
+            print_body(p, s, level + 1);
+        }
+        is VarStmt => {
+            p.w("var ");
+            print_on_line(p, s);
+            p.w("\n");
+        }
+        is FunctionStmt => {
+            f := s.lambda.f;
+            p.w("def " + f.name.text);
+            print_signature(p, f, false);
+            p.w("\n");
+            if (b := f.body) print_body(p, b, level + 1);
+            p.level = level;
+        }
+        is DestructStmt => {
+            p.w("destructure ");
+            for (k, n in s.names) {
+                if (k > 0) p.w(", ");
+                p.w(n.text);
+            }
+            if (s.declare) p.w(" := "); else p.w(" = ");
+            print_expr(p, s.value);
+            p.w("\n");
+        }
+        is ConstStmt => {
+            p.w("const " + s.name.text + ": ");
+            print_type(p, s.type);
+            p.w(" = ");
+            print_expr(p, s.value);
+            p.w("\n");
+        }
+        is IfStmt => {
+            p.w("if ");
+            if (d := s.decl) p.w(d.name.text + " := ");
+            print_expr(p, s.cond);
+            p.w("\n");
+            print_body(p, s.then, level + 1);
+            if (s.otherwise != null) {
+                p.indent(level);
+                p.w("else\n");
+                print_body(p, s.otherwise, level + 1);
+            }
+        }
+        is WhileStmt => {
+            p.w("while ");
+            if (d := s.decl) p.w(d.name.text + " := ");
+            print_expr(p, s.cond);
+            p.w("\n");
+            print_body(p, s.body, level + 1);
+        }
+        is MatchStmt => {
+            p.w("match ");
+            if (d := s.decl) p.w(d.name.text + " := ");
+            print_expr(p, s.subject);
+            p.w("\n");
+            for (arm in s.arms) {
+                p.indent(level + 1);
+                if (arm.is_else) p.w("else");
+                for (k, pattern in arm.patterns) {
+                    if (k > 0) p.w(", ");
+                    if (t := pattern.type) {
+                        p.w("is ");
+                        print_type(p, t);
+                    } else if (v := pattern.value) {
+                        print_expr(p, v);
+                    }
+                }
+                p.w(" =>\n");
+                print_body(p, arm.body, level + 2);
+            }
+        }
+        is ForInStmt => {
+            p.w("for " + s.first.text);
+            if (n := s.second) p.w(", " + n.text);
+            p.w(" in ");
+            print_expr(p, s.iterable);
+            if (r := s.range_end) {
+                if (s.inclusive) p.w(" ..= ");
+                else p.w(" .. ");
+                print_expr(p, r);
+            }
+            p.w("\n");
+            print_body(p, s.body, level + 1);
+        }
+        is ForStmt => {
+            p.w("for ");
+            if (s.init != null) print_on_line(p, s.init);
+            p.w(" ; ");
+            if (s.cond != null) print_expr(p, s.cond);
+            p.w(" ; ");
+            if (s.step != null) print_on_line(p, s.step);
+            p.w("\n");
+            print_body(p, s.body, level + 1);
+        }
+        is ReturnStmt => {
+            p.w("return");
+            if (s.value != null) {
+                p.w(" ");
+                print_expr(p, s.value);
+            }
+            p.w("\n");
+        }
+        is BreakStmt => p.w("break\n");
+        is ContinueStmt => p.w("continue\n");
+        else => {
+            print_on_line(p, s);
+            p.w("\n");
+        }
+    }
+}
+
+// (x: int, y) -> T: the parameters (a missing type is not printed) and the return type.
+static def print_signature(p: Printer, f: Function, lambda: bool) {
+    p.w("(");
+    for (k, param in f.params) {
+        if (k > 0) p.w(", ");
+        if (param.is_self) {
+            p.w("self");
+        } else if (param.type == null && lambda) {
+            p.w(param.name.text);
+        } else {
+            p.w(param.name.text + ": ");
+            print_type(p, param.type);
+        }
+    }
+    if (f.variadic) {
+        if (f.params.len > 0) p.w(", ...");
+        else p.w("...");
+    }
+    p.w(")");
+    if (f.ret != null) {
+        p.w(" -> ");
+        print_type(p, f.ret);
+    }
+}
+
+static def print_function(p: Printer, f: Function, level: int, word: str) {
+    p.indent(level);
+    if (c := f.c_name) p.w(word + " " + c.text + " as " + f.name.text);
+    else p.w(word + " " + f.name.text);
+    print_type_params(p, f.type_params);
+    print_signature(p, f, false);
+    p.w("\n");
+    if (f.body != null) print_body(p, f.body, level + 1);
+}
+
+static def print_decl(p: Printer, d: Decl) {
+    if (d.is_static) p.w("static ");
+    match (d) {
+        is ImportDecl => {
+            if (d.from_import) p.w("from ");
+            else p.w("import ");
+            for (k, part in d.path) {
+                if (k > 0) p.w(".");
+                p.w(part.text);
+            }
+            if (d.alias.text.len > 0) p.w(" as " + d.alias.text);
+            if (d.from_import) {
+                p.w(" import ");
+                for (k, name in d.names) {
+                    if (k > 0) p.w(", ");
+                    p.w(name.name.text);
+                    if (name.alias.text.len > 0) p.w(" as " + name.alias.text);
+                }
+            }
+            p.w("\n");
+        }
+        is ExternDecl => print_function(p, d.function, 0, "extern def");
+        is FunctionDecl => print_function(p, d.function, 0, "def");
+        is ClassDecl => {
+            if (d.sealed) p.w("sealed ");
+            if (d.is_interface) p.w("interface " + d.name.text);
+            else p.w("class " + d.name.text);
+            print_type_params(p, d.type_params);
+            if (d.parents.len > 0) {
+                p.w("(");
+                for (k, parent in d.parents) {
+                    if (k > 0) p.w(", ");
+                    print_type(p, parent);
+                }
+                p.w(")");
+            }
+            p.w("\n");
+            for (field in d.fields) {
+                p.w("  field " + field.name.text + ": ");
+                print_type(p, field.type);
+                if (field.default_value != null) {
+                    p.w(" = ");
+                    print_expr(p, field.default_value);
+                }
+                p.w("\n");
+            }
+            for (method in d.methods) print_function(p, method, 1, "def");
+        }
+        is EnumDecl => {
+            if (d.open) p.w("open ");
+            p.w("enum " + d.name.text + "\n");
+            for (v in d.values) {
+                p.w("  " + v.name.text);
+                if (v.has_value) {
+                    p.w(" = ");
+                    if (v.negative) p.w("-");
+                    p.w(lexer.unsigned_text(v.value));
+                }
+                p.w("\n");
+            }
+        }
+        is AliasDecl => {
+            p.w("type " + d.name.text + " = ");
+            print_type(p, d.type);
+            p.w("\n");
+        }
+        is VarDecl => {
+            if (d is ConstDecl) p.w("const ");
+            else p.w("var ");
+            p.w(d.name.text);
+            if (d.type != null) {
+                p.w(": ");
+                print_type(p, d.type);
+                p.w(" = ");
+            } else {
+                p.w(" := ");
+            }
+            print_expr(p, d.value);
+            p.w("\n");
+        }
+    }
+}
+
+// Prints the tree of a file.
+def print_file(decls: Decl[]) {
+    p := Printer();
+    for (decl in decls) print_decl(p, decl);
+    p.flush();
+}

@@ -1,0 +1,2 @@
+main.mfox:66:18: panic: index 5 out of bounds (length 3)
+[exit code: 101]

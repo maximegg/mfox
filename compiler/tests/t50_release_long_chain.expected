@@ -1,0 +1,5 @@
+list: 1000000 cells
+tree: depth 999999
+nested: 1000000 arrays
+dictionaries: 300000 levels
+left: 0

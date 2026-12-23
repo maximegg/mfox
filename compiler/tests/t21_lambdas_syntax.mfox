@@ -1,0 +1,7 @@
+// Syntax errors of lambdas (§8.3).
+def main() {
+    a := def(x: int, y) => x;                         // all typed, or none
+    b := def(x) -> int => x;                          // a return type needs typed parameters
+    c := def(self) => 1;                              // self is not a parameter
+    d := def(x: int) x;                               // '{' or '=>'
+}

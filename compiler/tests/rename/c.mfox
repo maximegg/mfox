@@ -1,0 +1,4 @@
+// The same C function as in t12_extern_rename, under another local name.
+extern def strlen as length(s: cstr) -> usize;
+extern def abs(x: i32) -> i32;
+def len_of(s: str) -> int { return length(s); }

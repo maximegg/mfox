@@ -1,0 +1,5 @@
+graph: 1000000 nodes reached, then 1000000
+detector work proportional to the graph: true
+graph freed: true
+rings: live objects stay bounded: true
+left: 0

@@ -1,0 +1,46 @@
+error: '??' applies to a T?, but this value has type int, which is never null (mfox doc ref-operators)
+  --> tests/t32_default_operator_errors.mfox:10:12
+   |
+10 |     a := 3 ?? 4;
+   |            ^^ remove '?? …'
+error: '??' applies to a T?, not to a T! (mfox doc ref-operators)
+  --> tests/t32_default_operator_errors.mfox:11:18
+   |
+11 |     b := fails() ?? 0;
+   |                  ^^ a T! is handled with catch: x catch default (mfox doc errors)
+error: '??' applies to a T?, not to null (mfox doc ref-operators)
+  --> tests/t32_default_operator_errors.mfox:12:15
+   |
+12 |     c := null ?? 1;
+   |               ^^ catch is weaker than ??: write (f() catch null) ?? x (mfox doc ref-operators)
+error: default value of '??': expected an int, but this value has type str
+  --> tests/t32_default_operator_errors.mfox:13:21
+   |
+13 |     d := maybe() ?? "zero";
+   |                     ^^^^^^
+error: default value of '??': expected an int, but this value has type float
+  --> tests/t32_default_operator_errors.mfox:14:32
+   |
+14 |     e := maybe() ?? maybe() ?? 1.5;
+   |                                ^^^ no implicit conversion: write int(…) (mfox doc ref-types)
+error: default value of '??': expected a str, but this value has type char
+  --> tests/t32_default_operator_errors.mfox:16:15
+   |
+16 |     f := s ?? 'c';
+   |               ^^^ no implicit conversion: write str(…) (mfox doc ref-types)
+error: '??' applies to a T?, not to null (mfox doc ref-operators)
+  --> tests/t32_default_operator_errors.mfox:17:29
+   |
+17 |     g := fails() catch null ?? 9;
+   |                             ^^ catch is weaker than ??: write (f() catch null) ?? x (mfox doc ref-operators)
+error: 'catch' applies to a T!, not to an int? (mfox doc errors)
+  --> tests/t32_default_operator_errors.mfox:18:18
+   |
+18 |     h := maybe() catch 0;
+   |                  ^^^^^ for a T?, give a default value with '??': x ?? 0 (mfox doc ref-operators)
+error: '??' applies to a T?, but this value has type int, which is never null (mfox doc ref-operators)
+  --> tests/t32_default_operator_errors.mfox:20:12
+   |
+20 |     m := k ?? 2;
+   |            ^^ remove '?? …'
+[exit code: 1]

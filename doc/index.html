@@ -1,0 +1,1783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mfox documentation</title>
+<meta name="claude:search" content="Complete documentation of the mfox programming language, in the style of the Python or Rust documentation: a guide with checked programs, the language reference, and every module of the standard library. Side menu, search and highlighted code examples. Also available in French.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f3ece8);--soft:light-dark(#5b5550,#b9aea8);--line:light-dark(#e6e1dd,#2e2420);--acc:#ff4a1c;--accink:light-dark(#d23a10,#ff6a42);--code:light-dark(#f6f3f1,#1d1512);--side:light-dark(#faf8f7,#170f0d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--accink);text-underline-offset:3px}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:10px max(16px,3vw);background:#111;color:#fff;border-bottom:4px solid var(--acc)}
+header .logo{font:800 28px/1 "Sofia Sans Condensed",sans-serif;color:#fff;text-decoration:none;letter-spacing:.5px}
+header .logo span{color:var(--acc)}
+header .ver{font-size:13px;color:#bbb}
+header .lang{font-size:13px;color:#bbb;text-decoration:none;border:1px solid #555;border-radius:4px;padding:2px 7px}
+header .lang:hover{color:#fff;border-color:#bbb}
+#q{margin-left:auto;width:min(340px,50vw);font:16px "Instrument Sans",sans-serif;padding:9px 12px;border-radius:6px;border:1px solid #444;background:#222;color:#fff}
+#q:focus{outline:2px solid var(--acc);outline-offset:1px}
+.wrap{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1240px;margin:0 auto}
+nav{position:sticky;top:62px;align-self:start;height:calc(100vh - 62px);overflow-y:auto;padding:22px 18px 40px;background:var(--side);border-right:1px solid var(--line)}
+nav h4{font:800 17px/1.1 "Sofia Sans Condensed",sans-serif;margin:20px 0 6px;color:var(--ink)}
+nav h4:first-child{margin-top:0}
+nav a{display:block;padding:5px 8px;border-radius:5px;color:var(--soft);text-decoration:none;font-size:15px}
+nav a:hover{color:var(--ink);background:var(--line)}
+nav a.cur{color:var(--ink);background:light-dark(#ffe4dc,#3a1a10);font-weight:600}
+main{padding:28px max(16px,4vw) 80px;max-width:900px}
+section{display:none}section.shown{display:block}
+h1{font:800 clamp(36px,5vw,52px)/1.05 "Sofia Sans Condensed",sans-serif;margin:8px 0 22px}
+h2{font:800 30px/1.1 "Sofia Sans Condensed",sans-serif;margin:44px 0 12px;padding-top:12px;border-top:3px solid var(--ink)}
+h3{font:600 19px/1.3 "Instrument Sans",sans-serif;margin:30px 0 8px}
+p,li{max-width:70ch}
+li{margin:4px 0}
+code{font:14.5px/1.5 "JetBrains Mono",monospace;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{position:relative;background:var(--code);border-left:4px solid var(--acc);padding:16px 18px;border-radius:0 6px 6px 0;overflow-x:auto;margin:16px 0}
+pre code{background:none;padding:0;overflow-wrap:normal;white-space:pre;font-size:14px}
+pre.out,pre.sh,pre.txt{border-left-color:var(--soft)}
+pre[data-l]::before{content:attr(data-l);display:block;font:600 12.5px "Instrument Sans",sans-serif;color:var(--soft);margin-bottom:6px}
+pre .cp{position:absolute;top:8px;right:8px;font:600 13px "Instrument Sans",sans-serif;padding:6px 11px;min-height:32px;border-radius:5px;border:1px solid var(--line);background:var(--bg);color:var(--soft);cursor:pointer}
+pre .cp:hover,pre .cp:focus-visible{color:var(--ink);border-color:var(--acc)}
+.k{color:light-dark(#c2185b,#ff7aa8);font-weight:600}.t{color:light-dark(#0b6e99,#6cc6f0)}.s{color:light-dark(#2e7d32,#9ad27f)}.n{color:light-dark(#b35c00,#ffb46b)}.c{color:var(--soft);font-style:italic}.i{color:var(--accink)}
+.scroll{overflow-x:auto;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px}
+td{border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}
+aside.note{border:1px solid var(--line);border-left:4px solid var(--acc);padding:12px 16px;margin:16px 0;border-radius:0 6px 6px 0}
+#home h1{font-size:clamp(44px,8vw,84px);margin-bottom:10px}
+#home h1::after{content:"";display:block;width:120px;height:10px;background:var(--acc);margin-top:16px}
+#home > p:first-of-type{font-size:19px;max-width:62ch}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:56px;padding-top:18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.pager a{text-decoration:none;font-weight:600;padding:10px 0}
+#res{display:none}#res.on{display:block}
+#res h1{font-size:36px}
+#res a.r{display:block;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
+#res a.r b{color:var(--accink)}
+#res a.r small{display:block;color:var(--soft);font-size:14px}
+#menu{display:none}
+@media(max-width:900px){
+ .wrap{grid-template-columns:minmax(0,1fr)}
+ nav{display:none;position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
+ nav.open{display:block}
+ #menu{display:block;font:600 15px "Instrument Sans",sans-serif;background:#222;color:#fff;border:1px solid #444;border-radius:6px;padding:9px 12px;min-height:44px;cursor:pointer}
+ #q{width:auto;flex:1}
+ header .ver{display:none}
+}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft);font-size:12.5px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <button id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="logo" href="#home">m<span>fox</span></a>
+  <span class="ver">documentation · version 1.0.0</span>
+  <a class="lang" id="lang" href="fr.html" hreflang="fr">Français</a>
+  <input id="q" type="search" placeholder="Search (e.g. catch, slice, sort)" aria-label="Search the documentation">
+</header>
+<div class="wrap">
+  <nav id="nav" aria-label="Contents"></nav>
+  <main id="main">
+<div id="res"><h1>Results</h1><div id="list"></div></div>
+<section id="home" data-group="mfox" data-title="Home">
+<h1>The mfox documentation</h1>
+<p>mfox is a <strong>general-purpose</strong> language, <strong>compiled to native code</strong> (through LLVM), <strong>statically typed</strong> and <strong>object-oriented</strong>, with memory managed by <strong>reference counting</strong> and a <strong>cycle detector</strong>. It reads like Python, is as safe as Swift and Rust, and produces a standalone executable like a C program.</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Player {
+    name: str;
+    health: int = 100;
+
+    def __init__(self, name: str) {
+        self.name = name;
+    }
+}
+
+def main() {
+    team := [Player(&quot;Ayla&quot;), Player(&quot;Bran&quot;)];
+    for (p in team) {
+        io.print(f&quot;{p.name:&lt;6} {p.health:&gt;3} HP&quot;);
+    }
+}</code></pre>
+<pre class="out" data-l="Output"><code>Ayla   100 HP
+Bran   100 HP</code></pre>
+<p>This documentation is for <strong>version 1.0.0</strong> of the language. It has three parts:</p>
+<ul><li><strong>The guide</strong>: learn mfox chapter by chapter, with complete programs. Start with <a href="#getting-started">Install and run</a>.</li><li><strong>The reference</strong>: the exact rules of the language, to check a detail.</li><li><strong>The standard library</strong>: every module, every function.</li></ul>
+<p>Every complete program in this documentation (those followed by an output) was compiled and run with mfox 1.0.0, and its output is the one shown.</p>
+<h2 id="home-the-ideas-behind-the-language">The ideas behind the language</h2>
+<ul><li><strong>What can fail shows in the type.</strong> A value that may be missing is written <code>T?</code>, a result that may fail <code>T!</code>, and the compiler makes you handle both cases.</li><li><strong>One way to do each thing</strong>, and it is the simplest to write: <code>str(x)</code> to get text, <code>f&quot;…&quot;</code> to build it, <code>for (x in t)</code> to go through a collection.</li><li><strong>Familiar if you know Python or C</strong>: <code>def</code>, <code>self</code>, <code>__init__</code>, <code>x: int</code>, braces and semicolons.</li><li><strong>Bugs stop the program.</strong> An index out of bounds, a division by zero or an integer overflow stop the program at the faulty line, instead of going on with a wrong value.</li></ul>
+</section>
+<section id="getting-started" data-group="Guide" data-title="1. Install and run">
+<h1>Install and run</h1>
+<h2 id="getting-started-install">Install</h2>
+<p>You need <code>clang</code> (version 17 or later) and <code>make</code>. From the mfox repository:</p>
+<pre class="sh" data-l="Terminal"><code>cd compiler
+make            # builds the compiler
+make install    # installs it in ~/.local, without sudo
+mfox --version  # mfox 1.0.0</code></pre>
+<p><code>make install</code> puts the <code>mfox</code> command in <code>~/.local/bin</code>, and its library in <code>~/.local/lib/mfox</code>. If <code>~/.local/bin</code> is not in your <code>PATH</code>, add the line <code>export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code> to <code>~/.bashrc</code>. To uninstall: <code>make uninstall</code>, from the same folder.</p>
+<h2 id="getting-started-a-first-program">A first program</h2>
+<p>Write this text in a file named <code>hello.mfox</code>:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    io.print(&quot;Hello, world!&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>Hello, world!</code></pre>
+<p>Then run it:</p>
+<pre class="sh" data-l="Terminal"><code>mfox run hello.mfox       # compiles and runs
+mfox build hello.mfox     # produces the executable ./hello</code></pre>
+<ul><li><code>import io;</code> gives access to the <code>io</code> module (input and output); its functions are written with the prefix: <code>io.print</code>.</li><li>The program starts with the <code>main</code> function. Each statement ends with <code>;</code>.</li><li><code>main</code> can return an <code>int</code>, which becomes the program's <strong>exit code</strong>: <code>def main() -&gt; int { … return 0; }</code>.</li><li>The allowed forms: <code>def main()</code> (exit code 0), <code>def main() -&gt; int</code>, <code>def main() -&gt; Null!</code> and <code>def main() -&gt; int!</code> (to use <code>try</code> directly; an unhandled error is printed and gives exit code 1). <code>main</code> <strong>never</strong> takes a parameter (the arguments come from <code>os.args()</code>) and is not generic. The program starts with the <code>main</code> of the file given to <code>mfox run</code> or <code>mfox build</code>.</li></ul>
+<h2 id="getting-started-compiler-messages">Compiler messages</h2>
+<p>The compiler checks many things before producing anything. Its messages show the faulty line:</p>
+<pre class="txt"><code>error: &#x27;name&#x27; is not declared
+ --&gt; hello.mfox:4:14
+  |
+4 |     io.print(name);
+  |              ^^^^</code></pre>
+<p><code>mfox check hello.mfox</code> checks the file without producing anything. With <code>--strict</code>, warnings become errors: that is the right setting for a finished program.</p>
+<h2 id="getting-started-command-line-arguments">Command-line arguments</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+import os;
+
+def main() {
+    args := os.args();
+    io.print(f&quot;{args.len} argument(s)&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>1 argument(s)</code></pre>
+<p><code>os.args()[0]</code> is the name of the program. With <code>mfox run prog.mfox -- a b</code>, the program also receives <code>a</code> and <code>b</code>.</p>
+</section>
+<section id="basics" data-group="Guide" data-title="2. Variables and types">
+<h1>Variables and types</h1>
+<h2 id="basics-declaring-a-variable">Declaring a variable</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    health: int = 100;       // the type is written
+    name := &quot;Ayla&quot;;          // the type is inferred: str
+    total := 0.0;            // float (writing 0 would give an int)
+    health = health - 30;    // reassignment
+    health += 5;             // also -=, *=, /=, %=
+    io.print(f&quot;{name}: {health} HP, total {total}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>Ayla: 75 HP, total 0.0</code></pre>
+<ul><li><code>name: type = value</code> declares with a written type; <code>name := value</code> takes exactly the type of the value. There is no <code>let</code> and no <code>var</code>.</li><li>A variable can be declared <strong>without a value</strong>, if it receives one on every path before it is read. The compiler checks this.</li><li><strong>Shadowing is forbidden</strong>: declaring <code>health</code> in a block while a <code>health</code> exists around it is an error. So you never change a copy while believing you change the original.</li><li>Constants are written <code>const MAX_HEALTH: int = 100;</code> and are replaced by their value at compile time.</li></ul>
+<h2 id="basics-basic-types">Basic types</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Type</th><th>Contents</th><th>Examples</th></tr></thead><tbody><tr><td><code>int</code></td><td>signed 64-bit integer</td><td><code>42</code>, <code>-7</code>, <code>1_000_000</code>, <code>0xFF</code></td></tr><tr><td><code>float</code></td><td>floating-point number (64 bits)</td><td><code>3.14</code>, <code>2.5e-3</code></td></tr><tr><td><code>bool</code></td><td>true or false</td><td><code>true</code>, <code>false</code></td></tr><tr><td><code>char</code></td><td>a Unicode character</td><td><code>&#x27;a&#x27;</code>, <code>&#x27;é&#x27;</code>, <code>&#x27;\n&#x27;</code>, <code>&#x27;\u{1F600}&#x27;</code></td></tr><tr><td><code>byte</code></td><td>a byte from 0 to 255</td><td><code>byte(65)</code></td></tr><tr><td><code>str</code></td><td>UTF-8 text, immutable</td><td><code>&quot;Hello\n&quot;</code></td></tr></tbody></table></div>
+<p>The basic types (<code>int</code>, <code>float</code>, <code>bool</code>, <code>char</code>, <code>byte</code>) are <strong>copied</strong> when assigned. Strings, arrays, dictionaries and objects are <strong>references</strong>: an assignment copies the reference, not the contents.</p>
+<h2 id="basics-no-implicit-conversion">No implicit conversion</h2>
+<p>mfox never converts a type into another unless you ask:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    n := 7;
+    x := 2.5;
+    // n + x is refused: int and float do not mix
+    sum := float(n) + x;
+    io.print(sum);
+    io.print(int(3.9));         // int(...) truncates
+    io.print(&quot;value: &quot; + str(n));  // &quot;a&quot; + 5 is refused
+}</code></pre>
+<pre class="out" data-l="Output"><code>9.5
+3
+value: 7</code></pre>
+<ul><li><code>float(n)</code>, <code>int(x)</code> and <code>str(x)</code> cannot fail.</li><li>Conversions that can fail return a <code>T!</code> (see <a href="#errors">Errors</a>): <code>&quot;42&quot;.to_int()</code> gives an <code>int!</code>.</li></ul>
+<h2 id="basics-arithmetic">Arithmetic</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    io.print(7 / 2);       // integer division: truncates
+    io.print(-7 / 2);      // toward zero
+    io.print(-7 % 2);      // the remainder has the sign of the left side
+    io.print(7.0 / 2.0);
+    io.print(0.1 + 0.2);
+    io.print(1 &lt;&lt; 10);
+}</code></pre>
+<pre class="out" data-l="Output"><code>3
+-3
+-1
+3.5
+0.30000000000000004
+1024</code></pre>
+<ul><li><strong>Integers panic</strong> instead of giving a wrong result: division by zero, overflow (an <code>int</code> too large), a negative or too large shift. The program stops at the faulty line with exit code 101.</li><li><strong>Floats never panic</strong>: <code>1.0 / 0.0</code> gives infinity, <code>0.0 / 0.0</code> gives <code>nan</code> (IEEE 754).</li><li>⚠️ <code>-7 % 2</code> is <code>-1</code>, as in C, Rust or Java (in Python, <code>1</code>). To test that a number is odd: <code>x % 2 != 0</code>.</li><li>There is <strong>no <code>++</code> or <code>--</code></strong>: write <code>i += 1</code>.</li><li>For a computation that <strong>may</strong> overflow without it being a bug: <code>a.checked_add(b)</code>, <code>checked_sub</code>, <code>checked_mul</code>, <code>checked_div</code>, <code>a.checked_neg()</code>, <code>a.checked_abs()</code> return an <code>int?</code>, <code>null</code> on overflow (or division by zero). The bounds are <code>math.INT_MIN</code> and <code>math.INT_MAX</code>.</li></ul>
+<pre class="code" data-lang="mfox"><code>import io;
+import math;
+
+def main() {
+    io.print((40).checked_add(2) ?? -1);
+    io.print(math.INT_MAX.checked_add(1) ?? -1);       // overflows: null
+    io.print(math.INT_MIN.checked_div(-1) ?? -1);      // overflows too
+    if (n := (7).checked_div(0)) {
+        io.print(n);
+    } else {
+        io.print(&quot;division impossible&quot;);
+    }
+}</code></pre>
+<pre class="out" data-l="Output"><code>42
+-1
+-1
+division impossible</code></pre>
+</section>
+<section id="control-flow" data-group="Guide" data-title="3. Conditions and loops">
+<h1>Conditions and loops</h1>
+<h2 id="control-flow-if-and-else">if and else</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    health := 15;
+    if (health &lt;= 0) {
+        io.print(&quot;lost&quot;);
+    } else if (health &lt; 20) {
+        io.print(&quot;careful&quot;);
+    } else {
+        io.print(&quot;ok&quot;);
+    }
+    if (health &gt; 10) io.print(&quot;a single statement: braces are optional&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>careful
+a single statement: braces are optional</code></pre>
+<ul><li>The condition is in parentheses and must be a <code>bool</code>: <code>if (n)</code> is refused, write <code>if (n != 0)</code>.</li><li>Without braces, the body is <strong>a single simple statement</strong> (a call, an assignment, <code>return</code>, <code>break</code>, <code>continue</code>), on the same line or the next one. A badly indented line that <em>looks</em> like part of the <code>if</code> is refused.</li></ul>
+<h2 id="control-flow-if-as-an-expression">if as an expression</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    health := 0;
+    state := if (health &gt; 0) &quot;alive&quot; else &quot;dead&quot;;
+    sign := if (health &lt; 0) -1 else if (health == 0) 0 else 1;
+    io.print(f&quot;{state} {sign}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>dead 0</code></pre>
+<p>The <code>else</code> is required. There is no <code>c ? a : b</code> operator.</p>
+<h2 id="control-flow-while">while</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    n := 27;
+    steps := 0;
+    while (n != 1) {
+        n = if (n % 2 == 0) n / 2 else 3 * n + 1;
+        steps += 1;
+    }
+    io.print(f&quot;{steps} steps&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>111 steps</code></pre>
+<h2 id="control-flow-for">for</h2>
+<p>The loop over a collection is the usual form:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    names := [&quot;Ayla&quot;, &quot;Bran&quot;, &quot;Cyd&quot;];
+    for (name in names) io.print(name);
+    for (k, name in names) io.print(f&quot;{k}: {name}&quot;);   // index and element
+    for (k in 0..3) io.write(f&quot;{k} &quot;);                 // 0, 1, 2
+    for (k in 1..=3) io.write(f&quot;{k} &quot;);                // 1, 2, 3
+    for (c in &#x27;a&#x27;..=&#x27;e&#x27;) io.write(str(c));
+    io.print(&quot;&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>Ayla
+Bran
+Cyd
+0: Ayla
+1: Bran
+2: Cyd
+0 1 2 1 2 3 abcde</code></pre>
+<ul><li><code>a..b</code> goes from <code>a</code> to <code>b - 1</code>; <code>a..=b</code> includes <code>b</code>. The bounds are <code>int</code> or <code>char</code> values.</li><li>You can loop over an array, a dictionary (<code>for (key, value in d)</code>), a range, the characters or bytes of a string (<code>for (c in s.chars())</code>, <code>for (b in s.bytes())</code>), the lines of a file (see <a href="#files">Files</a>), or any <code>Iterable</code> object (see <a href="#interfaces">Interfaces and generics</a>).</li><li>A string is not iterated directly: <code>&quot;été&quot;</code> has 3 characters but 5 bytes, and the compiler refuses the ambiguity, offering <code>s.chars()</code> or <code>s.bytes()</code>.</li><li>Adding or removing elements during the loop <strong>panics</strong> (<code>modified during the loop</code>). Changing a cell with <code>t[k] = …</code> is still allowed.</li></ul>
+<p>The C form also exists: <code>for (i := 0; i &lt; 10; i += 1) { … }</code>.</p>
+<p><code>break</code> leaves the loop, <code>continue</code> goes to the next round.</p>
+<h2 id="control-flow-declaring-in-the-condition">Declaring in the condition</h2>
+<p><code>if (x := expr)</code> and <code>while (x := expr)</code> accept a value that may be <code>null</code>: the block runs only if it is not, and <code>x</code> is a real value inside it. This is explained in the <a href="#null">null</a> chapter.</p>
+</section>
+<section id="functions" data-group="Guide" data-title="4. Functions and lambdas">
+<h1>Functions and lambdas</h1>
+<h2 id="functions-declaring-a-function">Declaring a function</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def square(x: int) -&gt; int {
+    return x * x;
+}
+
+def greet(name: str) {              // no arrow: returns nothing
+    io.print(f&quot;Hi {name}&quot;);
+}
+
+def divmod(a: int, b: int) -&gt; (q: int, r: int) {
+    return (a / b, a % b);          // several results: a named tuple
+}
+
+def main() {
+    io.print(square(9));
+    greet(&quot;Ayla&quot;);
+    q, r := divmod(17, 5);
+    io.print(f&quot;{q} remainder {r}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>81
+Hi Ayla
+3 remainder 2</code></pre>
+<ul><li>Parameters are written <code>name: type</code> and cannot be reassigned in the body.</li><li>Without <code>-&gt; T</code>, the function returns nothing (its return type is <code>Null</code>).</li><li>Every path of a function that returns a value must end with <code>return</code>: the compiler checks this.</li><li>There are no default parameters and no named parameters (yet).</li></ul>
+<h2 id="functions-functions-are-values">Functions are values</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+type Transform = (int) -&gt; int;
+
+def double(x: int) -&gt; int { return x * 2; }
+
+def apply(t: int[], f: Transform) -&gt; int[] {
+    result: int[] = [];
+    for (x in t) result.push(f(x));
+    return result;
+}
+
+def main() {
+    io.print(apply([1, 2, 3], double));
+    io.print(apply([1, 2, 3], def(x) =&gt; x + 10));
+}</code></pre>
+<pre class="out" data-l="Output"><code>[2, 4, 6]
+[11, 12, 13]</code></pre>
+<ul><li>A function type is always written with an arrow: <code>(A, B) -&gt; R</code>, and <code>(A) -&gt; Null</code> for a function that returns nothing. An alias (<code>type Transform = …</code>) gives it a name.</li><li>For an optional function or an array of functions, put the function type in parentheses: <code>(() -&gt; int)?</code>, <code>((int, int) -&gt; int)[]</code>. Parentheses group <strong>only</strong> a function type: <code>(int)?</code> is refused.</li><li>Methods are not values: write <code>def(x) =&gt; object.method(x)</code>.</li></ul>
+<h2 id="functions-lambdas">Lambdas</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    limit := 10;
+    big := def(x: int) -&gt; bool { return x &gt; limit; };    // block form
+    triple := def(x: int) =&gt; x * 3;                       // expression form
+    io.print(f&quot;{big(12)} {triple(4)}&quot;);
+
+    counter := [0];                                       // shared state that changes
+    inc := def() { counter[0] += 1; };
+    inc();
+    inc();
+    io.print(counter[0]);
+}</code></pre>
+<pre class="out" data-l="Output"><code>true 12
+2</code></pre>
+<ul><li>A lambda starts with <code>def</code>. Its parameters are <strong>all typed, or none</strong>: without types, everything comes from the expected type (<code>apply(t, def(x) =&gt; x + 10)</code>).</li><li>A lambda <strong>captures</strong> the variables it uses, as long as they are <strong>never reassigned</strong>. For shared state that changes, capture an object or an array and change its contents, like <code>counter[0]</code> above.</li><li>A function can also be declared inside another one (<code>def helper(…) { … }</code> in a body): same capture rules.</li></ul>
+</section>
+<section id="collections" data-group="Guide" data-title="5. Arrays, dictionaries, tuples">
+<h1>Arrays, dictionaries, tuples</h1>
+<h2 id="collections-arrays">Arrays</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    t := [3, 1, 2];
+    t.push(5);
+    t.sort(def(a: int, b: int) =&gt; a &lt; b);
+    io.print(t);
+    io.print(f&quot;{t.len} cells, the first is {t[0]}&quot;);
+    io.print(t[1..3]);          // slice: a copy
+    io.print(t.contains(5));
+    empty: str[] = [];
+    zeros := [0] * 4;
+    io.print(f&quot;{empty} {zeros}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>[1, 2, 3, 5]
+4 cells, the first is 1
+[2, 3]
+true
+[] [0, 0, 0, 0]</code></pre>
+<ul><li>The type of an array of <code>T</code> is written <code>T[]</code>. The cells of an array all have the same type.</li><li><code>t[i]</code> out of bounds <strong>panics</strong>. <code>t.find(x)</code> gives the position (<code>int?</code>), <code>t.contains(x)</code> tells whether <code>x</code> is present.</li><li>The methods: <code>push</code>, <code>pop</code>, <code>insert</code>, <code>remove</code>, <code>clear</code>, <code>extend</code>, <code>sort</code>, <code>reverse</code>, <code>contains</code>, <code>find</code> (details in <a href="#std-collections">Arrays and dictionaries</a>).</li><li><code>==</code> compares the <strong>contents</strong>: <code>[1, 2] == [1, 2]</code> is true.</li><li>⚠️ <code>[[0] * 8] * 8</code> would give 8 times <strong>the same</strong> array (the compiler warns). For a grid: <code>array.generate(8, def(k: int) =&gt; [0] * 8)</code>.</li></ul>
+<h2 id="collections-dictionaries">Dictionaries</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    ages := {&quot;Ayla&quot;: 31, &quot;Bran&quot;: 27};
+    ages[&quot;Cyd&quot;] = 40;                // add or replace
+    io.print(ages[&quot;Ayla&quot;]);          // panics if the key is missing
+    io.print(ages.get(&quot;Zed&quot;) ?? -1); // get: null if the key is missing
+    for (name, age in ages) io.print(f&quot;{name} is {age}&quot;);
+    io.print(ages.contains(&quot;Bran&quot;));
+    io.print(ages);
+}</code></pre>
+<pre class="out" data-l="Output"><code>31
+-1
+Ayla is 31
+Bran is 27
+Cyd is 40
+true
+{&quot;Ayla&quot;: 31, &quot;Bran&quot;: 27, &quot;Cyd&quot;: 40}</code></pre>
+<ul><li>The type is written <code>{K: V}</code>. Keys keep their <strong>insertion order</strong>.</li><li><code>d[k]</code> gives the value directly and panics if the key is missing; <code>d.get(k)</code> gives a <code>V?</code> to check.</li><li>Keys must be <code>Hashable</code>: <code>int</code>, <code>str</code>, <code>char</code>, <code>bool</code>, <code>byte</code>, enumerations, tuples of keys, and classes that implement <code>Hashable</code>. An array can never be a key.</li></ul>
+<h2 id="collections-named-tuples">Named tuples</h2>
+<p>To keep a few values together without writing a class:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+import math;
+
+def bounds(t: int[]) -&gt; (min: int, max: int) {
+    lo := t[0];
+    hi := t[0];
+    for (x in t) {
+        lo = math.min(lo, x);
+        hi = math.max(hi, x);
+    }
+    return (lo, hi);
+}
+
+def main() {
+    b := bounds([4, 9, 1, 7]);
+    io.print(f&quot;from {b.min} to {b.max}&quot;);
+    lo, hi := bounds([5, 2]);              // destructuring
+    io.print((min: lo, max: hi));
+    a := 1;
+    c := 2;
+    a, c = (c, a);                         // swap
+    io.print(f&quot;{a} {c}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>from 1 to 9
+(min: 2, max: 5)
+2 1</code></pre>
+<ul><li>A tuple has at least two fields, all named. It is a <strong>value</strong> (copied like an <code>int</code>): its fields cannot be changed.</li><li><code>a, b := f();</code> declares new variables; <code>a, b = …;</code> assigns existing targets: variables, fields (<code>p.x</code>) or cells (<code>t[i]</code>, <code>d[k]</code>). <code>_</code> ignores a field.</li><li>A field is read by its name: <code>t.0</code> is refused, and the message gives the name of the field.</li></ul>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    t := [1, 2, 3];
+    t[0], t[2] = (t[2], t[0]);             // swap two cells
+    io.print(t);
+    u := [0, 0];
+    i := 0;
+    i, u[i] = (1, 5);                      // u[i] uses the old i
+    io.print(u);
+}</code></pre>
+<pre class="out" data-l="Output"><code>[3, 2, 1]
+[5, 0]</code></pre>
+<ul><li>The order is fixed: first the whole right side, then the targets from left to right (objects and indices read <strong>before</strong> any assignment), then the writes. ⚠️ In Python, <code>i, u[i] = 1, 5</code> would give <code>[0, 5]</code>.</li></ul>
+<h2 id="collections-read-only-views-readonly">Read-only views: readonly</h2>
+<p>A method that returns a private <code>str[]</code> field gives the array itself: the caller could empty it. <code>readonly T[]</code> (or <code>readonly {K: V}</code>) gives a <strong>view</strong>: you can read, not change, and nothing is copied.</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Account {
+    __log: str[] = [];
+
+    def add(self, line: str) { self.__log.push(line); }
+
+    def log(self) -&gt; readonly str[] { return self.__log; }   // no copy
+}
+
+def main() {
+    a := Account();
+    a.add(&quot;deposit 100&quot;);
+    view := a.log();
+    a.add(&quot;withdrawal 40&quot;);                 // the owner can still change it
+    io.print(f&quot;{view.len} lines: {view}&quot;);  // the view sees the change
+
+    mine := a.log().copy();                 // a copy you can change
+    mine.push(&quot;note&quot;);
+    io.print(f&quot;{mine.len} in the copy, {a.log().len} in the account&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>2 lines: [&quot;deposit 100&quot;, &quot;withdrawal 40&quot;]
+3 in the copy, 2 in the account</code></pre>
+<p>Changing through the view is refused at compile time:</p>
+<pre class="txt"><code>error: a.log() is a readonly str[]: push would change it
+  note: change a copy: &#x27;a.log().copy()&#x27; (mfox doc collections)</code></pre>
+<ul><li><strong>A view is not a freeze</strong>: the owner can still change the array, and the view sees the changes.</li><li>Allowed: everything that reads (<code>.len</code>, <code>t[i]</code>, <code>for</code>, <code>contains</code>, <code>find</code>, <code>==</code>, <code>str</code>, <code>t + u</code> which gives a new array). Refused: <code>push</code>, <code>pop</code>, <code>insert</code>, <code>remove</code>, <code>clear</code>, <code>extend</code>, <code>sort</code>, <code>reverse</code>, <code>t[i] = …</code>, <code>d[k] = …</code>.</li><li>The protection goes through containers: in a <code>readonly int[][]</code>, each row is a <code>readonly int[]</code>, and a slice of a view is still a view (a slice shares its elements). It also goes into objects: in a <code>readonly Point[]</code>, <code>pts[0]</code> is a <code>readonly Point</code>, whose fields you can read but not change, and on which you can only call <code>readonly self</code> methods (see <a href="#classes">Classes</a>).</li><li><code>T[]</code> becomes <code>readonly T[]</code> by itself (<code>def total(t: readonly int[])</code> promises to change nothing); the reverse is refused: <code>.copy()</code> gives a copy you can change, deep through containers. Objects are not copied: the copy of a <code>readonly Point[]</code> is a <code>(readonly Point)[]</code>, a new array whose objects are still views.</li><li>A <code>Dog[]</code> can be passed where a <code>readonly Animal[]</code> is expected.</li><li>A changeable array of views is written with parentheses: <code>(readonly int[])[]</code>.</li></ul>
+</section>
+<section id="strings" data-group="Guide" data-title="6. Strings and formatting">
+<h1>Strings and formatting</h1>
+<h2 id="strings-strings">Strings</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    s := &quot;  Hello, the world  &quot;;
+    clean := s.trim();
+    io.print(clean.upper());
+    io.print(clean.contains(&quot;world&quot;));
+    io.print(clean.replace(&quot;world&quot;, &quot;mfox&quot;));
+    words := clean.split(&quot;, &quot;);
+    io.print(words);
+    io.print(&quot;-&quot;.join(words));
+    io.print(&quot;été&quot;.len);            // in bytes!
+    io.print(clean[0..5]);          // slice, in bytes
+}</code></pre>
+<pre class="out" data-l="Output"><code>HELLO, THE WORLD
+true
+Hello, the mfox
+[&quot;Hello&quot;, &quot;the world&quot;]
+Hello-the world
+5
+Hello</code></pre>
+<p>A <code>str</code> is <strong>immutable</strong>: every operation gives a new string.</p>
+<h2 id="strings-multiline-strings">Multiline strings: """…"""</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    help := &quot;&quot;&quot;
+        usage: mfox run file.mfox
+          --strict   also refuses warnings
+        &quot;&quot;&quot;;
+    io.print(help);
+    name := &quot;Ayla&quot;;
+    io.print(f&quot;&quot;&quot;
+        Hello {name},
+        this line is \
+        joined to the next one.
+        &quot;&quot;&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>usage: mfox run file.mfox
+  --strict   also refuses warnings
+Hello Ayla,
+this line is joined to the next one.</code></pre>
+<ul><li>The opening <code>&quot;&quot;&quot;</code> ends its line; the closing ones are <strong>alone on their line</strong>, and their indentation is removed from every line of the text. So you indent the text with the code.</li><li>The line break just before the closing <code>&quot;&quot;&quot;</code> is <strong>not</strong> part of the text (<code>io.print</code> already adds one). To end with <code>\n</code>, leave an empty line before them.</li><li>Escapes work; a <code>\</code> at the end of a line joins the next line. <code>f&quot;&quot;&quot;…&quot;&quot;&quot;</code> inserts values, but an expression <code>{…}</code> stays on its line.</li><li>Refused: a line less indented than the closing <code>&quot;&quot;&quot;</code>, a mix of spaces and tabs in the removed indentation, <code>&quot;&quot;&quot;abc&quot;&quot;&quot;</code> on one line (write <code>&quot;abc&quot;</code>), and an empty <code>&quot;&quot;&quot;</code> (write <code>&quot;&quot;</code>).</li></ul>
+<ul><li>⚠️ <code>s.len</code> counts UTF-8 <strong>bytes</strong>, and <code>s[i]</code> gives a <code>byte</code>: <code>&quot;été&quot;.len</code> is 5. It is instant (as in Go and Rust), but different from Python. For characters: <code>s.chars()</code> (see below).</li><li><code>lower()</code> and <code>upper()</code> know all of Unicode: <code>&quot;Élodie&quot;.upper()</code> gives <code>&quot;ÉLODIE&quot;</code>.</li><li>The complete list is in <a href="#std-str">str and StrBuilder</a>.</li></ul>
+<h2 id="strings-characters-s-chars">Characters: s.chars()</h2>
+<p><code>s.len</code> and <code>s[i]</code> work in bytes. For <strong>characters</strong>, use <code>s.chars()</code>:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    s := &quot;Zoé 🦊&quot;;
+    io.print(f&quot;{s.len} bytes, {s.chars().len} characters&quot;);
+    for (k, c in s.chars()) io.print(f&quot;{k}: {c}&quot;);
+    letters := s.chars();                  // a real char[]
+    letters.reverse();
+    io.print(str.from_chars(letters));
+}</code></pre>
+<pre class="out" data-l="Output"><code>9 bytes, 5 characters
+0: Z
+1: o
+2: é
+3:  
+4: 🦊
+🦊 éoZ</code></pre>
+<ul><li><code>for (c in s.chars())</code> decodes as the loop goes, without building an array; <code>s.chars().len</code> counts without building it either. Outside these two forms, <code>s.chars()</code> gives a <code>char[]</code> that you can index, slice or reverse, and <code>str.from_chars(cs)</code> turns it back into a string.</li><li>In <code>for (k, c in s.chars())</code>, <code>k</code> is the position <strong>among the characters</strong>, not in bytes. To cut a <code>str</code>, keep the byte positions given by <code>s.find(…)</code>.</li><li>A <code>str</code> is <strong>always</strong> valid UTF-8: a slice cut in the middle of a character <strong>panics</strong> (<code>&quot;été&quot;[0..1]</code> gives <code>slice [0..1]: byte 1 is inside a character</code>). Cut at the positions given by <code>s.find(…)</code>, which always fall between two characters.</li><li>⚠️ A character is a Unicode code point: an <code>é</code> written as <code>e</code> followed by a combining accent counts as 2.</li></ul>
+<h2 id="strings-f-inserting-values-in-a-text">f"…": inserting values in a text</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    name := &quot;Ayla&quot;;
+    health := 7;
+    price := 3.14159;
+    io.print(f&quot;{name} has {health} HP&quot;);
+    io.print(f&quot;{health} li{if (health == 1) &quot;fe&quot; else &quot;ves&quot;}, price {price:.2} $&quot;);
+    io.print(f&quot;[{name:&lt;8}] [{name:&gt;8}] [{name:^8}]&quot;);
+    io.print(f&quot;[{health:4}] [{health:04}] [{health:+}] [{255:x}] [{5:b}]&quot;);
+    io.print(f&quot;{{braces}} {[1, 2, 3]}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>Ayla has 7 HP
+7 lives, price 3.14 $
+[Ayla    ] [    Ayla] [  Ayla  ]
+[   7] [0007] [+7] [ff] [101]
+{braces} [1, 2, 3]</code></pre>
+<ul><li>Between the braces: <strong>any expression</strong>. After <code>:</code>, a <strong>format</strong> checked at compile time:<ul><li><code>.2</code>: two decimals; <code>e</code>: scientific notation (<code>.3e</code>);</li><li>a number: the width; <code>&lt;</code>, <code>&gt;</code>, <code>^</code>: align left, right, center;</li><li><code>0</code>: leading zeros; <code>+</code>: always the sign;</li><li><code>x</code>, <code>X</code>, <code>b</code>: hexadecimal, binary.</li></ul></li><li><code>{{</code> and <code>}}</code> write a brace.</li><li>Rounding follows the number as mfox prints it, as you would by hand: <code>f&quot;{2.675:.2}&quot;</code> gives <code>2.68</code>.</li><li>A value that may be <code>null</code> is refused: write <code>{x ?? &quot;none&quot;}</code>.</li></ul>
+<h2 id="strings-the-text-of-a-value-str-x">The text of a value: str(x)</h2>
+<p><code>str(x)</code> works for basic types, arrays, dictionaries, tuples, enumerations and classes that implement <code>Printable</code> (see <a href="#interfaces">Interfaces</a>). Inside a container, strings keep their quotes: <code>str([&quot;a&quot;, &quot;&quot;])</code> gives <code>[&quot;a&quot;, &quot;&quot;]</code>. <code>io.print(x)</code> accepts everything <code>str(x)</code> accepts.</p>
+<h2 id="strings-building-a-long-text-strbuilder">Building a long text: StrBuilder</h2>
+<p><code>s = s + x</code> in a loop copies the whole string at every round (the compiler warns). <code>StrBuilder</code> appends at the end without copying:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    b := StrBuilder();
+    for (k in 1..=5) {
+        b.add(k);
+        if (k &lt; 5) b.add(&quot;, &quot;);
+    }
+    b.add_line(&quot;&quot;);
+    b.add(f&quot;total: {15:&gt;4}&quot;);
+    io.print(b);
+}</code></pre>
+<pre class="out" data-l="Output"><code>1, 2, 3, 4, 5
+total:   15</code></pre>
+</section>
+<section id="classes" data-group="Guide" data-title="7. Classes and inheritance">
+<h1>Classes and inheritance</h1>
+<h2 id="classes-a-class">A class</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Account {
+    owner: str;
+    _balance: int = 0;                // protected: the class and its subclasses
+
+    def __init__(self, owner: str) {
+        self.owner = owner;
+    }
+
+    def deposit(self, amount: int) {
+        self._balance += amount;
+    }
+
+    def balance(self) -&gt; int {
+        return self._balance;
+    }
+
+    def empty() -&gt; Account {          // no self: a static method
+        return Account(&quot;nobody&quot;);
+    }
+}
+
+def main() {
+    a := Account(&quot;Ayla&quot;);             // no new
+    a.deposit(50);
+    a.deposit(25);
+    io.print(f&quot;{a.owner}: {a.balance()} $&quot;);
+    io.print(Account.empty().owner);
+}</code></pre>
+<pre class="out" data-l="Output"><code>Ayla: 75 $
+nobody</code></pre>
+<ul><li>Fields are all declared at the top, with their type. Each one has a default value, or receives a value in <code>__init__</code> on every path.</li><li><code>Account(&quot;Ayla&quot;)</code> creates the object and calls <code>__init__</code>. There is no <code>new</code>.</li><li>An instance method has <code>self</code> as its first parameter, without a type. A method without <code>self</code> is <strong>static</strong>: <code>Account.empty()</code>.</li><li><strong>Visibility</strong> comes from the name: <code>balance</code> is public, <code>_balance</code> protected (the class and its subclasses), <code>__balance</code> private (the class alone).</li></ul>
+<h2 id="classes-inheritance">Inheritance</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Player {
+    name: str;
+    _health: int = 100;
+
+    def __init__(self, name: str) { self.name = name; }
+
+    def take(self, damage: int) {
+        self._health -= damage;
+    }
+
+    def state(self) -&gt; str { return f&quot;{self.name}: {self._health} HP&quot;; }
+}
+
+class Mage(Player) {
+    mana: int = 50;
+
+    def take(self, damage: int) {       // overrides Player.take
+        super.take(damage / 2);         // a shield: half the damage
+    }
+}
+
+def main() {
+    team: Player[] = [Player(&quot;Bran&quot;), Mage(&quot;Ayla&quot;)];
+    for (p in team) {
+        p.take(40);
+        io.print(p.state());
+        if (p is Mage) io.print(f&quot;  mana: {p.mana}&quot;);
+    }
+}</code></pre>
+<pre class="out" data-l="Output"><code>Bran: 60 HP
+Ayla: 80 HP
+  mana: 50</code></pre>
+<ul><li>A class has <strong>at most one</strong> parent class, written in parentheses. It inherits its fields and methods.</li><li>All methods are <strong>virtual</strong>: the version of the object's real class is called. The overriding method must have exactly the same signature.</li><li><code>super.method(…)</code> calls the parent's version; <code>super.__init__(…)</code> its constructor.</li><li><code>p is Mage</code> tests the real class. Inside the block, the compiler knows that <code>p</code> is a <code>Mage</code>: <code>p.mana</code> is allowed (<em>smart cast</em>).</li><li>A <code>sealed</code> class cannot be created itself, and its subclasses are all in the same file: a <code>match</code> can then check that no case is forgotten (see <a href="#enums">match</a>).</li></ul>
+<h2 id="classes-testing-a-type-with-is">Testing a type with is</h2>
+<p><code>x is Class</code> is true if <code>x</code> is an object of that class or of one of its subclasses. After a true <code>is</code>, the compiler <strong>narrows</strong> the type of the variable: you can use what the subclass has without any conversion.</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Player {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+class Mage(Player) {
+    mana: int;
+    def __init__(self, name: str, mana: int) {
+        super.__init__(name);
+        self.mana = mana;
+    }
+}
+
+def power(p: Player) -&gt; int {
+    if (!(p is Mage)) return 0;        // early exit
+    return p.mana;                     // here p is a Mage
+}
+
+def describe(p: Player?) -&gt; str {
+    if (p is Mage &amp;&amp; p.mana &gt; 50) return f&quot;{p.name}, powerful mage&quot;;
+    if (p == null) return &quot;nobody&quot;;
+    return p.name;                     // here p is a Player
+}
+
+def main() {
+    team: Player?[] = [Player(&quot;Ana&quot;), Mage(&quot;Zed&quot;, 80), null];
+    for (p in team) {
+        io.print(f&quot;{describe(p)}: {if (p != null) power(p) else -1}&quot;);
+    }
+}</code></pre>
+<pre class="out" data-l="Output"><code>Ana: 0
+Zed, powerful mage: 80
+nobody: -1</code></pre>
+<ul><li>Narrowing holds inside the <code>if</code> block, on the right of <code>&amp;&amp;</code>, and <strong>after an early exit</strong> (<code>return</code>, <code>break</code>, <code>continue</code>) when the condition was false: that is the case in <code>power</code>.</li><li>It holds only for <strong>local variables and parameters</strong>, not for fields (other code could change them): copy the field into a variable first.</li><li><strong>Assigning</strong> a variable gives it back the type of the assigned value: after <code>cur = cur.next;</code>, <code>cur</code> is a <code>Node?</code> again.</li><li>A <code>while</code> is narrowed by its condition: in <code>while (cur != null) { … }</code>, <code>cur</code> is not <code>null</code>.</li><li>An <code>is</code> that is always false (two unrelated classes) is an error.</li><li>With an <strong>interface</strong> the type does not have, <code>x is Printable</code> gives a <code>Player &amp; Printable</code>: the variable keeps everything <code>Player</code> has and gains the interface's methods (see <a href="#interfaces">Interfaces</a>). This type exists only after an <code>is</code>: you cannot write it yourself.</li><li>The same rules hold for <code>null</code> (<code>if (x != null)</code>, <a href="#null">Null</a>) and for errors (<code>r is Error</code>, <a href="#errors">Errors</a>).</li></ul>
+<h2 id="classes-methods-that-change-nothing-readonly-self">Methods that change nothing: readonly self</h2>
+<p>A method marked <code>readonly self</code> promises to change nothing in the object, and the compiler checks it. These are the only methods you can call on a <strong>view</strong> of an object (<code>readonly Counter</code>, see <a href="#collections">Read-only views</a>), for example a parameter that promises to change nothing, or a capture in a thread.</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Counter(Printable) {
+    n: int = 0;
+    def add(self) { self.n += 1; }
+    def value(readonly self) -&gt; int { return self.n; }   // checked: changes nothing
+    def __str__(readonly self) -&gt; str { return f&quot;Counter({self.n})&quot;; }
+}
+
+def total(t: readonly Counter[]) -&gt; int {
+    s := 0;
+    for (c in t) s += c.value();             // c is a readonly Counter
+    return s;
+}
+
+def main() {
+    t := [Counter(), Counter()];
+    t[0].add();
+    t[0].add();
+    t[1].add();
+    io.print(f&quot;total {total(t)}, first {t[0]}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>total 3, first Counter(2)</code></pre>
+<p>On a view, a method that is not marked is refused, with what it changes or how to mark it:</p>
+<pre class="txt"><code>error: c is a readonly Counter: add is not a readonly method (mfox doc ref-classes)
+  note: add assigns self.n, line 5</code></pre>
+<ul><li>The special methods <code>__str__</code>, <code>__eq__</code>, <code>__hash__</code> and <code>__cmp__</code> are always <code>readonly</code>; for <code>__eq__</code> and <code>__cmp__</code>, the other object is a view too: <code>def __eq__(readonly self, other: readonly Point)</code>.</li><li>The marker is written in <strong>every</strong> override and in every class that implements the interface; forgetting it is an error that gives the line to write. An override can add <code>readonly</code>, never remove it.</li><li>A <code>readonly</code> accessor that returns a part of the object returns it <strong>with the caller's rights</strong>, like an array cell: changeable on a changeable object, a view on a view. A part declared <code>readonly</code>, or a parameter that is a view, is returned with <code>-&gt; readonly T</code>.</li><li><code>__iter__</code> is not marked: a <code>for</code> over the view of an <code>Iterable</code> class is refused; expose its cells with a method <code>def items(readonly self) -&gt; T[]</code>.</li><li>Handles (<code>Channel</code>, <code>Shared</code>, <code>Thread</code>, <code>io.Reader</code>, <code>io.Writer</code>, <code>net.Conn</code>, <code>net.Listener</code>) are never views: what they give is shared.</li></ul>
+<h2 id="classes-special-methods">Special methods</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Method</th><th>Used for</th><th>Interface to declare</th></tr></thead><tbody><tr><td><code>__init__(self, …)</code></td><td>building the object</td><td>none</td></tr><tr><td><code>__str__(readonly self) -&gt; str</code></td><td><code>str(x)</code>, <code>f&quot;{x}&quot;</code></td><td><code>Printable</code></td></tr><tr><td><code>__eq__(readonly self, other: readonly Self) -&gt; bool</code></td><td><code>==</code> and <code>!=</code></td><td><code>Equatable</code></td></tr><tr><td><code>__hash__(readonly self) -&gt; int</code></td><td>being a dictionary key</td><td><code>Hashable</code></td></tr><tr><td><code>__cmp__(readonly self, other: readonly Self) -&gt; int</code></td><td><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>t.sort()</code> without a function (negative, 0 or positive)</td><td><code>Comparable</code></td></tr><tr><td><code>__iter__(self) -&gt; Iterator[T]</code></td><td><code>for (x in object)</code></td><td><code>Iterable[T]</code></td></tr><tr><td><code>__next__(self) -&gt; T?</code></td><td>the next value, <code>null</code> at the end</td><td><code>Iterator[T]</code></td></tr></tbody></table></div>
+<p>You cannot invent other <code>__x__</code> names. Without <code>__eq__</code>, <code>==</code> on two objects compares their <strong>identity</strong> (the same object).</p>
+</section>
+<section id="interfaces" data-group="Guide" data-title="8. Interfaces and generics">
+<h1>Interfaces and generics</h1>
+<h2 id="interfaces-interfaces">Interfaces</h2>
+<p>An interface lists methods that a class promises to provide:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+interface Shape {
+    def area(self) -&gt; float;
+    def describe(self) -&gt; str { return f&quot;area {self.area():.1}&quot;; }   // default
+}
+
+class Square(Shape) {
+    side: float;
+    def __init__(self, side: float) { self.side = side; }
+    def area(self) -&gt; float { return self.side * self.side; }
+}
+
+class Circle(Shape) {
+    r: float;
+    def __init__(self, r: float) { self.r = r; }
+    def area(self) -&gt; float { return 3.14159 * self.r * self.r; }
+    def describe(self) -&gt; str { return &quot;a circle, &quot; + f&quot;area {self.area():.1}&quot;; }
+}
+
+def main() {
+    shapes: Shape[] = [Square(2.0), Circle(1.0)];
+    for (s in shapes) io.print(s.describe());
+}</code></pre>
+<pre class="out" data-l="Output"><code>area 4.0
+a circle, area 3.1</code></pre>
+<ul><li>A class <strong>names</strong> the interfaces it implements: <code>class Mage(Player, Shape)</code>, the parent class first. The compiler checks that no method is missing.</li><li>A method can have a <strong>default</strong> body, which the class can override.</li><li>An interface is used as a type: variable, parameter, array (<code>Shape[]</code>).</li></ul>
+<h2 id="interfaces-testing-an-interface-with-is">Testing an interface with is</h2>
+<p>After <code>s is Named</code>, <code>s</code> keeps <strong>everything</strong> it had and gains the interface: its type becomes <code>Shape &amp; Named</code>.</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+interface Named {
+    def name(self) -&gt; str;
+}
+
+class Shape {
+    def area(self) -&gt; float { return 0.0; }
+}
+
+class Circle(Shape, Named) {
+    r: float = 1.0;
+    def area(self) -&gt; float { return 3.14 * self.r * self.r; }
+    def name(self) -&gt; str { return &quot;circle&quot;; }
+}
+
+class Square(Shape) {}
+
+def label[U: Named](u: U) -&gt; str {
+    return f&quot;&lt;{u.name()}&gt;&quot;;
+}
+
+def describe(s: Shape) {
+    if (s is Named) {
+        io.print(f&quot;{s.name()}, area {s.area():.2} {label(s)}&quot;);   // Shape &amp; Named
+    } else {
+        io.print(f&quot;shape without a name, area {s.area():.2}&quot;);      // Shape
+    }
+}
+
+def main() {
+    shapes: Shape[] = [Circle(), Square()];
+    for (s in shapes) describe(s);
+}</code></pre>
+<pre class="out" data-l="Output"><code>circle, area 3.14 &lt;circle&gt;
+shape without a name, area 0.00</code></pre>
+<ul><li>You use the members of both types, and you pass the value where either one is expected, including to a generic function <code>[U: Named]</code>.</li><li>The type <code>Shape &amp; Named</code> appears in messages, but <strong>is not written</strong> in code: it exists only after an <code>is</code>.</li><li>If both types have a member with the same name and different signatures, <strong>using</strong> it is refused; choose with a typed variable: <code>v: Shape = s;</code>.</li><li>If the tested type is a subclass (<code>s is Circle</code>), it is a simple narrowing; an interface already gained stays (<code>Circle &amp; Named</code>).</li><li>In the <code>else</code>, and after an assignment, the variable gets its original type back.</li><li><code>is</code> on a generic parameter <code>T</code> is allowed only if <code>T</code> is constrained by an interface (<code>[T: Shape]</code>): otherwise <code>T</code> could be an <code>int</code>.</li></ul>
+<h2 id="interfaces-standard-interfaces">Standard interfaces</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Point(Printable, Hashable) {
+    x: int;
+    y: int;
+    def __init__(self, x: int, y: int) { self.x = x; self.y = y; }
+    def __str__(readonly self) -&gt; str { return f&quot;({self.x}, {self.y})&quot;; }
+    def __eq__(readonly self, other: readonly Point) -&gt; bool { return self.x == other.x &amp;&amp; self.y == other.y; }
+    def __hash__(readonly self) -&gt; int { return self.x * 31 + self.y; }
+}
+
+def main() {
+    p := Point(1, 2);
+    io.print(f&quot;p = {p}&quot;);
+    io.print(p == Point(1, 2));
+    names := {p: &quot;start&quot;};
+    io.print(names[Point(1, 2)]);
+}</code></pre>
+<pre class="out" data-l="Output"><code>p = (1, 2)
+true
+start</code></pre>
+<div class="scroll"><table class="stack"><thead><tr><th>Interface</th><th>Method</th><th>Gives</th></tr></thead><tbody><tr><td><code>Printable</code></td><td><code>__str__(readonly self) -&gt; str</code></td><td><code>str(x)</code>, <code>f&quot;{x}&quot;</code>, <code>b.add(x)</code></td></tr><tr><td><code>Equatable</code></td><td><code>__eq__(readonly self, other: readonly Self) -&gt; bool</code></td><td><code>==</code>, <code>!=</code>, <code>t.contains(x)</code></td></tr><tr><td><code>Hashable</code> (includes <code>Equatable</code>)</td><td><code>__hash__(readonly self) -&gt; int</code></td><td>dictionary key</td></tr><tr><td><code>Comparable</code></td><td><code>__cmp__(readonly self, other: readonly Self) -&gt; int</code> (built in for <code>int</code>, <code>str</code>, <code>char</code>, <code>byte</code>)</td><td><code>&lt;</code>, <code>&gt;</code>, <code>math.max</code>, <code>t.sort()</code> without a function</td></tr><tr><td><code>Iterable[T]</code></td><td><code>__iter__(self) -&gt; Iterator[T]</code></td><td><code>for (x in object)</code></td></tr><tr><td><code>Iterator[T]</code> (includes <code>Iterable[T]</code>)</td><td><code>__next__(self) -&gt; T?</code></td><td>one value after another; can also be looped over directly</td></tr></tbody></table></div>
+<p><code>int</code>, <code>str</code>, <code>char</code>, <code>bool</code>, <code>byte</code> and enumerations are <code>Printable</code> and <code>Hashable</code> by default. <code>float</code> is only <code>Printable</code>: <code>NaN</code> equals nothing, it would break a dictionary.</p>
+<h2 id="interfaces-generics">Generics</h2>
+<p>A function or a class can take <strong>types as parameters</strong>, written in square brackets:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Stack[T] {
+    cells: T[] = [];
+    def push(self, x: T) { self.cells.push(x); }
+    def pop(self) -&gt; T? {
+        if (self.cells.len == 0) return null;
+        return self.cells.pop();
+    }
+}
+
+def show_all[T: Printable](t: T[]) {
+    for (x in t) io.write(f&quot;&lt;{x}&gt; &quot;);
+    io.print(&quot;&quot;);
+}
+
+def main() {
+    s := Stack[str]();
+    s.push(&quot;a&quot;);
+    s.push(&quot;b&quot;);
+    io.print(s.pop() ?? &quot;empty&quot;);
+    show_all([1, 2, 3]);
+    show_all([&quot;x&quot;, &quot;y&quot;]);
+}</code></pre>
+<pre class="out" data-l="Output"><code>b
+&lt;1&gt; &lt;2&gt; &lt;3&gt; 
+&lt;x&gt; &lt;y&gt; </code></pre>
+<ul><li><code>[T: Printable]</code> is a <strong>constraint</strong>: <code>T</code> must implement <code>Printable</code>. Several constraints: <code>[T: Printable + Equatable]</code>.</li><li>The compiler produces one copy per type used (<em>monomorphization</em>): no cost at run time.</li><li>The type is often inferred from the arguments; otherwise write it: <code>Stack[str]()</code>.</li></ul>
+<h2 id="interfaces-generic-interfaces-iterable-and-iterator">Generic interfaces: Iterable and Iterator</h2>
+<p>An interface can also take types as parameters: <code>interface Mapper[A, B] { def apply(self, a: A) -&gt; B; }</code>, then <code>class Length(Mapper[str, int])</code>. The two most useful ones are in the prelude: <strong><code>Iterable[T]</code></strong> ("you can loop over it with <code>for</code>") and <strong><code>Iterator[T]</code></strong> ("gives one value after another").</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Stack[T](Iterable[T]) {
+    cells: T[] = [];
+    def push(self, x: T) { self.cells.push(x); }
+    def __iter__(self) -&gt; Iterator[T] { return self.cells.__iter__(); }   // delegates to the array
+}
+
+class Count(Iterator[int]) {           // 0, 1, …, end - 1
+    k: int = 0;
+    end: int;
+    def __init__(self, end: int) { self.end = end; }
+    def __next__(self) -&gt; int? {
+        if (self.k == self.end) return null;   // null: it is over
+        self.k += 1;
+        return self.k - 1;
+    }
+}
+
+def sum(c: Iterable[int]) -&gt; int {
+    s := 0;
+    for (x in c) s += x;
+    return s;
+}
+
+def main() {
+    s := Stack[int]();
+    s.push(4);
+    s.push(5);
+    io.print(f&quot;{sum([1, 2, 3])} {sum(s)} {sum(Count(4))}&quot;);
+
+    c := Count(3);
+    io.print(f&quot;{sum(c)} then {sum(c)}&quot;);   // an iterator is looped over only once
+    io.print(f&quot;{sum(s)} then {sum(s)}&quot;);   // a Stack, as many times as you want
+}</code></pre>
+<pre class="out" data-l="Output"><code>6 9 6
+3 then 0
+9 then 9</code></pre>
+<ul><li><code>for (x in object)</code> calls <code>__iter__()</code> once, then <code>__next__()</code> until <code>null</code>. So an <code>Iterable[int?]</code> is refused: a <code>null</code> would stop the loop.</li><li><strong>Arrays</strong>, <strong>dictionaries</strong> (their keys) and <code>thread.Channel</code> are <code>Iterable</code> by default: <code>sum([1, 2, 3])</code> works, and <code>self.cells.__iter__()</code> delegates to an array. A direct loop over an array does not pay for this detour.</li><li>⚠️ <strong>An iterator is looped over only once</strong>: the second loop over <code>c</code> is empty, it resumes where the first one stopped. A class whose <code>__iter__</code> creates a new iterator, like <code>Stack</code>, can be looped over as many times as you want.</li><li><code>for (k, x in object)</code> is refused on an <code>Iterable</code>: it has no position. Count yourself, or pass an array.</li><li>A class implements only one instance of an interface: <code>class X(Iterable[int], Iterable[str])</code> is refused. And an <code>Iterable[Mage]</code> is not an <code>Iterable[Player]</code>.</li><li><code>x is Iterable[int]</code> is written with its types; <code>x is Iterable</code> alone is refused.</li><li>With a view, the protection follows: a <code>readonly int[][]</code> gives an <code>Iterable[readonly int[]]</code>.</li></ul>
+</section>
+<section id="null" data-group="Guide" data-title="9. The absence of a value: null">
+<h1>The absence of a value: null</h1>
+<p>In mfox, an ordinary variable can <strong>never</strong> be <code>null</code>. To say "a value, or nothing", add <code>?</code> to the type:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Player {
+    name: str;
+    weapon: str? = null;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+def find(team: Player[], name: str) -&gt; Player? {
+    for (p in team) {
+        if (p.name == name) return p;
+    }
+    return null;
+}
+
+def main() {
+    team := [Player(&quot;Ayla&quot;), Player(&quot;Bran&quot;)];
+    team[0].weapon = &quot;bow&quot;;
+
+    p := find(team, &quot;Ayla&quot;);
+    if (p != null) {
+        io.print(p.name);                    // here p is a Player
+    }
+    io.print(find(team, &quot;Zed&quot;)?.name ?? &quot;nobody&quot;);
+    io.print(p?.weapon ?? &quot;none&quot;);
+
+    if (b := find(team, &quot;Bran&quot;)) {
+        io.print(f&quot;{b.name}: {b.weapon ?? &quot;bare hands&quot;}&quot;);
+    }
+}</code></pre>
+<pre class="out" data-l="Output"><code>Ayla
+nobody
+bow
+Bran: bare hands</code></pre>
+<ul><li><code>T?</code> means "a <code>T</code> or <code>null</code>". Using a <code>T?</code> as a <code>T</code> is refused until you have checked it.</li><li>After <code>if (p != null)</code>, the compiler knows that <code>p</code> is not <code>null</code> inside the block (<em>smart cast</em>). It also works after an early return: <code>if (p == null) return;</code>.</li><li><code>x?.field</code> gives <code>null</code> if <code>x</code> is <code>null</code>, otherwise the field. It chains: <code>p?.weapon?.len</code>.</li><li><code>x ?? default</code> gives <code>x</code>, or <code>default</code> if <code>x</code> is <code>null</code>.</li><li><code>if (x := expr)</code> enters the block only if the value is not <code>null</code>, and <code>x</code> is a real value inside it. It is the way to check a <strong>field</strong> (<code>if (w := self.weapon)</code>), because the compiler does not track fields, which could change between the check and the use.</li></ul>
+</section>
+<section id="errors" data-group="Guide" data-title="10. Errors and panics">
+<h1>Errors and panics</h1>
+<p>mfox tells two things apart:</p>
+<ul><li><strong>an expected error</strong> (a missing file, a text that is not a number): the function <strong>returns</strong> it, and its type says so: <code>T!</code>;</li><li><strong>a bug</strong> (an index out of bounds, a division by zero): the program <strong>panics</strong>, that is, stops at once and shows the line.</li></ul>
+<h2 id="errors-t-a-result-that-can-fail">T!: a result that can fail</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class InvalidInput(Error) {
+    value: int;
+    def __init__(self, message: str, value: int) {
+        super.__init__(message);
+        self.value = value;
+    }
+}
+
+def read_age(text: str) -&gt; int! {
+    age := try text.trim().to_int();        // an error goes up as it is
+    if (age &lt; 0) return InvalidInput(&quot;negative age&quot;, age);
+    return age;
+}
+
+def main() {
+    io.print(read_age(&quot;42&quot;) catch -1);
+    io.print(read_age(&quot;abc&quot;) catch -1);
+
+    r := read_age(&quot;-5&quot;);
+    if (r is InvalidInput) {
+        io.print(f&quot;{r.message} ({r.value})&quot;);
+    } else if (r is ParseError) {
+        io.print(f&quot;not a number: {r.text}&quot;);
+    } else {
+        io.print(f&quot;age: {r}&quot;);
+    }
+}</code></pre>
+<pre class="out" data-l="Output"><code>42
+-1
+negative age (-5)</code></pre>
+<ul><li>An error is an object of a class that inherits from <code>Error</code> (field <code>message</code>). The function <strong>returns</strong> it: <code>return InvalidInput(…)</code>.</li><li><strong><code>try f()</code></strong>: if <code>f()</code> fails, the error goes up to the caller (allowed only in a function that itself returns a <code>!</code>).</li><li><strong><code>f() catch value</code></strong>: a fallback value if <code>f()</code> fails.</li><li><strong><code>r is SomeError</code></strong>: examine the error. In each branch, <code>r</code> has the right type.</li><li>Using an <code>int!</code> as an <code>int</code> without handling it is refused at compile time.</li></ul>
+<h2 id="errors-the-list-of-errors-inferred-by-the-compiler">The list of errors, inferred by the compiler</h2>
+<p>You only write <code>T!</code>, but the compiler <strong>computes</strong> which errors a function can return. Above, <code>read_age</code> can fail with <code>ParseError</code> (from <code>to_int</code>) or <code>InvalidInput</code>. If the <code>is</code> branches cover the whole list, there is no need for an "any other error" branch; if one is missing, the compiler names it:</p>
+<pre class="txt"><code>error: r can still be a ParseError: add &#x27;r is ParseError&#x27; or &#x27;r is Error&#x27;</code></pre>
+<p>And if a function starts producing a new error one day, every caller that thought it covered everything is reported. <code>mfox check --errors file.mfox</code> shows the list for each function; the VS Code extension shows it on hover.</p>
+<h2 id="errors-errors-of-the-standard-library">Errors of the standard library</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Class</th><th>Returned by</th><th>Fields</th></tr></thead><tbody><tr><td><code>io.FileError</code></td><td>the file functions of <code>io</code> and <code>os</code></td><td><code>path</code>, <code>kind</code> (<code>io.FileProblem.NotFound</code>, <code>PermissionDenied</code>, <code>AlreadyExists</code>, <code>NotADirectory</code>, <code>IsADirectory</code>, <code>NotEmpty</code>, <code>InvalidUtf8</code>, <code>Other</code>), <code>line</code></td></tr><tr><td><code>ParseError</code></td><td><code>to_int</code>, <code>to_float</code>, <code>str.from_bytes</code></td><td><code>text</code></td></tr><tr><td><code>os.RunError</code></td><td><code>os.run</code>, <code>os.run_as</code></td><td><code>program</code></td></tr></tbody></table></div>
+<h2 id="errors-ignoring-an-error">Ignoring an error</h2>
+<pre class="code" data-lang="mfox"><code>save(game);              // warning; panics if the call fails
+save(game) catch null;   // ignored on purpose: no warning, no panic</code></pre>
+<p>An ignored error result never goes by silently: the compiler warns (refuses with <code>--strict</code>), and if the error really happens, the program panics.</p>
+<h2 id="errors-stating-that-a-call-cannot-fail-catch-panic">Stating that a call cannot fail: catch panic</h2>
+<p>When you <strong>know</strong> that an error is impossible, <code>catch panic</code> says so: the value is a <code>T</code>, and if the error happens anyway, it is a bug, so a panic that names the error.</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    n := &quot;42&quot;.to_int() catch panic;       // a constant: cannot fail
+    io.print(n + 1);
+    m := &quot;4x&quot;.to_int() catch panic;       // wrong assumption: panics
+    io.print(m);
+}
+// code: 101</code></pre>
+<pre class="out" data-l="Output"><code>43
+main.mfox:6:10: panic: unexpected error, caught by &#x27;catch panic&#x27; (ParseError): &quot;4x&quot; is not an int</code></pre>
+<ul><li><code>catch null</code>: "I ignore this error on purpose". <code>catch panic</code>: "this error is impossible". They are not two ways of doing the same thing.</li><li>For a fallback value, <code>catch value</code>; to pass the error on, <code>try</code>.</li></ul>
+<h2 id="errors-main-can-return-an-error">main can return an error</h2>
+<pre class="code" data-lang="mfox"><code>def main() -&gt; Null! {
+    text := try io.read_file(&quot;config.txt&quot;);
+    io.print(text);
+}</code></pre>
+<p>An unhandled error in <code>main</code> is printed, and the program ends with exit code 1.</p>
+<h2 id="errors-panics">Panics</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() {
+    t := [1, 2, 3];
+    io.print(&quot;before&quot;);
+    io.print(t[5]);
+    io.print(&quot;never printed&quot;);
+}
+// code: 101</code></pre>
+<pre class="out" data-l="Output"><code>before
+main.mfox:6:14: panic: index 5 out of bounds (length 3)</code></pre>
+<p>A panic cannot be caught: it is a bug to fix. The exit code is <strong>101</strong>. Too deep a recursion gives <code>panic: stack overflow</code> (without a position). <code>panic(&quot;message&quot;)</code> causes one on purpose. When a function of the standard library panics (for example <code>random.choice</code> on an empty array), the message shows <strong>your</strong> line, not the library's.</p>
+</section>
+<section id="enums" data-group="Guide" data-title="11. Enumerations and match">
+<h1>Enumerations and match</h1>
+<h2 id="enums-enumerations">Enumerations</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+enum Suit {
+    Spades,
+    Hearts,
+    Diamonds,
+    Clubs,
+}
+
+enum Code {
+    Ok = 0,
+    Failure = 1,
+    Panic = 101,
+}
+
+def main() {
+    s := Suit.Hearts;
+    io.print(s);                         // the name
+    io.print(int(Code.Panic));           // the number
+    io.print(Code.from_int(1) ?? Code.Ok);
+    io.print(s == Suit.Spades);
+}</code></pre>
+<pre class="out" data-l="Output"><code>Hearts
+101
+Failure
+false</code></pre>
+<ul><li>A value is always written with the name of the type: <code>Suit.Hearts</code>. An enumeration is not an <code>int</code>: <code>s == 3</code> is refused.</li><li><code>int(e)</code> gives the number, <code>str(e)</code> the name, <code>Type.from_int(n)</code> does the reverse (a <code>Type?</code>).</li></ul>
+<h2 id="enums-match">match</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+enum Suit { Spades, Hearts, Diamonds, Clubs }
+
+def red(s: Suit) -&gt; bool {
+    match (s) {
+        Suit.Hearts, Suit.Diamonds =&gt; return true;
+        Suit.Spades, Suit.Clubs =&gt; return false;
+    }
+}
+
+sealed class Shape {}
+class Round(Shape) { r: int = 1; }
+class Rect(Shape) { w: int = 2; h: int = 3; }
+
+def area(s: Shape) -&gt; int {
+    match (s) {
+        is Round =&gt; return 3 * s.r * s.r;
+        is Rect =&gt; return s.w * s.h;
+    }
+}
+
+def main() {
+    io.print(red(Suit.Diamonds));
+    io.print(area(Rect()));
+    n := 7;
+    match (n) {
+        0 =&gt; io.print(&quot;zero&quot;);
+        1, 2, 3 =&gt; io.print(&quot;small&quot;);
+        else =&gt; io.print(&quot;big&quot;);
+    }
+}</code></pre>
+<pre class="out" data-l="Output"><code>true
+6
+big</code></pre>
+<ul><li>The patterns are <strong>constant values</strong> (numbers, strings, characters, enumeration values, <code>true</code>, <code>false</code>, <code>null</code>) or class tests <code>is K</code>. Several patterns are separated by commas.</li><li>A branch <strong>never</strong> falls through to the next one: there is no <code>break</code> to write.</li><li>Without <code>else</code>, the compiler requires <strong>every case</strong>: every value of an enumeration, <code>true</code> and <code>false</code>, <code>null</code> for a <code>T?</code>, every subclass of a <code>sealed</code> class. The message names the forgotten cases.</li><li>Exception: an <strong>open</strong> enumeration of the library, like <code>io.FileProblem</code>, may gain values in a later version. So a <code>match</code> on it always requires an <code>else</code>, even if it lists all of today's values.</li><li>In an <code>is Rect</code> branch, the subject is a <code>Rect</code>.</li></ul>
+</section>
+<section id="modules" data-group="Guide" data-title="12. Modules and projects">
+<h1>Modules and projects</h1>
+<h2 id="modules-one-file-one-module">One file = one module</h2>
+<p>A project with two files:</p>
+<pre class="code" data-lang="mfox"><code>// file: geo/point.mfox
+class Point {
+    x: int;
+    y: int;
+    def __init__(self, x: int, y: int) { self.x = x; self.y = y; }
+}
+
+def distance2(a: Point, b: Point) -&gt; int {
+    dx := a.x - b.x;
+    dy := a.y - b.y;
+    return dx * dx + dy * dy;
+}
+
+static def helper() {}        // static: private to this file</code></pre>
+<pre class="code" data-lang="mfox"><code>import io;
+import geo.point;
+from geo.point import Point;
+
+def main() {
+    a := Point(0, 0);
+    b := point.Point(3, 4);
+    io.print(point.distance2(a, b));
+}</code></pre>
+<pre class="out" data-l="Output"><code>25</code></pre>
+<ul><li><code>import geo.point;</code> loads <code>geo/point.mfox</code> (from the folder of the main file, or from <code>--root</code>), and its names are written <code>point.Name</code> (the last part of the path).</li><li><code>import geo.point as p;</code> chooses the prefix; <code>from geo.point import Point, distance2;</code> imports names without a prefix.</li><li>Everything that is not <code>static</code> is public. <code>static</code> in front of a top-level declaration keeps it private to the file.</li><li>Circular imports are allowed. There is no <code>import *</code>.</li><li>The modules of the standard library (<code>io</code>, <code>os</code>, <code>math</code>, <code>time</code>, <code>random</code>, <code>json</code>, <code>thread</code>, <code>net</code>) are imported the same way.</li><li>A name declared by the program <strong>hides</strong> a name of the prelude in its module: a <code>class Error</code> of yours is the one of your module (<code>--strict</code> reports it). So a name added to the prelude in a later version never breaks a program.</li><li>Likewise, a module of the project <strong>hides</strong> the standard module of the same name: with a <code>json.mfox</code> in the project, <code>import json;</code> takes it (<code>--strict</code> reports it). Rename the file to keep the standard module.</li></ul>
+<h2 id="modules-global-variables">Global variables</h2>
+<pre class="code" data-lang="mfox"><code>static games: int = 0;                   // a global private to the file
+const VERSION: str = &quot;1.2&quot;;              // a constant</code></pre>
+<ul><li>A <code>const</code> is a basic type, a <code>str</code> or an enumeration. For an array or an object, use a global.</li><li>A global can have <strong>any value</strong>, including an object built by a function. All of them are computed <strong>before <code>main</code></strong>, in an order fixed at compile time: each module after the ones it imports, and each global after the ones it reads (even through the functions it calls).</li></ul>
+<pre class="code" data-lang="mfox"><code>import io;
+
+class Registry {
+    names: str[] = [];
+}
+
+static registry: Registry = fill();             // can be written before what it uses
+static PRIMES: int[] = [2, 3, 5, 7];
+
+def fill() -&gt; Registry {
+    r := Registry();
+    for (p in PRIMES) r.names.push(f&quot;n{p}&quot;);
+    return r;
+}
+
+def main() {
+    io.print(registry.names);
+}</code></pre>
+<pre class="out" data-l="Output"><code>[&quot;n2&quot;, &quot;n3&quot;, &quot;n5&quot;, &quot;n7&quot;]</code></pre>
+<ul><li>Two globals that need each other are a <strong>compile error</strong>, which shows the path: <code>&#x27;a&#x27; reads &#x27;b&#x27; through make_a; &#x27;b&#x27; reads &#x27;a&#x27; through make_b</code>.</li><li><code>try</code> is refused in the value of a global (handle the error with <code>catch</code>). A panic during the computation gives the position of the global.</li></ul>
+</section>
+<section id="files" data-group="Guide" data-title="13. Files">
+<h1>Files</h1>
+<h2 id="files-a-whole-file">A whole file</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() -&gt; Null! {
+    try io.write_file(&quot;scores.txt&quot;, &quot;Ayla 85\nBran 40\n&quot;);
+    try io.append_file(&quot;scores.txt&quot;, &quot;Cyd 72\n&quot;);
+    text := try io.read_file(&quot;scores.txt&quot;);    // the whole file, checked
+    for (line in text.lines()) {
+        parts := line.split(&quot; &quot;);
+        io.print(f&quot;{parts[0]:&lt;5} {parts[1]:&gt;3}&quot;);
+    }
+    io.print(f&quot;{text.len} bytes&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>Ayla   85
+Bran   40
+Cyd    72
+23 bytes</code></pre>
+<h2 id="files-reading-and-writing-as-you-go">Reading and writing as you go</h2>
+<p>For a large file, or to write little by little:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() -&gt; Null! {
+    w := try io.open_write(&quot;squares.txt&quot;);
+    for (k in 1..=4) w.print(f&quot;{k} {k * k}&quot;);
+    try w.close();
+
+    r := try io.open_read(&quot;squares.txt&quot;);
+    total := 0;
+    for (line in r) {
+        l := try line;                           // each line can be an error
+        total += try l.split(&quot; &quot;)[1].to_int();
+    }
+    io.print(f&quot;sum of the squares: {total}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>sum of the squares: 30</code></pre>
+<ul><li><code>io.open_read</code> gives an <code>io.Reader</code>, <code>io.open_write</code> and <code>io.open_append</code> an <code>io.Writer</code>. Writing to a file opened for reading is a compile error.</li><li><code>for (line in r)</code> reads each line, without the line break. Each <code>line</code> is a <code>str!</code>: the compiler makes you handle it (<code>l := try line;</code>), and a line variable that is never read is refused, so that no error gets lost.</li><li>For a small file, the simplest is still <code>try io.read_file(…)</code> then <code>.lines()</code>: a single error to handle.</li><li><code>w.write(x)</code> and <code>w.print(x)</code> accept everything <code>str(x)</code> accepts, without and with a line ending (the same names as <code>io.write</code> and <code>io.print</code>).</li><li>A file <strong>closes by itself</strong> when nothing refers to it any more. <code>close()</code> is for closing earlier and getting a write error back (disk full…). An automatic close that fails panics: an error is never lost.</li></ul>
+<h2 id="files-badly-encoded-text-and-bytes">Badly encoded text and bytes</h2>
+<p>A <code>str</code> is <strong>always</strong> valid UTF-8. So every text read is checked: a file in Latin-1, for example, gives an error that cites its line (<code>data.txt:12: invalid UTF-8 at byte 5</code>), never a panic. In a loop, you can skip the faulty lines and go on:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+
+def main() -&gt; Null! {
+    try io.write_bytes(&quot;mixed.txt&quot;, [byte(97), byte(10), byte(233), byte(10), byte(98), byte(10)]);   // &quot;a&quot;, an é in Latin-1, &quot;b&quot;
+    r := try io.open_read(&quot;mixed.txt&quot;);
+    for (line in r) {
+        if (line is Error) {
+            io.print(f&quot;skipped: {line.message}&quot;);
+            continue;
+        }
+        io.print(f&quot;read: {line}&quot;);                 // here, line is a str
+    }
+    bytes := try io.read_bytes(&quot;mixed.txt&quot;);        // the bytes, unchecked
+    io.print(f&quot;{bytes.len} bytes&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>read: a
+skipped: mixed.txt:2: invalid UTF-8 at byte 0
+read: b
+6 bytes</code></pre>
+<ul><li>After a badly encoded line, reading resumes at the next line. A <strong>read error</strong> (a failing disk) is given once, then the loop stops.</li><li><code>io.read_file</code> returns an <code>io.FileError</code> of kind <code>InvalidUtf8</code>, whose <code>line</code> field gives the line.</li><li>Bytes are never checked: <code>io.read_bytes</code>, <code>io.write_bytes</code>, <code>r.read_bytes(max)</code>, <code>w.write_bytes(b)</code>. To turn bytes into text: <code>str.from_bytes(b)</code>, which checks.</li><li>On the terminal, the loop is written <code>while (line := try io.read_line()) { … }</code>, in a function that returns <code>Null!</code>.</li></ul>
+<h2 id="files-files-and-folders">Files and folders</h2>
+<pre class="code" data-lang="mfox"><code>import io;
+import os;
+
+def main() -&gt; Null! {
+    try os.make_dir(&quot;trial/sub&quot;);            // also creates the parents
+    try io.write_file(&quot;trial/a.txt&quot;, &quot;x&quot;);
+    io.print(try os.list_dir(&quot;trial&quot;));      // sorted
+    io.print(os.exists(&quot;trial/a.txt&quot;));
+    try os.rename(&quot;trial/a.txt&quot;, &quot;trial/b.txt&quot;);
+    r := os.remove(&quot;trial&quot;);
+    if (r is io.FileError) io.print(f&quot;refused: {r.kind}&quot;);
+    try os.remove(&quot;trial/b.txt&quot;);
+    try os.remove(&quot;trial/sub&quot;);
+    try os.remove(&quot;trial&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>[&quot;a.txt&quot;, &quot;sub&quot;]
+true
+refused: NotEmpty</code></pre>
+</section>
+<section id="threads" data-group="Guide" data-title="14. Threads and channels">
+<h1>Threads and channels</h1>
+<p><code>import thread;</code> starts <strong>threads</strong> of execution that work at the same time, on several cores. The mfox rule: <strong>nothing is shared</strong>. A thread receives a <strong>copy</strong> of what it captures, and a <strong>channel</strong> carries copies from one thread to another. So two threads never change the same object, and programs without threads pay nothing. When a value really must be shared, a <code>thread.Shared</code> keeps it behind a lock (see below).</p>
+<pre class="code" data-lang="mfox"><code>import io;
+import thread;
+from thread import Channel, Thread;
+
+class Order(Sendable) {
+    item: str;
+    quantity: int;
+    def __init__(self, item: str, quantity: int) {
+        self.item = item;
+        self.quantity = quantity;
+    }
+}
+
+def sum_of_squares(numbers: int[]) -&gt; int {
+    threads: Thread[int][] = [];
+    middle := numbers.len / 2;
+    for (half in [numbers[..middle], numbers[middle..]]) {
+        threads.push(thread.start(def() -&gt; int {  // half is copied into the thread
+            s := 0;
+            for (x in half) s += x * x;
+            return s;
+        }));
+    }
+    total := 0;
+    for (t in threads) total += t.join();
+    return total;
+}
+
+def prepare(incoming: Channel[Order], outgoing: Channel[str]) {
+    for (o in incoming) outgoing.send(f&quot;{o.quantity} × {o.item} ready&quot;);
+    outgoing.close();
+}
+
+def main() {
+    io.print(f&quot;sum: {sum_of_squares([1, 2, 3, 4, 5, 6])}&quot;);
+
+    orders := Channel[Order](8);
+    ready := Channel[str](8);
+    kitchen := thread.start(def() =&gt; prepare(orders, ready));
+    orders.send(Order(&quot;coffee&quot;, 2));
+    orders.send(Order(&quot;croissant&quot;, 3));
+    orders.close();                              // otherwise the kitchen would wait forever
+    for (l in ready) io.print(l);
+    kitchen.join();
+}</code></pre>
+<pre class="out" data-l="Output"><code>sum: 91
+2 × coffee ready
+3 × croissant ready</code></pre>
+<h2 id="threads-starting-and-waiting">Starting and waiting</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Writing</th><th>Role</th></tr></thead><tbody><tr><td><code>t := thread.start(def() =&gt; …)</code></td><td>starts the lambda (or a named function) in a new thread; gives a <code>Thread[T]</code></td></tr><tr><td><code>t.join() -&gt; T</code></td><td>waits for the end of the thread and gives what it returned (only once)</td></tr></tbody></table></div>
+<ul><li>What the lambda <strong>captures is copied</strong> at the start: changing the original afterwards does not change the copy. Sharing and cycles inside the value are kept.</li><li>A capture is <strong>read-only</strong> in the thread: a captured array or dictionary is seen as <code>readonly</code>, and changing a field, a cell or a key through a capture is refused, since only the copy would change. For a scratch copy, copy it: <code>l2 := l.copy();</code>. To report a result, return it (<code>join</code>) or send it on a channel.</li><li>A nested function that captures something cannot be passed by its name to <code>thread.start</code>: write the lambda in place. A top-level function, which captures nothing, is still allowed.</li><li>The result comes back <strong>without a copy</strong>: the thread is over.</li><li><strong>A thread is always waited for.</strong> Without <code>join</code>, it is waited for at the end of the block that holds its <code>Thread</code>: so a function that starts a thread without joining it waits when it exits. To make several work at once, keep the <code>Thread</code> values in an array, as <code>sum_of_squares</code> does.</li><li>Ignoring the result of <code>thread.start(…)</code> is refused, and an error (<code>T!</code>) returned by a thread without being read by <code>join</code> panics.</li></ul>
+<h2 id="threads-channels">Channels</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Writing</th><th>Role</th></tr></thead><tbody><tr><td><code>ch := Channel[T](capacity)</code></td><td>a channel; <code>capacity</code> values can wait to be received</td></tr><tr><td><code>ch.send(x)</code></td><td>sends a copy; waits while the channel is full</td></tr><tr><td><code>ch.receive() -&gt; T?</code></td><td>the next value; <code>null</code> once the channel is closed and empty</td></tr><tr><td><code>ch.close()</code></td><td>no more sending; what was sent is still to be received</td></tr><tr><td><code>for (x in ch)</code></td><td>receives each value until the channel is closed</td></tr></tbody></table></div>
+<ul><li><strong>Forgetting <code>close()</code></strong> makes a <code>for (x in ch)</code> wait forever. If every thread waits like this, the program panics: <code>deadlock: every thread is waiting (on a channel, a thread or a Shared)…</code>.</li><li>With a capacity of 0, each <code>send</code> waits until its value is received (a rendezvous, slower): for many messages, prefer a capacity.</li><li>A <code>Channel[int?]</code> is refused (<code>null</code> would mean "closed"): send a tuple or an object.</li><li>Sending on a closed channel, or closing it twice, panics.</li></ul>
+<h2 id="threads-what-can-be-sent-sendable">What can be sent: Sendable</h2>
+<p>Basic types, <code>str</code>, <code>StrBuilder</code>, enumerations, <code>T?</code>, tuples, arrays and dictionaries of these values, <code>json.Json</code>, <code>Error</code>, a <code>Channel</code>, a <code>Shared</code>, a <code>net.Listener</code>. A <strong>class</strong> becomes one by declaring it, like <code>Order(Sendable)</code>: the compiler checks each of its fields. Never: a function, an <code>io.Reader</code> or <code>io.Writer</code>, a <code>Thread</code>.</p>
+<pre class="txt"><code>error: Log is Sendable, but its field &#x27;out&#x27; is a Writer, which cannot be copied to another thread</code></pre>
+<h2 id="threads-sharing-a-value-shared">Sharing a value: Shared</h2>
+<p>When several threads must change <strong>the same</strong> value (a counter, a cache, a bank), put it in a <code>thread.Shared</code>: only one thread at a time has access to it, through <code>with</code>.</p>
+<pre class="code" data-lang="mfox"><code>import io;
+import thread;
+from thread import Shared, Thread;
+
+class Stats(Sendable) {
+    seen: {str: int};
+    def __init__(self) { self.seen = {}; }
+}
+
+def main() {
+    stats := Shared(Stats());                  // the value is copied once into the Shared
+    threads: Thread[Null][] = [];
+    for (i := 0; i &lt; 4; i += 1) {
+        threads.push(thread.start(def() {
+            for (j := 0; j &lt; 1000; j += 1) {
+                word := f&quot;w{j % 3}&quot;;
+                stats.with(def(s: Stats) { s.seen[word] = (s.seen.get(word) ?? 0) + 1; });
+            }
+        }));
+    }
+    for (t in threads) t.join();
+
+    w0 := stats.with(def(s: Stats) =&gt; s.seen[&quot;w0&quot;]);
+    io.print(f&quot;w0 seen {w0} times&quot;);
+    copy := stats.with(def(s: Stats) =&gt; s.seen);  // a copy: changing it does not change stats
+    copy[&quot;w0&quot;] = 0;
+    io.print(f&quot;still {stats.with(def(s: Stats) =&gt; s.seen[&quot;w0&quot;])}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>w0 seen 1336 times
+still 1336</code></pre>
+<div class="scroll"><table class="stack"><thead><tr><th>Writing</th><th>Role</th></tr></thead><tbody><tr><td><code>s := thread.Shared(value)</code></td><td>copies the value once into the Shared; <code>T</code> is a <code>Sendable</code> object, array or dictionary</td></tr><tr><td><code>s.with(def(v: T) { … })</code></td><td>takes the lock, calls the lambda with the shared value itself, then gives the lock back</td></tr><tr><td><code>r := s.with(def(v: T) =&gt; …)</code></td><td>gives a <strong>copy</strong> of what the lambda returns (a <code>Sendable</code>)</td></tr></tbody></table></div>
+<ul><li><strong>Nothing goes in or out without a copy</strong>: the lambda follows the rules of <code>thread.start</code> (captures copied, no globals), and the result is copied. So the shared value is never reached outside a <code>with</code>.</li><li>The lambda can return <code>R!</code> to use <code>try</code>; the error is copied to the caller.</li><li>A <code>Shared</code> is <code>Sendable</code>: its copy (in a thread, a channel, a <code>serve</code>) is the same Shared.</li><li><code>thread.Shared(5)</code> is refused: the lambda would receive a copy of the integer and could not change it. Share an object: <code>class Counter(Sendable) { n: int; … }</code>. An interface value is refused too: share the object of the class.</li><li>A <code>with</code> costs about 25 ns when no other thread is waiting.</li></ul>
+<p>Two rules keep a program from freezing:</p>
+<ul><li>A <code>with</code> inside a <code>with</code> of the <strong>same</strong> Shared panics: <code>this Shared is already held by this thread</code>.</li><li>Two Shareds taken in <strong>both orders</strong> (A then B in one place, B then A in another) panic at the first inversion, even if the two never ran at the same time: it is the classic deadlock of two crossed transfers. Put both values in a single Shared (a <code>Bank</code> that holds the accounts).</li></ul>
+<pre class="txt"><code>prog.mfox:46:29: panic: these Shareds are taken in both orders (the Shared made at prog.mfox:40 then the one made at prog.mfox:41, taken at prog.mfox:42; the other order here): this can deadlock; share both values in one Shared (for example a Bank that holds the accounts)</code></pre>
+<h2 id="threads-no-global-variable-in-a-thread">No global variable in a thread</h2>
+<p>The code of a thread, of a <code>with</code> or of a <code>serve</code> (the lambda and everything it calls) neither reads nor writes any global variable; a <code>const</code> is still allowed. The message gives the path:</p>
+<pre class="txt"><code>error: the code of this thread uses the global variable &#x27;counter&#x27;, through bump (mfox doc threads)
+  note: a global variable belongs to the main thread: pass its value by a capture or a channel (a const can be read)</code></pre>
+<p><code>io.print</code> is still allowed in a thread (each line is written in one piece), but not <code>io.stdout()</code>.</p>
+<h2 id="threads-panics">Panics</h2>
+<p>A panic in a thread <strong>stops the whole program</strong>, with the place where the thread was started:</p>
+<pre class="txt"><code>prog.mfox:3:58: panic: index 5 out of bounds (length 2) (in the thread started at prog.mfox:3:10)</code></pre>
+<p>Each thread has its own <code>random</code> generator: after <code>random.seed(n)</code>, the program stays reproducible.</p>
+</section>
+<section id="from-python" data-group="Guide" data-title="Coming from Python">
+<h1>Coming from Python</h1>
+<p>mfox looks like Python, but a few differences catch you out at first.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Python</th><th>mfox</th><th>Why</th></tr></thead><tbody><tr><td><code>x = 5</code></td><td><code>x := 5;</code> then <code>x = 6;</code></td><td>declaring and reassigning are two different things</td></tr><tr><td><code>if x:</code></td><td><code>if (x != 0) { … }</code></td><td>a condition is always a <code>bool</code></td></tr><tr><td><code>len(s)</code></td><td><code>s.len</code></td><td></td></tr><tr><td><code>len(&quot;été&quot;) == 3</code></td><td><code>&quot;été&quot;.len == 5</code></td><td><code>len</code> counts UTF-8 bytes</td></tr><tr><td><code>-7 % 2 == 1</code></td><td><code>-7 % 2 == -1</code></td><td>remainder as in C, Rust, Java</td></tr><tr><td><code>round(2.5) == 2</code></td><td><code>math.round(2.5) == 3</code></td><td>"school" rounding</td></tr><tr><td><code>&quot;a&quot; + str(5)</code> or <code>f&quot;a{5}&quot;</code></td><td>the same, but <code>&quot;a&quot; + 5</code> is refused</td><td>no implicit conversion</td></tr><tr><td><code>None</code> everywhere</td><td>an explicit <code>T?</code></td><td>the compiler checks the <code>null</code> values</td></tr><tr><td>invisible exceptions</td><td><code>T!</code> in the type</td><td>the possible errors show and are checked</td></tr><tr><td><code>def f(x=1)</code></td><td>not yet</td><td>no default parameters</td></tr><tr><td><code>for c in s:</code></td><td><code>for (c in s.chars())</code></td><td>characters or bytes (<code>s.bytes()</code>): always explicit</td></tr><tr><td><code>x += 1</code> / <code>i++</code> (C)</td><td><code>x += 1</code></td><td>no <code>++</code></td></tr><tr><td><code>class A(B):</code></td><td><code>class A(B) { … }</code></td><td>a single parent class</td></tr><tr><td><code>obj.new_field = 1</code></td><td>refused</td><td>fields are declared in the class</td></tr><tr><td>an empty <code>{}</code></td><td><code>{}</code> with a type: <code>d: {str: int} = {};</code></td><td>an empty value needs a type</td></tr></tbody></table></div>
+<p>What you gain: a fast native executable (no interpreter to install), type errors found before running, and no <code>None</code> or surprise exception.</p>
+</section>
+<section id="ref-lexical" data-group="Reference" data-title="Lexical structure">
+<h1>Lexical structure</h1>
+<h2 id="ref-lexical-files-and-comments">Files and comments</h2>
+<ul><li>Files are in UTF-8, with the <code>.mfox</code> extension. A file is a module.</li><li><code>// to the end of the line</code> and <code>/* block */</code> (blocks do not nest).</li></ul>
+<h2 id="ref-lexical-identifiers">Identifiers</h2>
+<ul><li>An ASCII letter or <code>_</code>, then letters, digits or <code>_</code>. Accents are allowed in strings and comments, not in names.</li><li>Conventions: <code>PascalCase</code> for types, <code>snake_case</code> for the rest, <code>UPPER_CASE</code> for constants.</li><li><code>_name</code> (protected) and <code>__name</code> (private) are allowed only in a class; <code>__name__</code> is reserved for special methods.</li></ul>
+<h2 id="ref-lexical-keywords">Keywords</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Role</th><th>Words</th></tr></thead><tbody><tr><td>Control</td><td><code>if</code> <code>else</code> <code>while</code> <code>for</code> <code>in</code> <code>return</code> <code>break</code> <code>continue</code> <code>match</code> <code>yield</code> (reserved)</td></tr><tr><td>Errors and types</td><td><code>try</code> <code>catch</code> <code>is</code></td></tr><tr><td>Declarations</td><td><code>def</code> <code>class</code> <code>enum</code> <code>type</code> <code>const</code> <code>static</code> <code>extern</code> <code>sealed</code> <code>interface</code></td></tr><tr><td>Modules</td><td><code>import</code> <code>from</code> <code>as</code></td></tr><tr><td>Objects</td><td><code>self</code> <code>super</code></td></tr><tr><td>Constants</td><td><code>true</code> <code>false</code> <code>null</code></td></tr><tr><td>Types</td><td><code>int</code> <code>float</code> <code>bool</code> <code>char</code> <code>byte</code> <code>str</code> <code>Null</code></td></tr><tr><td>Raw types (C)</td><td><code>ptr</code> <code>cstr</code> <code>i8</code> … <code>u64</code> <code>usize</code> <code>f32</code> <code>f64</code></td></tr></tbody></table></div>
+<p><code>type</code>, <code>from</code>, <code>as</code>, <code>in</code>, <code>sealed</code>, <code>open</code> and <code>interface</code> are keywords only in their place: elsewhere, they are ordinary names (a field can be called <code>type</code>).</p>
+<h2 id="ref-lexical-literals">Literals</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Kind</th><th>Examples</th></tr></thead><tbody><tr><td>Integer</td><td><code>42</code>, <code>1_000_000</code>, <code>0xFF</code></td></tr><tr><td>Float</td><td><code>3.14</code>, <code>0.5</code>, <code>1e10</code>, <code>2.5e-3</code></td></tr><tr><td>String</td><td><code>&quot;text\n&quot;</code>, <code>f&quot;health {h}&quot;</code></td></tr><tr><td>Character</td><td><code>&#x27;a&#x27;</code>, <code>&#x27;\n&#x27;</code>, <code>&#x27;\u{e9}&#x27;</code></td></tr><tr><td>Array, dictionary</td><td><code>[1, 2]</code>, <code>{&quot;a&quot;: 1}</code></td></tr><tr><td>Tuple</td><td><code>(q: 7, r: 1)</code></td></tr></tbody></table></div>
+<p>Escapes: <code>\n</code> <code>\t</code> <code>\r</code> <code>\0</code> <code>\\</code> <code>\&quot;</code> <code>\&#x27;</code> and <code>\u{…}</code> (1 to 6 hexadecimal digits). A <code>&quot;…&quot;</code> string fits on one line; for several lines, <code>&quot;&quot;&quot;…&quot;&quot;&quot;</code> (see <a href="#strings">Strings</a>).</p>
+<h2 id="ref-lexical-semicolons-and-blocks">Semicolons and blocks</h2>
+<p>Each statement ends with <code>;</code>. A <code>{ … }</code> block takes none after the brace.</p>
+</section>
+<section id="ref-types" data-group="Reference" data-title="Types and conversions">
+<h1>Types and conversions</h1>
+<h2 id="ref-types-writing-a-type">Writing a type</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Writing</th><th>Meaning</th></tr></thead><tbody><tr><td><code>int</code>, <code>str</code>, <code>Player</code></td><td>a simple type</td></tr><tr><td><code>T?</code></td><td>a <code>T</code> or <code>null</code></td></tr><tr><td><code>T!</code></td><td>a <code>T</code> or an <code>Error</code> (return values, local variables and parameters only)</td></tr><tr><td><code>T?!</code></td><td>both; never <code>T!?</code></td></tr><tr><td><code>T[]</code></td><td>array of <code>T</code></td></tr><tr><td><code>{K: V}</code></td><td>dictionary</td></tr><tr><td><code>(a: A, b: B)</code></td><td>named tuple (at least two fields)</td></tr><tr><td><code>(A, B) -&gt; R</code></td><td>function; <code>(A) -&gt; Null</code>: a function that returns nothing (the arrow is required)</td></tr><tr><td><code>readonly T[]</code>, <code>readonly {K: V}</code>, <code>readonly C</code></td><td>read-only view of an array, a dictionary or an object</td></tr><tr><td><code>Stack[int]</code></td><td>instantiated generic type</td></tr></tbody></table></div>
+<p>Suffixes read from left to right: <code>Player?[]</code> is an array whose cells can be <code>null</code>, <code>Player[]?</code> is "an array, or nothing". For an array of functions or an optional function, put the function in parentheses: <code>((int, int) -&gt; int)[]</code>, <code>(() -&gt; str)?</code>. A changeable array of views: <code>(readonly int[])[]</code>. Parentheses group only a function type or a <code>readonly</code> type: <code>(int)?</code> is refused.</p>
+<h2 id="ref-types-type-aliases">Type aliases</h2>
+<pre class="code" data-lang="mfox"><code>type Transform = (int) -&gt; int;
+type Grid = int[][];</code></pre>
+<p>An alias is <strong>another name</strong> for the same type, not a new type: <code>Transform</code> and <code>(int) -&gt; int</code> are interchangeable. It is used to name a long type or to say its role.</p>
+<h2 id="ref-types-values-and-references">Values and references</h2>
+<ul><li><code>int</code>, <code>float</code>, <code>bool</code>, <code>char</code>, <code>byte</code>, enumerations and tuples are <strong>values</strong>, copied at every assignment.</li><li><code>str</code>, arrays, dictionaries, objects and functions are counted <strong>references</strong>.</li></ul>
+<h2 id="ref-types-conversions">Conversions</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Conversion</th><th>Can it fail?</th></tr></thead><tbody><tr><td><code>float(n)</code>, <code>int(x)</code> (truncates), <code>str(x)</code></td><td>never</td></tr><tr><td><code>int(c)</code>, <code>int(b)</code>, <code>char(b)</code></td><td>never</td></tr><tr><td><code>char(n)</code></td><td>panics outside <code>0..0x10FFFF</code> and on surrogates</td></tr><tr><td><code>byte(n)</code>, <code>byte(c)</code></td><td>panics outside <code>0..255</code></td></tr><tr><td><code>s.to_int()</code>, <code>s.to_float()</code></td><td>returns an <code>int!</code>, <code>float!</code> (<code>ParseError</code>)</td></tr><tr><td><code>f.to_bits()</code>, <code>float.from_bits(n)</code></td><td>never</td></tr></tbody></table></div>
+<ul><li><code>str(byte(65))</code> gives <code>&quot;65&quot;</code> (the number). For the character: <code>str(char(b))</code>.</li><li>An integer literal becomes a <code>byte</code> if the context expects one: <code>b: byte = 200</code>.</li></ul>
+<h2 id="ref-types-default-value">Default value</h2>
+<p>A <code>T?</code> declared without a value is <code>null</code>. Other variables must receive a value before they are read (checked by the compiler).</p>
+<h2 id="ref-types-the-text-of-a-value">The text of a value</h2>
+<p><code>str(x)</code> gives the form of an mfox literal for containers: <code>[1, 2]</code>, <code>{&quot;a&quot;: 1}</code>, <code>(q: 3, r: 1)</code>, with quotes around strings inside a container. Floats are written as in Python: <code>0.1</code>, <code>3.0</code>, <code>1e+16</code>.</p>
+</section>
+<section id="ref-operators" data-group="Reference" data-title="Operators and precedence">
+<h1>Operators and precedence</h1>
+<p>From the strongest to the weakest:</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Level</th><th>Operators</th><th>Associativity</th></tr></thead><tbody><tr><td>1</td><td>call <code>f()</code>, index <code>t[i]</code>, member <code>a.b</code>, <code>a?.b</code></td><td>left</td></tr><tr><td>2</td><td><code>try</code>, unary <code>-</code>, <code>!</code>, <code>~</code></td><td>prefix</td></tr><tr><td>3</td><td><code>*</code> <code>/</code> <code>%</code></td><td>left</td></tr><tr><td>4</td><td><code>+</code> <code>-</code></td><td>left</td></tr><tr><td>5</td><td><code>&lt;&lt;</code> <code>&gt;&gt;</code></td><td>left</td></tr><tr><td>6</td><td><code>&amp;</code></td><td>left</td></tr><tr><td>7</td><td><code>^</code></td><td>left</td></tr><tr><td>8</td><td><code>|</code></td><td>left</td></tr><tr><td>9</td><td><code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code> <code>is</code></td><td>none</td></tr><tr><td>10</td><td><code>==</code> <code>!=</code></td><td>none</td></tr><tr><td>11</td><td><code>&amp;&amp;</code></td><td>left</td></tr><tr><td>12</td><td><code>||</code></td><td>left</td></tr><tr><td>13</td><td><code>??</code></td><td>right</td></tr><tr><td>14</td><td><code>catch</code></td><td>left</td></tr><tr><td>—</td><td><code>if (c) a else b</code></td><td>weakest</td></tr></tbody></table></div>
+<ul><li>"None": <code>a &lt; b &lt; c</code> is refused.</li><li><code>&amp;</code>, <code>^</code> and <code>|</code> come <strong>before</strong> comparisons (as in Python and Rust): <code>b &amp; 0xE0 == 0xC0</code> reads <code>(b &amp; 0xE0) == 0xC0</code>.</li><li>The order of evaluation is <strong>always from left to right</strong>. <code>&amp;&amp;</code> and <code>||</code> stop as soon as the result is known.</li><li>Assignments (<code>=</code>, <code>+=</code>…) are <strong>statements</strong>, not expressions: <code>if (x = 5)</code> is impossible.</li></ul>
+<h2 id="ref-operators-equality">Equality</h2>
+<ul><li>Basic types, <code>str</code>: by value. Objects: by identity, unless the class implements <code>Equatable</code>.</li><li>Arrays, dictionaries (regardless of order), tuples: by contents.</li><li><code>T?</code>: equal if both are <code>null</code>, or if neither is and they are equal.</li><li><code>float</code>: <code>0.1 + 0.2 == 0.3</code> is false (binary rounding); use <code>math.is_close(a, b)</code>. With <code>--strict</code>, <code>==</code> between two floats is refused, except against <code>0.0</code> or <code>math.INF</code>.</li></ul>
+<h2 id="ref-operators-repetition">Repetition</h2>
+<p><code>[0] * 5</code> creates a pre-filled array, <code>&quot;-&quot; * 20</code> repeats a string.</p>
+</section>
+<section id="ref-statements" data-group="Reference" data-title="Statements">
+<h1>Statements</h1>
+<div class="scroll"><table class="stack"><thead><tr><th>Statement</th><th>Form</th></tr></thead><tbody><tr><td>Declaration</td><td><code>x: T = e;</code>, <code>x := e;</code>, <code>a, b := f();</code></td></tr><tr><td>Assignment</td><td><code>x = e;</code>, <code>x += e;</code> (also <code>-=</code>, <code>*=</code>, <code>/=</code>, <code>%=</code>), <code>a, b = (b, a);</code></td></tr><tr><td>Condition</td><td><code>if (c) { … } else if (c2) { … } else { … }</code></td></tr><tr><td>With a declaration</td><td><code>if (x := e) { … }</code>, <code>while (x := e) { … }</code> (<code>e</code> is a <code>T?</code>)</td></tr><tr><td>Loops</td><td><code>while (c) { … }</code>, <code>for (init; c; step) { … }</code>, <code>for (x in t)</code>, <code>for (k, x in t)</code>, <code>for (k in a..b)</code></td></tr><tr><td>Leaving a loop</td><td><code>break;</code>, <code>continue;</code> (no labels)</td></tr><tr><td>Return</td><td><code>return e;</code>, <code>return;</code></td></tr><tr><td>Choice</td><td><code>match (e) { pattern =&gt; branch; … else =&gt; … }</code></td></tr><tr><td>Expression</td><td><code>f(x);</code></td></tr></tbody></table></div>
+<h2 id="ref-statements-rules">Rules</h2>
+<ul><li><strong>Body without braces</strong>: a single simple statement, on the same line or the next one. A next line indented as if it were part of the body is refused (<em>misleading indentation</em>).</li><li><strong><code>return</code></strong>: its value starts on the same line as the word. Every path of a function that returns a value ends with <code>return</code>.</li><li><strong>No shadowing</strong>: a local name cannot reuse the name of an enclosing variable, of an imported module or of a top-level declaration.</li><li><strong>Loop over a collection</strong>: the expression is evaluated once; a new variable at each round; changing the length of the container during the loop panics.</li><li><strong>match</strong>: never falls through from one branch to the next; exhaustive without <code>else</code> for enumerations, <code>bool</code>, <code>T?</code> and <code>sealed</code> classes; <code>else</code> required otherwise.</li></ul>
+</section>
+<section id="ref-classes" data-group="Reference" data-title="Classes: complete rules">
+<h1>Classes: complete rules</h1>
+<h2 id="ref-classes-fields-and-construction">Fields and construction</h2>
+<ul><li>All fields are declared at the top, with their type. <code>self.x = …</code> never creates a field.</li><li>Each field has a default value, or receives a value in <code>__init__</code> on every path.</li><li>Until all fields are filled, <code>__init__</code> can neither call a method on <code>self</code> nor pass <code>self</code> elsewhere.</li><li><code>Name(args)</code> evaluates the arguments, creates the object, applies the default values, then calls <code>__init__</code>.</li><li>A subclass without <code>__init__</code> uses its parent's. A class without <code>__init__</code> is created with <code>Name()</code>.</li></ul>
+<h2 id="ref-classes-methods">Methods</h2>
+<ul><li>Instance method: <code>self</code> first, without a type. Static method: without <code>self</code> (the word <code>static</code> is forbidden in a class).</li><li>All methods are virtual; an override has exactly the same signature. No overloading: one name, one method.</li></ul>
+<h2 id="ref-classes-visibility">Visibility</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Accessible from</th></tr></thead><tbody><tr><td><code>health</code></td><td>everywhere</td></tr><tr><td><code>_health</code></td><td>the class and its subclasses</td></tr><tr><td><code>__health</code></td><td>the class alone</td></tr><tr><td><code>__init__</code> …</td><td>special method</td></tr></tbody></table></div>
+<h2 id="ref-classes-inheritance-and-interfaces">Inheritance and interfaces</h2>
+<ul><li><code>class A(Parent, Interface1, Interface2)</code>: at most one class, first.</li><li>A subclass cannot redeclare a field of its parent.</li><li>Arrays are invariant: a <code>Mage[]</code> is not a <code>Player[]</code> (you could put a <code>Warrior</code> in it). A <strong>view</strong> is covariant: a <code>Mage[]</code> can be passed where a <code>readonly Player[]</code> is expected (likewise for the values of a <code>readonly {K: V}</code>), from a subclass to its parent only.</li><li><code>sealed class</code>: direct subclasses in the same module, no direct instance, exhaustive <code>match</code> possible.</li><li>Interfaces: no fields, public methods, default bodies possible, conformance checked at the declaration. <code>Self</code> means the implementing type.</li></ul>
+<h2 id="ref-classes-generics">Generics</h2>
+<ul><li><code>class Stack[T]</code>, <code>def f[T: Constraint](…)</code>. Constraints: interfaces, combined with <code>+</code>.</li><li>No generic methods and no variance (for now). Interfaces can be generic: <code>interface Mapper[A, B]</code>, <code>Iterable[T]</code> (see <a href="#interfaces">Interfaces</a>).</li><li><code>name[…]</code> is read as type arguments when <code>name</code> is a generic function or class, as indexing otherwise.</li></ul>
+</section>
+<section id="ref-memory" data-group="Reference" data-title="Memory">
+<h1>Memory</h1>
+<h2 id="ref-memory-reference-counting">Reference counting</h2>
+<p>Each <code>str</code>, array, dictionary, object and closure has a counter. The compiler adds and removes references itself; when a counter drops to zero, the object is <strong>freed at once</strong>. There is no <code>free</code> to write, and no garbage-collector pause.</p>
+<h2 id="ref-memory-the-cycle-detector">The cycle detector</h2>
+<p>Two objects that refer to each other (a parent and its child, a lambda stored in a field of the object it captures) would never drop to zero. A <strong>cycle detector</strong> runs from time to time and frees these groups that have become unreachable. The compiler spots the classes that cannot form a cycle: their objects cost the detector nothing.</p>
+<h2 id="ref-memory-what-this-means-in-practice">What this means in practice</h2>
+<ul><li>No leaks, no dangling pointers, no double frees.</li><li>Open files (<code>io.Reader</code>, <code>io.Writer</code>) close when their last reference disappears.</li><li>The cost is low and steady: a few percent of the time, without pauses.</li><li>The environment variables <code>MFOX_COLLECT_ALWAYS=1</code> and <code>MFOX_COLLECT_EVERY=N</code> force runs of the detector, for testing.</li></ul>
+</section>
+<section id="ref-ffi" data-group="Reference" data-title="Calling C">
+<h1>Calling C</h1>
+<p><code>extern def</code> declares a C function, which mfox calls directly:</p>
+<pre class="code" data-lang="mfox"><code>extern def puts(s: cstr) -&gt; i32;
+extern def getenv as c_getenv(name: cstr) -&gt; cstr?;
+
+def main() {
+    puts(&quot;from C&quot;);
+    home := c_getenv(&quot;HOME&quot;) ?? &quot;?&quot;;
+}</code></pre>
+<ul><li><strong>Raw types</strong> (<code>ptr</code>, <code>cstr</code>, <code>i8</code> to <code>i64</code>, <code>u8</code> to <code>u64</code>, <code>usize</code>, <code>f32</code>, <code>f64</code>) are written only in <code>extern</code> declarations, except <code>ptr</code>, which can also be a field or a variable (to keep a C resource in an object).</li><li>At the call, mfox converts: <code>str</code> → <code>cstr</code> (without a copy), <code>int</code> → <code>i32</code>… (panics if the value does not fit), <code>float</code> → <code>f32</code>/<code>f64</code>. On return: <code>cstr</code> → <code>str</code> (a copy).</li><li><code>-&gt; cstr</code> promises a string: a returned <code>NULL</code> panics, as does a text that is not valid UTF-8 (a <code>str</code> always is). If the C function can return <code>NULL</code>, declare <code>-&gt; cstr?</code>.</li><li>A <code>ptr</code> is opaque: you keep it, compare it to <code>null</code>, pass it back to C.</li><li><code>extern def name as local(…)</code> gives the C function another local name.</li><li>The recommended use is to wrap the C code in safe mfox functions, as the standard library does.</li></ul>
+</section>
+<section id="std-prelude" data-group="Standard library" data-title="Prelude (no import)">
+<h1>Prelude</h1>
+<p>These names are available everywhere, without an import.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody><tr><td><code>str(x)</code>, <code>int(x)</code>, <code>float(x)</code>, <code>char(x)</code>, <code>byte(x)</code></td><td>conversions (see <a href="#ref-types">Types</a>)</td></tr><tr><td><code>panic(message)</code></td><td>stops the program (exit code 101)</td></tr><tr><td><code>Error</code></td><td>base class of errors, field <code>message: str</code></td></tr><tr><td><code>ParseError</code></td><td>error of <code>to_int</code>, <code>to_float</code>, <code>from_bytes</code>; field <code>text</code></td></tr><tr><td><code>StrBuilder</code></td><td>build a string piece by piece (<a href="#std-str">details</a>)</td></tr><tr><td><code>Equatable</code>, <code>Hashable</code>, <code>Printable</code>, <code>Comparable</code>, <code>Iterable[T]</code>, <code>Iterator[T]</code>, <code>Sendable</code></td><td>standard interfaces (<a href="#interfaces">details</a>, <a href="#threads">Sendable</a>)</td></tr><tr><td><code>array.generate(n, f)</code></td><td>an array of <code>n</code> cells, cell <code>k</code> being <code>f(k)</code></td></tr><tr><td><code>str.from_bytes(b)</code></td><td>a string made of UTF-8 bytes (<code>str!</code>)</td></tr><tr><td><code>str.from_chars(cs)</code></td><td>a string made of characters</td></tr><tr><td><code>float.from_bits(n)</code></td><td>a float made of its 64 bits</td></tr></tbody></table></div>
+<p>The methods of the basic types are described in <a href="#std-str">str and StrBuilder</a> and <a href="#std-collections">Arrays and dictionaries</a>.</p>
+</section>
+<section id="std-str" data-group="Standard library" data-title="str and StrBuilder">
+<h1>str and StrBuilder</h1>
+<h2 id="std-str-str">str</h2>
+<p>A <code>str</code> is <strong>immutable</strong> UTF-8 text. Positions and lengths are in <strong>bytes</strong>.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Operation</th><th>Result</th></tr></thead><tbody><tr><td><code>s.len</code></td><td>length in bytes</td></tr><tr><td><code>s[i]</code></td><td>byte <code>i</code> (<code>byte</code>); panics out of bounds</td></tr><tr><td><code>s[a..b]</code>, <code>s[a..]</code>, <code>s[..b]</code></td><td>slice of bytes; panics out of bounds or in the middle of a character</td></tr><tr><td><code>a + b</code></td><td>concatenation</td></tr><tr><td><code>s * n</code></td><td><code>s</code> repeated <code>n</code> times</td></tr><tr><td><code>s.find(sub) -&gt; int?</code></td><td>position of the first occurrence</td></tr><tr><td><code>s.contains(sub) -&gt; bool</code></td><td><code>sub</code> appears in <code>s</code></td></tr><tr><td><code>s.starts_with(p)</code>, <code>s.ends_with(p)</code></td><td><code>bool</code></td></tr><tr><td><code>s.trim()</code></td><td>without the ASCII spaces at the start and the end</td></tr><tr><td><code>s.replace(old, new)</code></td><td>every occurrence replaced</td></tr><tr><td><code>s.split(sep) -&gt; str[]</code></td><td><code>&quot;a,b,,c&quot;.split(&quot;,&quot;)</code> gives <code>[&quot;a&quot;, &quot;b&quot;, &quot;&quot;, &quot;c&quot;]</code></td></tr><tr><td><code>sep.join(t)</code></td><td><code>&quot;, &quot;.join([&quot;a&quot;, &quot;b&quot;])</code> gives <code>&quot;a, b&quot;</code></td></tr><tr><td><code>s.lines() -&gt; str[]</code></td><td>splits on <code>\n</code> and <code>\r\n</code></td></tr><tr><td><code>s.lower()</code>, <code>s.upper()</code></td><td>lower case, upper case, Unicode</td></tr><tr><td><code>s.to_int() -&gt; int!</code>, <code>s.to_float() -&gt; float!</code></td><td>conversion; <code>ParseError</code> if the text does not fit</td></tr><tr><td><code>s.chars() -&gt; char[]</code></td><td>the characters; <code>s.chars().len</code> counts them</td></tr><tr><td><code>str.from_chars(cs) -&gt; str</code></td><td>the reverse: a string made of characters</td></tr><tr><td><code>s.bytes() -&gt; byte[]</code></td><td>the bytes</td></tr><tr><td><code>str.from_bytes(b) -&gt; str!</code></td><td>the reverse; <code>ParseError</code> if it is not valid UTF-8</td></tr><tr><td><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></td><td>byte by byte order (<code>&quot;Z&quot; &lt; &quot;a&quot;</code>)</td></tr></tbody></table></div>
+<ul><li><code>to_int</code> accepts a sign then decimal digits, without spaces or <code>_</code>. <code>to_float</code> accepts <code>1.5</code>, <code>.5</code>, <code>1e-3</code>, but neither <code>inf</code> nor <code>nan</code>.</li><li>A string is not looped over directly with <code>for</code>: <code>for (c in s.chars())</code> or <code>for (b in s.bytes())</code>, both without a copy.</li></ul>
+<h2 id="std-str-strbuilder">StrBuilder</h2>
+<pre class="code" data-lang="mfox"><code>b := StrBuilder();                     // or StrBuilder.with_capacity(256)
+b.add(&quot;x = &quot;);
+b.add(42);                             // everything str(x) accepts
+b.add_line(&quot;&quot;);                        // add, then a line break
+n := b.len;                            // in bytes
+text := str(b);                        // the string built; b can still be used
+b.clear();                             // empties it, keeping the memory</code></pre>
+<ul><li>A <code>StrBuilder</code> is <code>Printable</code>: pass it as it is to <code>f&quot;{b}&quot;</code>, <code>other.add(b)</code> or <code>w.print(b)</code>.</li><li><code>b.add(x)</code> writes numbers directly, without an intermediate string.</li></ul>
+</section>
+<section id="std-collections" data-group="Standard library" data-title="Arrays and dictionaries">
+<h1>Arrays and dictionaries</h1>
+<h2 id="std-collections-arrays-t">Arrays: T[]</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Operation</th><th>Result</th></tr></thead><tbody><tr><td><code>t.len</code></td><td>number of cells</td></tr><tr><td><code>t[i]</code>, <code>t[i] = x</code></td><td>read, write; panics out of bounds</td></tr><tr><td><code>t[a..b]</code>, <code>t[a..]</code>, <code>t[..b]</code></td><td>slice (a copy)</td></tr><tr><td><code>t.push(x)</code></td><td>adds at the end</td></tr><tr><td><code>t.pop() -&gt; T</code></td><td>removes and returns the last cell; panics if empty</td></tr><tr><td><code>t.insert(i, x)</code></td><td>inserts at position <code>i</code> (from 0 to <code>len</code>)</td></tr><tr><td><code>t.remove(i) -&gt; T</code></td><td>removes cell <code>i</code>, keeping the order</td></tr><tr><td><code>t.clear()</code></td><td>empties the array</td></tr><tr><td><code>t.extend(u)</code></td><td>adds the cells of <code>u</code></td></tr><tr><td><code>t.sort(less)</code></td><td>stable sort; <code>less(a, b)</code> says whether <code>a</code> comes before <code>b</code></td></tr><tr><td><code>t.sort()</code></td><td>ascending sort, if <code>T</code> is <code>Comparable</code></td></tr><tr><td><code>t.reverse()</code></td><td>reverses the order, in place</td></tr><tr><td><code>t.contains(x) -&gt; bool</code>, <code>t.find(x) -&gt; int?</code></td><td>search, with the cells' <code>==</code></td></tr><tr><td><code>t + u</code></td><td>a new array</td></tr><tr><td><code>[x] * n</code></td><td><code>n</code> copies of <code>x</code></td></tr><tr><td><code>array.generate(n, f)</code></td><td>cell <code>k</code> is <code>f(k)</code></td></tr><tr><td><code>==</code>, <code>!=</code></td><td>comparison of the contents</td></tr></tbody></table></div>
+<h2 id="std-collections-dictionaries-k-v">Dictionaries: {K: V}</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Operation</th><th>Result</th></tr></thead><tbody><tr><td><code>d[k]</code></td><td>the value; panics if the key is missing (the message shows it)</td></tr><tr><td><code>d[k] = v</code></td><td>adds or replaces</td></tr><tr><td><code>d.get(k) -&gt; V?</code></td><td>the value, or <code>null</code></td></tr><tr><td><code>d.contains(k) -&gt; bool</code></td><td>the key is present</td></tr><tr><td><code>d.remove(k) -&gt; bool</code></td><td>removes; <code>true</code> if the key was there</td></tr><tr><td><code>d.len</code></td><td>number of keys</td></tr><tr><td><code>d.keys() -&gt; K[]</code></td><td>the keys, in insertion order</td></tr><tr><td><code>for (k, v in d)</code></td><td>loop in insertion order</td></tr><tr><td><code>==</code>, <code>!=</code></td><td>same contents, regardless of order</td></tr></tbody></table></div>
+<p>An empty literal needs a type: <code>d: {str: int} = {};</code>.</p>
+</section>
+<section id="std-io" data-group="Standard library" data-title="io">
+<h1>io</h1>
+<p><code>import io;</code></p>
+<h2 id="std-io-terminal-and-whole-files">Terminal and whole files</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Function</th><th>Role</th></tr></thead><tbody><tr><td><code>io.print(x)</code></td><td>writes <code>x</code> (everything <code>str(x)</code> accepts, except a <code>T?</code> or a <code>T!</code>) then a line break on standard output</td></tr><tr><td><code>io.write(x)</code></td><td>writes <code>x</code> without a line break</td></tr><tr><td><code>io.eprint(x)</code></td><td>writes <code>x</code> on standard error</td></tr><tr><td><code>io.read_line() -&gt; str?!</code></td><td>a line of standard input, <code>null</code> at the end; an error if it is not valid UTF-8</td></tr><tr><td><code>io.read_file(path) -&gt; str!</code></td><td>the whole file, checked</td></tr><tr><td><code>io.read_bytes(path) -&gt; byte[]!</code></td><td>all the bytes, unchecked</td></tr><tr><td><code>io.write_file(path, text) -&gt; Null!</code></td><td>creates or replaces the file</td></tr><tr><td><code>io.write_bytes(path, bytes) -&gt; Null!</code></td><td>creates or replaces, with bytes</td></tr><tr><td><code>io.append_file(path, text) -&gt; Null!</code></td><td>adds at the end (creates it if needed)</td></tr></tbody></table></div>
+<h2 id="std-io-open-files-io-reader-and-io-writer">Open files: io.Reader and io.Writer</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Function or method</th><th>Role</th></tr></thead><tbody><tr><td><code>io.open_read(path) -&gt; io.Reader!</code></td><td>opens for reading (a folder is refused)</td></tr><tr><td><code>io.open_write(path) -&gt; io.Writer!</code></td><td>creates or empties the file</td></tr><tr><td><code>io.open_append(path) -&gt; io.Writer!</code></td><td>writes at the end (creates it if needed)</td></tr><tr><td><code>for (line in r)</code></td><td>each line, without its line break, as a <code>str!</code>: a badly encoded line gives its error and the loop goes on; a read error is given once, then the loop stops</td></tr><tr><td><code>r.read_line() -&gt; str?!</code></td><td>a line, <code>null</code> at the end</td></tr><tr><td><code>r.read_all() -&gt; str!</code></td><td>all the rest</td></tr><tr><td><code>r.read_bytes(max) -&gt; byte[]?!</code></td><td>at most <code>max</code> bytes; <code>null</code> at the end</td></tr><tr><td><code>w.write_bytes(bytes)</code></td><td>writes bytes as they are</td></tr><tr><td><code>w.write(x)</code>, <code>w.print(x)</code></td><td>writes <code>x</code> (everything <code>str(x)</code> accepts), without or with a line break</td></tr><tr><td><code>w.flush() -&gt; Null!</code></td><td>empties the buffer; returns the first write error</td></tr><tr><td><code>r.close()</code>, <code>w.close() -&gt; Null!</code></td><td>closes; returns the first error</td></tr><tr><td><code>io.stdin()</code>, <code>io.stdout()</code>, <code>io.stderr()</code></td><td>the standard streams as a <code>Reader</code> and <code>Writer</code></td></tr></tbody></table></div>
+<ul><li><strong>Automatic close</strong> when the last reference disappears. If it fails, the program panics, showing the line where the file was opened.</li><li><strong>Write errors</strong>: <code>write</code> and <code>print</code> return nothing; the first error is kept and returned by <code>flush()</code> or <code>close()</code>.</li><li>Using a closed file panics; closing twice does nothing.</li><li><code>io.stdout()</code> is for writing a function that writes either to the screen or to a file: <code>def report(w: io.Writer)</code>.</li></ul>
+<h2 id="std-io-errors">Errors</h2>
+<p><code>io.FileError</code>: fields <code>path</code>, <code>kind</code> (<code>io.FileProblem.NotFound</code>, <code>PermissionDenied</code>, <code>AlreadyExists</code>, <code>NotADirectory</code>, <code>IsADirectory</code>, <code>NotEmpty</code>, <code>InvalidUtf8</code>, <code>Other</code>) and <code>line: int?</code> (the line of a badly encoded text, otherwise <code>null</code>). <code>io.FileProblem</code> is an <strong>open</strong> enumeration: a <code>match</code> on it always has an <code>else</code>.</p>
+<ul><li>An <code>io.Reader</code> is not an <code>Iterable[str]</code>: its lines can fail. A function that wants lines takes an <code>io.Reader</code>, or the whole text (<code>(try r.read_all()).lines()</code>).</li></ul>
+</section>
+<section id="std-os" data-group="Standard library" data-title="os">
+<h1>os</h1>
+<p><code>import os;</code></p>
+<div class="scroll"><table class="stack"><thead><tr><th>Function</th><th>Role</th></tr></thead><tbody><tr><td><code>os.exists(path) -&gt; bool</code></td><td>the file or folder exists</td></tr><tr><td><code>os.is_dir(path)</code>, <code>os.is_file(path)</code></td><td><code>bool</code></td></tr><tr><td><code>os.list_dir(path) -&gt; str[]!</code></td><td>the names, sorted (without <code>.</code> and <code>..</code>)</td></tr><tr><td><code>os.make_dir(path) -&gt; Null!</code></td><td>creates the folder and its parents; nothing if already there</td></tr><tr><td><code>os.remove(path) -&gt; Null!</code></td><td>removes a file or an empty folder (<code>NotEmpty</code> otherwise)</td></tr><tr><td><code>os.rename(from, to) -&gt; Null!</code></td><td>renames or moves; <strong>replaces</strong> the destination</td></tr><tr><td><code>os.args() -&gt; str[]</code></td><td>the program's arguments (<code>[0]</code>: its name); an invalid byte becomes <code>&#x27;\u{fffd}&#x27;</code></td></tr><tr><td><code>os.get_env(name) -&gt; str?</code></td><td>environment variable; an invalid byte becomes <code>&#x27;\u{fffd}&#x27;</code></td></tr><tr><td><code>os.real_path(path) -&gt; str!</code></td><td>absolute path, without <code>.</code>, <code>..</code> or links; <code>FileError</code> if it does not exist</td></tr><tr><td><code>os.temp_dir() -&gt; str</code></td><td>temporary folder</td></tr><tr><td><code>os.make_temp_dir() -&gt; str!</code></td><td>creates a private temporary folder</td></tr><tr><td><code>os.run(argv) -&gt; int!</code></td><td>runs <code>argv[0]</code> (without a shell) and returns its exit code</td></tr><tr><td><code>os.run_as(program, argv) -&gt; int!</code></td><td>the same, <code>argv[0]</code> becomes the name seen by the program</td></tr></tbody></table></div>
+<ul><li><strong>Saving a file safely</strong>: write <code>config.tmp</code>, then <code>os.rename(&quot;config.tmp&quot;, &quot;config&quot;)</code>. If the program stops in the middle, the old file stays intact.</li><li><code>os.rename</code> to another disk fails (it does not copy).</li><li>Errors are <code>io.FileError</code> values (and <code>os.RunError</code> for <code>run</code>).</li></ul>
+</section>
+<section id="std-math" data-group="Standard library" data-title="math">
+<h1>math</h1>
+<p><code>import math;</code></p>
+<div class="scroll"><table class="stack"><thead><tr><th>Function</th><th>Role</th></tr></thead><tbody><tr><td><code>math.max(a, b)</code>, <code>math.min(a, b)</code></td><td>for <code>int</code>, <code>float</code> and <code>Comparable</code> types; on a tie, the first</td></tr><tr><td><code>math.abs(x)</code></td><td><code>int</code> or <code>float</code></td></tr><tr><td><code>math.floor(x)</code>, <code>math.ceil(x)</code>, <code>math.round(x)</code></td><td>rounding of a <code>float</code> <strong>to an <code>int</code></strong>; <code>round(2.5)</code> gives <code>3</code></td></tr><tr><td><code>math.sqrt</code>, <code>math.pow</code>, <code>math.exp</code>, <code>math.log</code>, <code>math.log10</code></td><td><code>float</code></td></tr><tr><td><code>math.sin</code>, <code>math.cos</code>, <code>math.tan</code>, <code>math.atan2</code>, <code>math.hypot</code></td><td><code>float</code></td></tr><tr><td><code>math.is_nan(x)</code></td><td><code>x</code> is NaN</td></tr><tr><td><code>math.is_close(a, b)</code></td><td>equal up to a tiny difference</td></tr><tr><td><code>math.PI</code>, <code>math.E</code>, <code>math.INF</code>, <code>math.NAN</code></td><td>constants</td></tr><tr><td><code>math.INT_MIN</code>, <code>math.INT_MAX</code></td><td>bounds of an <code>int</code></td></tr></tbody></table></div>
+<pre class="code" data-lang="mfox"><code>import io;
+import math;
+
+def main() {
+    io.print(math.round(2.5));
+    io.print(math.round(-2.5));
+    io.print(math.max(3, 9));
+    io.print(math.max(&quot;pear&quot;, &quot;apple&quot;));
+    io.print(f&quot;{math.sqrt(2.0):.4}&quot;);
+    io.print(0.1 + 0.2 == 0.3);
+    io.print(math.is_close(0.1 + 0.2, 0.3));
+}</code></pre>
+<pre class="out" data-l="Output"><code>3
+-3
+9
+pear
+1.4142
+false
+true</code></pre>
+<ul><li><code>floor</code>, <code>ceil</code> and <code>round</code> panic on NaN or on a number too large for an <code>int</code>.</li><li>On floats, <code>max</code> and <code>min</code> ignore a NaN.</li><li>These functions exist for each type: they cannot be used as values (<code>f := math.max</code> is refused; write <code>def(a: int, b: int) =&gt; math.max(a, b)</code>).</li></ul>
+</section>
+<section id="std-time" data-group="Standard library" data-title="time">
+<h1>time</h1>
+<p><code>import time;</code> Durations are in <strong>seconds</strong> (<code>float</code>).</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Function</th><th>Role</th></tr></thead><tbody><tr><td><code>time.now() -&gt; float</code></td><td>seconds since January 1st, 1970</td></tr><tr><td><code>time.elapsed() -&gt; float</code></td><td>seconds since the program started (monotonic clock)</td></tr><tr><td><code>time.sleep(seconds)</code></td><td>waits; 0 or less returns at once</td></tr></tbody></table></div>
+<pre class="code" data-lang="mfox"><code>start := time.elapsed();
+work();
+io.print(f&quot;{time.elapsed() - start:.3} s&quot;);
+time.sleep(0.5);</code></pre>
+<p>Dates (calendar, time zones) will come later.</p>
+</section>
+<section id="std-random" data-group="Standard library" data-title="random">
+<h1>random</h1>
+<p><code>import random;</code></p>
+<div class="scroll"><table class="stack"><thead><tr><th>Function</th><th>Role</th></tr></thead><tbody><tr><td><code>random.int_between(a, b) -&gt; int</code></td><td>an integer from <code>a</code> to <code>b</code>, <strong>both included</strong></td></tr><tr><td><code>random.float_between(a, b) -&gt; float</code></td><td>a number from <code>a</code> to <code>b</code> (<code>b</code> never reached)</td></tr><tr><td><code>random.chance(p) -&gt; bool</code></td><td>true with probability <code>p</code> (between 0 and 1)</td></tr><tr><td><code>random.choice(t)</code></td><td>an element at random; panics if <code>t</code> is empty</td></tr><tr><td><code>random.shuffle(t)</code></td><td>shuffles in place</td></tr><tr><td><code>random.seed(n)</code></td><td>replays exactly the same draws</td></tr></tbody></table></div>
+<pre class="code" data-lang="mfox"><code>import io;
+import random;
+
+def main() {
+    random.seed(42);
+    a := random.int_between(1, 6);
+    random.seed(42);
+    b := random.int_between(1, 6);
+    io.print(a == b);                    // same seed, same draw
+    die := random.int_between(1, 6);
+    io.print(die &gt;= 1 &amp;&amp; die &lt;= 6);
+}</code></pre>
+<pre class="out" data-l="Output"><code>true
+true</code></pre>
+<ul><li><strong>Promise</strong>: after <code>random.seed(n)</code>, the draws are the same from one version of mfox to the next. A game world generated from a seed stays identical.</li><li>Reversed bounds or a probability outside [0, 1] panic: they are bugs.</li><li>⚠️ This generator is <strong>not</strong> meant for security (passwords, tokens).</li></ul>
+</section>
+<section id="std-json" data-group="Standard library" data-title="json">
+<h1>json</h1>
+<p><code>import json;</code> Reads a JSON text into a tree of values, and writes it.</p>
+<pre class="code" data-lang="mfox"><code>import io;
+import json;
+
+def main() -&gt; Null! {
+    text := &quot;&quot;&quot;
+        {
+          &quot;name&quot;: &quot;Zoé&quot;,
+          &quot;server&quot;: {&quot;host&quot;: &quot;localhost&quot;, &quot;port&quot;: 8080},
+          &quot;scores&quot;: [12, 7.5, 9007199254740993]
+        }
+        &quot;&quot;&quot;;
+    cfg := try json.parse(text);
+    port := cfg.get(&quot;server&quot;)?.get(&quot;port&quot;)?.as_int() ?? 80;
+    io.print(f&quot;port {port}, name {cfg.get(&quot;name&quot;)?.as_str() ?? &quot;?&quot;}&quot;);
+
+    for (k in 0..3) {
+        match (cfg.get(&quot;scores&quot;)?.at(k) ?? json.JNull()) {
+            is json.JInt =&gt; io.print(f&quot;  exact integer {k}&quot;);
+            is json.JFloat =&gt; io.print(f&quot;  floating-point number {k}&quot;);
+            is json.JNull, is json.JBool, is json.JStr, is json.JArr, is json.JObj =&gt; io.print(&quot;  other&quot;);
+        }
+    }
+
+    out := json.JObj({&quot;ok&quot;: json.JBool(true), &quot;total&quot;: json.JInt(3)});
+    io.print(json.write(out));
+    io.print(json.pretty(out));
+
+    r := json.parse(&quot;{\&quot;a\&quot;: 1, \&quot;a\&quot;: 2}&quot;);
+    if (r is json.JsonError) io.print(f&quot;refused: {r.message}&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>port 8080, name Zoé
+  exact integer 0
+  floating-point number 1
+  exact integer 2
+{&quot;ok&quot;:true,&quot;total&quot;:3}
+{
+  &quot;ok&quot;: true,
+  &quot;total&quot;: 3
+}
+refused: duplicate key &quot;a&quot; (line 1, column 10)</code></pre>
+<h2 id="std-json-the-values">The values</h2>
+<p><code>json.Json</code> is a <code>sealed</code> class; a <code>match</code> on its subclasses checks that no case is forgotten.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Class</th><th>Contents</th></tr></thead><tbody><tr><td><code>JNull()</code></td><td><code>null</code></td></tr><tr><td><code>JBool(value)</code></td><td><code>true</code>, <code>false</code></td></tr><tr><td><code>JInt(value)</code></td><td>a number written without <code>.</code> or exponent, that fits in an <code>int</code></td></tr><tr><td><code>JFloat(value)</code></td><td>any other number: <code>1.0</code>, <code>1e3</code>, an integer too large for an <code>int</code></td></tr><tr><td><code>JStr(value)</code></td><td>a string</td></tr><tr><td><code>JArr(items)</code></td><td>an array, <code>items: Json[]</code></td></tr><tr><td><code>JObj(fields)</code></td><td>an object, <code>fields: {str: Json}</code>; the keys keep their order</td></tr></tbody></table></div>
+<ul><li><code>Json</code> is <code>Printable</code> (<code>f&quot;{v}&quot;</code> gives the compact form) and <code>Equatable</code>: equality is deep, regardless of the order of the keys, and <code>JInt(1)</code> is not equal to <code>JFloat(1.0)</code>.</li><li><code>JArr</code> and <code>JObj</code> can be changed (<code>items.push(…)</code>, <code>fields[&quot;k&quot;] = …</code>).</li><li>These classes cannot be extended outside <code>json</code>: to add data to a value, keep it in a field of your own class.</li></ul>
+<h2 id="std-json-reading-and-writing">Reading and writing</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Function</th><th>Role</th></tr></thead><tbody><tr><td><code>json.parse(text) -&gt; Json!</code></td><td>one value, with blanks around it; a leading BOM is skipped</td></tr><tr><td><code>json.write(v) -&gt; str</code></td><td>compact form</td></tr><tr><td><code>json.pretty(v) -&gt; str</code></td><td>form indented by 2 spaces, keys in their order</td></tr></tbody></table></div>
+<p><code>json.parse</code> refuses, with a <code>json.JsonError</code> (a subclass of <code>ParseError</code>, fields <code>line</code> and <code>column</code>, columns in characters from 1):</p>
+<ul><li>a duplicate key (<code>duplicate key &quot;port&quot;</code>): two readers that would not keep the same value are a known security hole;</li><li>more than 512 levels of nesting;</li><li>invalid UTF-8, a lone surrogate (<code>\ud800</code>), a number too large for a <code>float</code>.</li></ul>
+<p><code>json.write</code> and <code>json.pretty</code> <strong>panic</strong> on a program bug: a NaN or infinite <code>float</code>, more than 512 levels (an array that contains itself).</p>
+<p>⚠️ An integer too large for an <code>int</code> (<code>18446744073709551615</code>) becomes a <code>JFloat</code>, so it is rounded.</p>
+<h2 id="std-json-reading-helpers">Reading helpers</h2>
+<p>They return <code>null</code> when the value is not of the requested kind, so you can chain them with <code>?.</code> and end with <code>??</code>:</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Method</th><th>Gives a value for</th></tr></thead><tbody><tr><td><code>v.get(key) -&gt; Json?</code></td><td>a <code>JObj</code> that has this key</td></tr><tr><td><code>v.at(i) -&gt; Json?</code></td><td>a <code>JArr</code>, <code>i</code> within bounds</td></tr><tr><td><code>v.as_str() -&gt; str?</code></td><td>a <code>JStr</code></td></tr><tr><td><code>v.as_int() -&gt; int?</code></td><td>a <code>JInt</code> only: <code>8080.0</code> gives <code>null</code> (no hidden truncation)</td></tr><tr><td><code>v.as_float() -&gt; float?</code></td><td>a <code>JFloat</code> or a <code>JInt</code></td></tr><tr><td><code>v.as_bool() -&gt; bool?</code></td><td>a <code>JBool</code></td></tr></tbody></table></div>
+<pre class="code" data-lang="mfox"><code>port := cfg.get(&quot;server&quot;)?.get(&quot;port&quot;)?.as_int() ?? 8080;</code></pre>
+</section>
+<section id="std-net" data-group="Standard library" data-title="net">
+<h1>net</h1>
+<p><code>import net;</code> TCP connections: a client connects with <code>net.connect</code>, a server listens with <code>net.listen</code>, then <code>serve</code> handles each connection in a thread of its own (see <a href="#threads">Threads and channels</a>).</p>
+<p>This program is both a server, which doubles the numbers it is sent, and its client, started in another thread:</p>
+<pre class="code" data-lang="mfox"><code>import io;
+import net;
+import thread;
+
+def client(server: net.Listener, port: int) -&gt; Null! {
+    c := try net.connect(&quot;localhost&quot;, port);
+    c.set_timeout(5.0);
+    for (n in [&quot;4&quot;, &quot;21&quot;]) {
+        c.print(n);                          // buffered, sent before the read
+        io.print(f&quot;{n} -&gt; {try c.read_line() ?? &quot;?&quot;}&quot;);
+    }
+    try c.close();
+    server.close();                          // serve returns
+}
+
+def main() {
+    server := net.listen(&quot;localhost&quot;, 0) catch panic;   // port 0: chosen by the system
+    port := server.port();
+    t := thread.start(def() -&gt; Null! { try client(server, port); });
+    server.serve(def(c: net.Conn) -&gt; Null! {
+        c.set_timeout(10.0);                 // a silent client does not keep its thread
+        for (line in c) {
+            l := try line;                   // each line can be an error
+            n := try l.to_int();
+            c.print(n * 2);
+        }
+    });
+    t.join() catch panic;
+    io.print(&quot;server stopped&quot;);
+}</code></pre>
+<pre class="out" data-l="Output"><code>4 -&gt; 8
+21 -&gt; 42
+server stopped</code></pre>
+<h2 id="std-net-connecting-and-listening">Connecting and listening</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Function</th><th>Role</th></tr></thead><tbody><tr><td><code>net.connect(host, port) -&gt; net.Conn!</code></td><td>connects to a name or an IPv4 or IPv6 address: the first of its addresses that accepts, within 30 seconds at most</td></tr><tr><td><code>net.listen(host, port) -&gt; net.Listener!</code></td><td>listens on <code>host</code> and <code>port</code></td></tr><tr><td><code>l.port() -&gt; int</code></td><td>the port listened on (the one chosen by the system for port <code>0</code>)</td></tr><tr><td><code>l.serve(def(c: net.Conn) { … })</code></td><td>runs the lambda for each connection, each in its own thread; returns when the server is closed and all its connections are over</td></tr><tr><td><code>l.close()</code></td><td>stops the server: a new connection is refused at once, the open ones go on</td></tr></tbody></table></div>
+<p>The host of <code>listen</code> is always written out, so that a server is never open to the network unless you wrote it:</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Host</th><th>Who can connect</th></tr></thead><tbody><tr><td><code>&quot;localhost&quot;</code></td><td>this computer only (<code>127.0.0.1</code> and <code>::1</code>, on the same port)</td></tr><tr><td><code>&quot;0.0.0.0&quot;</code></td><td>the whole network, over IPv4</td></tr><tr><td><code>&quot;::&quot;</code></td><td>the whole network</td></tr></tbody></table></div>
+<p>The lambda of <code>serve</code> follows the rules of <code>thread.start</code>: each capture is <code>Sendable</code> and copied <strong>for each connection</strong>, and a global variable is refused. A <code>net.Listener</code> is <code>Sendable</code>: its copy is the same server, so it can be closed from another thread. A <code>net.Conn</code> is not: it stays in its thread.</p>
+<h2 id="std-net-reading-and-writing">Reading and writing</h2>
+<p>A <code>net.Conn</code> is read like an <code>io.Reader</code> and written like an <code>io.Writer</code>:</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Method</th><th>Role</th></tr></thead><tbody><tr><td><code>for (line in c)</code></td><td>its lines, until the other side closes, as <code>str!</code> values (see <a href="#files">Files</a>)</td></tr><tr><td><code>c.read_line() -&gt; str?!</code></td><td>a line, without its <code>\n</code> (or <code>\r\n</code>); <code>null</code> when the other side has closed</td></tr><tr><td><code>c.read_all() -&gt; str!</code></td><td>all the rest, until it closes</td></tr><tr><td><code>c.read_bytes(max) -&gt; byte[]?!</code></td><td>at most <code>max</code> bytes, as soon as some arrive; <code>null</code> at the end</td></tr><tr><td><code>c.write(x)</code>, <code>c.print(x)</code></td><td>writes <code>x</code> (with a <code>\n</code> for <code>print</code>) into the buffer</td></tr><tr><td><code>c.write_bytes(bytes)</code></td><td>writes bytes as they are (a <code>readonly byte[]</code>)</td></tr><tr><td><code>c.flush() -&gt; Null!</code></td><td>sends the buffer</td></tr><tr><td><code>c.set_timeout(seconds)</code></td><td>each read and each write waits at most this long, then fails with <code>timed out</code>; <code>0</code> (the default): no limit</td></tr><tr><td><code>c.remote() -&gt; str</code></td><td>the address of the other side: <code>&quot;1.2.3.4:5678&quot;</code>, <code>&quot;[::1]:5678&quot;</code></td></tr><tr><td><code>c.close() -&gt; Null!</code></td><td>sends the buffer, closes, and returns the kept error; a second <code>close</code> does nothing</td></tr></tbody></table></div>
+<ul><li>The write buffer is sent <strong>before each read</strong>: a question written then an answer read work without <code>flush</code>.</li><li>Text is a <code>str</code>, binary data a <code>byte[]</code>: a <code>str</code> is always valid UTF-8, and a badly encoded line gives an error for that line (<code>1.2.3.4:5678: line 12: invalid UTF-8 at byte 5</code>), without touching the connection.</li><li>⚠️ There is no default timeout. A server should always call <code>c.set_timeout(…)</code>: without it, a client that says nothing keeps its thread forever.</li></ul>
+<h2 id="std-net-errors">Errors</h2>
+<p>The first error of a connection (read, write, timeout, the other side cutting off) is <strong>kept</strong>: <code>for (line in c)</code> stops there, the reads that follow return it, and <code>close()</code> returns it if it was never read. What happens next depends on who owns the connection:</p>
+<ul><li><strong>A <code>net.Conn</code> from <code>net.connect</code></strong> belongs to the program. An error never read <strong>panics</strong> when it is freed, at the place of the <code>connect</code>:</li></ul>
+<p>``<code> prog.mfox:12:10: panic: this connection had an error that was never read (read it with close): [::1]:41234: timed out </code>``</p>
+<ul><li><strong>A <code>net.Conn</code> from <code>serve</code></strong> belongs to <code>serve</code>, which closes it when the lambda is done. The lambda can return <code>Null!</code> to use <code>try</code>. An error never read, or returned by the lambda, is <strong>written on stderr</strong> with the client's address, then the server goes on: a client never brings the server down.</li></ul>
+<p>``<code> net: 127.0.0.1:41236: timed out net: 127.0.0.1:41240: the peer closed the connection net: 127.0.0.1:41244: &quot;x&quot; is not an int </code>``</p>
+<p>A <strong>panic</strong> in the lambda is still a program bug: as in any thread, it stops the whole program, naming the place of the <code>serve</code>.</p>
+<p>The errors of <code>connect</code> and <code>listen</code> are ordinary <code>Error</code> values: <code>localhost:1: connection refused</code>, <code>address already in use</code>, a port outside <code>0</code> to <code>65535</code>, an empty host.</p>
+<p>Planned for later: UDP, signals (stopping a server cleanly with Ctrl+C), kinds of network errors to test with <code>is</code>, limits for a server (number of connections).</p>
+</section>
+<section id="tools" data-group="Tools" data-title="The mfox command">
+<h1>The mfox command</h1>
+<div class="scroll"><table class="stack"><thead><tr><th>Command</th><th>Role</th></tr></thead><tbody><tr><td><code>mfox run f.mfox</code></td><td>compiles and runs (<code>-- a b</code> passes arguments to the program)</td></tr><tr><td><code>mfox build f.mfox</code></td><td>produces an executable (<code>-o name</code> to name it)</td></tr><tr><td><code>mfox check f.mfox</code></td><td>checks without producing anything</td></tr><tr><td><code>mfox doc [topic]</code></td><td>opens this documentation: <code>mfox doc json</code>, <code>mfox doc threads</code>, <code>mfox doc catch panic</code> (search); <code>--list</code> gives the pages, <code>--url</code> prints the address; <code>--lang fr</code> for the French version</td></tr><tr><td><code>mfox --version</code></td><td>the version</td></tr></tbody></table></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Option</th><th>Role</th></tr></thead><tbody><tr><td><code>--strict</code></td><td>warnings become errors</td></tr><tr><td><code>--root &lt;folder&gt;</code></td><td>root of the project for imports</td></tr><tr><td><code>--emit-ll</code></td><td>keeps the LLVM code produced</td></tr><tr><td><code>--errors</code> (with <code>check</code>)</td><td>the list of possible errors of each function</td></tr><tr><td><code>--json</code> (with <code>check</code>)</td><td>diagnostics and error lists in JSON Lines, for tools</td></tr><tr><td><code>--allow-ignored-errors</code></td><td>prototyping only: ignored errors no longer panic</td></tr></tbody></table></div>
+<h2 id="tools-environment-variables">Environment variables</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Variable</th><th>Role</th></tr></thead><tbody><tr><td><code>MFOX_LIB</code></td><td>folder of the standard library</td></tr><tr><td><code>MFOX_CLANG</code></td><td>the clang to use</td></tr><tr><td><code>MFOX_RUNTIME</code></td><td>the runtime to link</td></tr></tbody></table></div>
+<h2 id="tools-exit-codes-of-a-program">Exit codes of a program</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><td>what <code>main</code> returns</td><td>normal end (0 without a return value)</td></tr><tr><td>1</td><td><code>main</code> returned an unhandled error</td></tr><tr><td>101</td><td>panic</td></tr></tbody></table></div>
+</section>
+<section id="vscode" data-group="Tools" data-title="VS Code extension">
+<h1>VS Code extension</h1>
+<p>The <strong>mfox</strong> extension for Visual Studio Code is installed from the Extensions view (search for "mfox"), from the VS Code Marketplace or from Open VSX. It needs mfox itself to be installed. It provides:</p>
+<ul><li><strong>syntax highlighting</strong>, including the inside of <code>f&quot;…&quot;</code>, multiline strings <code>&quot;&quot;&quot;…&quot;&quot;&quot;</code> and <code>\u{…}</code> escapes;</li><li><strong>compiler errors</strong> underlined as you type (it runs <code>mfox check --json</code>);</li><li><strong>hovers</strong>: the signature of a function, the type of a variable, a link to the page of this documentation for keywords and types, and for a function that returns a <code>T!</code>, the list of errors it can produce;</li><li>the <strong>outline</strong> of the file (classes, functions, methods) and snippets (<code>match</code>, <code>forin</code>, <code>lambda</code>…);</li><li>the command <em>mfox: Open the documentation</em>, which runs <code>mfox doc</code>;</li><li>a summary of mfox and this documentation for <strong>Copilot</strong>, so that it does not write Python in a <code>.mfox</code> file.</li></ul>
+<p>The setting <code>mfox.compiler.path</code> gives the compiler (by default, <code>mfox</code> from the <code>PATH</code>); <code>mfox.compiler.strict</code> turns on <code>--strict</code>; <code>mfox.doc.language</code> chooses the language of the documentation (<code>en</code> or <code>fr</code>).</p>
+</section>
+<section id="stability" data-group="Tools" data-title="What 1.0 promises">
+<h1>What 1.0 promises</h1>
+<p>From 1.0 on, mfox follows one rule: <strong>a program that compiles with a 1.x version compiles with every later 1.x version, and keeps the same meaning.</strong> Changes are made by <strong>additions</strong>. A change that would break code waits for an announced 2.0.</p>
+<h2 id="stability-what-is-promised">What is promised</h2>
+<ul><li><strong>Your code.</strong> A program accepted by 1.0 compiles with any 1.x and does the same thing. Two exceptions, each announced in the changelog: a <strong>safety hole</strong> fixed (code the language refuses, but that the compiler accepted by mistake), and <strong>new warnings</strong> (a program built with <code>--strict</code> can stop compiling: <code>--strict</code> is not covered by the promise).</li><li><strong>The behaviour the language fixes</strong>: the text of <code>str(x)</code> for numbers and containers, the insertion order of dictionaries, the draws of <code>random</code> after <code>random.seed(n)</code>, the exit code <strong>101</strong> of a panic and its form <code>file:line:column: panic: …</code>, and the UTF-8 rules (a <code>str</code> is always valid UTF-8, a badly encoded text read is an error with its line, a slice that cuts a character panics).</li><li><strong>The standard library</strong>: its names and signatures are frozen; a version can <strong>add</strong> to it. A name of your program hides a prelude name, and a module of your project hides a standard module of the same name: a name or a module added to the library never clashes with your code. The standard interfaces (<code>Printable</code>, <code>Iterable</code>…) only ever gain <code>__x__</code> names, so they never clash with your methods. An <code>open enum</code> such as <code>io.FileProblem</code> can gain values: a <code>match</code> on it always has an <code>else</code>.</li><li><strong>The command line</strong>: <code>build</code>, <code>run</code>, <code>check</code>, <code>doc</code> and their options (see <a href="#tools">The mfox command</a>). Commands and options can be added.</li><li><strong>The <code>check --json</code> format</strong>: its kinds, keys, types and meaning. It only grows: a tool ignores what it does not know. The <code>&quot;doc&quot;</code> key gives the page of this documentation, with stable ids.</li><li><strong>Errors stay errors.</strong> Code that is refused can become accepted later, never the other way round.</li></ul>
+<h2 id="stability-what-is-not-promised">What is not promised</h2>
+<ul><li>the <strong>text</strong> of compiler messages and notes, which improves with each version;</li><li>the text of <strong>panics</strong>, beyond their form and code 101;</li><li>the text format of <code>--errors</code> (for a tool: <code>--json</code>);</li><li>the language and contents of this documentation;</li><li>the LLVM code produced by <code>--emit-ll</code>, and <strong>performance</strong>;</li><li>the behaviour of C code called through <code>extern</code> (see <a href="#ref-ffi">Calling C</a>).</li></ul>
+<h2 id="stability-choices-that-are-final">Choices that are final</h2>
+<ul><li><strong>No default limit for a server</strong>: <code>serve</code> accepts as many connections as the system allows, and <code>read_line</code> reads a line of any length. A limit you set yourself may be added later.</li><li><strong>Calling a function field on a view is allowed</strong>: <code>view.compare(a, b)</code> is accepted.</li><li><strong>Slices count bytes and panic if they cut a character</strong>: it is a program bug, like an index out of bounds.</li><li><strong><code>os.args()</code> and <code>os.get_env</code> replace an invalid byte with <code>&#x27;\u{fffd}&#x27;</code></strong> instead of returning an error.</li></ul>
+</section>
+<section id="versions" data-group="Tools" data-title="Versions">
+<h1>Versions</h1>
+<p>mfox follows the numbering <code>MAJOR.MINOR.PATCH</code>: <strong>minor</strong> for new features, <strong>patch</strong> for bug fixes only, <strong>major</strong> for a change that could break code. <code>-rcN</code> marks a release candidate. Code written for <code>1.0</code> still compiles with every later <code>1.x</code> version (see <a href="#stability">What 1.0 promises</a>). The details of each version are in the <code>CHANGELOG.md</code> file of the repository.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Version</th><th>Main additions</th></tr></thead><tbody><tr><td><strong>1.0.0</strong></td><td><strong>first stable release</strong></td></tr></tbody></table></div>
+<p>Planned for later (to be decided): a connection split into a reader and a writer for servers that push messages, generators (<code>yield</code>), default parameters, dates, UDP, a package manager.</p>
+</section>
+  </main>
+</div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const secs = [...document.querySelectorAll('main section')];
+const nav = $('#nav');
+
+// Table of contents, by group
+let g = '', h = '';
+for (const s of secs) {
+  if (s.dataset.group !== g) { g = s.dataset.group; h += `<h4>${g}</h4>`; }
+  h += `<a href="#${s.id}" data-id="${s.id}">${s.dataset.title}</a>`;
+}
+nav.innerHTML = h;
+
+// Previous / next
+secs.forEach((s, i) => {
+  const p = secs[i - 1], n = secs[i + 1];
+  const d = document.createElement('div');
+  d.className = 'pager';
+  d.innerHTML = (p ? `<a href="#${p.id}">← ${p.dataset.title}</a>` : '<span></span>') + (n ? `<a href="#${n.id}">${n.dataset.title} →</a>` : '');
+  s.append(d);
+});
+
+// mfox syntax highlighting
+const KW = new Set('if else while for in return break continue match try catch is def class enum type const static extern readonly sealed interface import yield from as self super true false null'.split(' '));
+const TY = new Set('int float bool char byte str Null ptr cstr i8 i16 i32 i64 u8 u16 u32 u64 usize f32 f64 Self'.split(' '));
+const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function highlight(src) {
+  const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|((?:\bf)?"""[\s\S]*?\n[ \t]*"""|(?:\bf)?"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+')|(\b0[xX][\dA-Fa-f_]+\b|\b\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|([A-Za-z_]\w*)/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const [t] = m;
+    if (m[1]) out += `<span class="c">${esc(t)}</span>`;
+    else if (m[2]) out += `<span class="s">${esc(t)}</span>`;
+    else if (m[3]) out += `<span class="n">${esc(t)}</span>`;
+    else if (KW.has(t)) out += `<span class="k">${t}</span>`;
+    else if (TY.has(t) || /^[A-Z]/.test(t)) out += `<span class="t">${t}</span>`;
+    else out += t;
+    last = re.lastIndex;
+  }
+  return out + esc(src.slice(last));
+}
+for (const c of document.querySelectorAll('pre[data-lang=mfox] code')) c.innerHTML = highlight(c.textContent);
+
+// Copy buttons
+for (const p of document.querySelectorAll('pre.code, pre.sh')) {
+  const b = document.createElement('button');
+  b.className = 'cp'; b.type = 'button'; b.textContent = 'Copy';
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(p.querySelector('code').textContent); b.textContent = 'Copied'; }
+    catch { b.textContent = 'Failed'; }
+    setTimeout(() => b.textContent = 'Copy', 1500);
+  });
+  p.append(b);
+}
+
+// Navigation by #anchor
+function show() {
+  const id = decodeURIComponent(location.hash.slice(1)) || 'home';
+  if (id.startsWith('q=')) {            // #q=word: opens the search (mfox doc with a topic)
+    $('#q').value = id.slice(2);
+    $('#q').dispatchEvent(new Event('input'));
+    return;
+  }
+  let target = document.getElementById(id);
+  let sec = target && (target.tagName === 'SECTION' ? target : target.closest('section'));
+  if (!sec) { sec = secs[0]; target = sec; }
+  $('#res').classList.remove('on');
+  for (const s of secs) s.classList.toggle('shown', s === sec);
+  for (const a of nav.querySelectorAll('a')) a.classList.toggle('cur', a.dataset.id === sec.id);
+  document.title = (sec.id === 'home' ? '' : sec.dataset.title + ' — ') + 'mfox documentation';
+  nav.classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
+  if (target !== sec) target.scrollIntoView(); else window.scrollTo(0, 0);
+}
+addEventListener('hashchange', show);
+$('#lang').addEventListener('click', e => { e.preventDefault(); location.href = $('#lang').getAttribute('href') + location.hash; });
+show();
+
+$('#menu').addEventListener('click', () => {
+  const o = nav.classList.toggle('open');
+  $('#menu').setAttribute('aria-expanded', String(o));
+});
+
+// Full-text search
+const index = secs.map(s => ({ id: s.id, title: s.dataset.title, text: s.textContent.replace(/\s+/g, ' ') }));
+const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+$('#q').addEventListener('input', e => {
+  const q = plain(e.target.value.trim());
+  if (q.length < 2) {
+    if (location.hash.startsWith('#q=')) history.replaceState(null, '', location.pathname);
+    show(); return;
+  }
+  const res = [];
+  for (const x of index) {
+    const t = plain(x.text), k = t.indexOf(q);
+    if (k < 0 && !plain(x.title).includes(q)) continue;
+    const start = Math.max(0, k - 60);
+    const excerpt = k < 0 ? x.text.slice(0, 120) : x.text.slice(start, k + q.length + 80);
+    res.push({ x, excerpt, score: (plain(x.title).includes(q) ? 0 : 1) });
+  }
+  res.sort((a, b) => a.score - b.score);
+  for (const s of secs) s.classList.remove('shown');
+  $('#res').classList.add('on');
+  const list = $('#list');
+  list.textContent = '';
+  if (!res.length) { list.textContent = 'No results.'; return; }
+  for (const r of res) {
+    const a = document.createElement('a');
+    a.className = 'r'; a.href = '#' + r.x.id;
+    const b = document.createElement('b'); b.textContent = r.x.title;
+    const sm = document.createElement('small'); sm.textContent = '… ' + r.excerpt + ' …';
+    a.append(b, sm);
+    a.addEventListener('click', () => { e.target.value = ''; });
+    list.append(a);
+  }
+});
+if (location.hash.startsWith('#q=')) show();   // the search is ready now
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+error: pop() takes no argument
+ --> tests/t11_errors.mfox:4:5
+  |
+4 |     t.pop(1);
+  |     ^^^^^^^^
+error: insert takes two arguments, a position and the value to add
+ --> tests/t11_errors.mfox:5:5
+  |
+5 |     t.insert(1);
+  |     ^^^^^^^^^^^
+error: argument of insert: expected an int, but this value has type str
+ --> tests/t11_errors.mfox:6:17
+  |
+6 |     t.insert(0, "x");
+  |                 ^^^
+error: position of insert: expected an int, but this value has type str
+ --> tests/t11_errors.mfox:7:14
+  |
+7 |     t.insert("0", 1);
+  |              ^^^
+error: remove takes a single argument, a position
+ --> tests/t11_errors.mfox:8:5
+  |
+8 |     t.remove();
+  |     ^^^^^^^^^^
+error: position of remove: expected an int, but this value has type bool
+ --> tests/t11_errors.mfox:9:14
+  |
+9 |     t.remove(true);
+  |              ^^^^
+error: clear() takes no argument
+  --> tests/t11_errors.mfox:10:5
+   |
+10 |     t.clear(3);
+   |     ^^^^^^^^^^
+error: push takes a single argument, the value to add
+  --> tests/t11_errors.mfox:11:5
+   |
+11 |     t.push();
+   |     ^^^^^^^^
+error: declaration: expected a str, but this value has type int
+  --> tests/t11_errors.mfox:12:14
+   |
+12 |     s: str = t.pop();
+   |              ^^^^^^^ no implicit conversion: write str(…) (mfox doc ref-types)
+error: declaration: expected a bool, but this value has type int
+  --> tests/t11_errors.mfox:13:15
+   |
+13 |     b: bool = t.remove(0);
+   |               ^^^^^^^^^^^
+error: this expression produces no value (it has type Null)
+  --> tests/t11_errors.mfox:14:14
+   |
+14 |     n: int = t.clear();
+   |              ^^^^^^^^^
+error: pop is a method: it must be called
+  --> tests/t11_errors.mfox:15:10
+   |
+15 |     f := t.pop;
+   |          ^^^^^ write 't.pop()'
+error: insert is a method: it must be called
+  --> tests/t11_errors.mfox:16:10
+   |
+16 |     g := t.insert;
+   |          ^^^^^^^^ write 't.insert(i, x)'
+error: remove is a method: it must be called
+  --> tests/t11_errors.mfox:17:5
+   |
+17 |     t.remove;
+   |     ^^^^^^^^ write 't.remove(i)'
+error: clear is a method: it must be called
+  --> tests/t11_errors.mfox:18:5
+   |
+18 |     t.clear;
+   |     ^^^^^^^ write 't.clear()'
+error: type int[] has no method 'shuffle'
+  --> tests/t11_errors.mfox:19:7
+   |
+19 |     t.shuffle();
+   |       ^^^^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+error: type {int: int} has no method 'pop'
+  --> tests/t11_errors.mfox:21:7
+   |
+21 |     d.pop();
+   |       ^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+error: type {int: int} has no method 'clear'
+  --> tests/t11_errors.mfox:22:7
+   |
+22 |     d.clear();
+   |       ^^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+error: 'o' has type int[]? and can be null
+  --> tests/t11_errors.mfox:24:5
+   |
+24 |     o.pop();
+   |     ^ check '!= null' first: then it is a T (mfox doc null)
+[exit code: 1]

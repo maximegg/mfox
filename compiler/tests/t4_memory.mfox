@@ -1,0 +1,62 @@
+// Slice 4: objects are counted like str and T[]; their fields are released with them (§15.1).
+extern def printf(format: cstr, ...) -> i32;
+extern def mfox_live_objects() -> i64;
+
+class Arme {
+    nom: str;
+    def __init__(self, nom: str) { self.nom = nom; }
+}
+
+class Heros {
+    nom: str;
+    arme: Arme;                       // of class type: filled by __init__ (§9.2)
+    sac: str[] = [];
+    def __init__(self, nom: str) {
+        self.nom = nom;
+        self.arme = Arme("bâton de " + nom);
+    }
+    def equiper(self, a: Arme) { self.arme = a; }   // the old weapon is released
+    def ramasser(self, objet: str) { self.sac.push(objet); }
+    def decrire(self) -> str { return self.nom + " avec " + self.arme.nom + ", " + str(self.sac.len) + " objets"; }
+}
+
+class Paladin(Heros) {
+    bouclier: Arme;
+    def __init__(self, nom: str) {
+        super.__init__(nom);          // fills nom and arme
+        self.bouclier = Arme("écu");
+    }
+}
+
+def equipe(n: int) -> Heros[] {
+    t: Heros[] = [];
+    for (i := 0; i < n; i += 1) {
+        h: Heros;
+        if (i % 2 == 0) {
+            h = Heros("h" + str(i));
+        } else {
+            h = Paladin("p" + str(i));
+        }
+        h.ramasser("pain");
+        t.push(h);
+    }
+    return t;
+}
+
+def main() -> int {
+    depart := mfox_live_objects();
+    h := Heros("Ayla");
+    printf("%s\n", h.decrire());
+    h.equiper(Arme("épée"));
+    h.ramasser("corde");
+    printf("%s\n", h.decrire());
+    printf("vivants : %lld\n", mfox_live_objects() - depart);   // h, its new weapon, its bag (the strings are literals)
+
+    t := equipe(6);
+    printf("%s | %s\n", t[0].decrire(), t[5].decrire());
+    printf("avec l'équipe : %lld\n", mfox_live_objects() - depart);  // + 3 × 5 + 3 × 6 + the array
+    t = [];
+    h = Heros("Bran");
+    printf("après : %lld\n", mfox_live_objects() - depart);   // t (empty), h, its weapon, the name of the weapon, its bag
+    return 0;
+}

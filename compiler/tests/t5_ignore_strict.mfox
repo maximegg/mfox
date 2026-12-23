@@ -1,0 +1,16 @@
+// options: --strict
+// Ignored T! result (§11.5): warning at compile time; at run time, a located panic
+// by default, nothing with --allow-ignored-errors; --strict makes it a compile error.
+extern def printf(format: cstr, ...) -> i32;
+
+def sauvegarder(n: int) -> Null! {
+    if (n < 0) { return Error("disque plein"); }
+    printf("sauvegardé : %lld\n", n);
+}
+
+def main() {
+    sauvegarder(1);
+    sauvegarder(-1);
+    sauvegarder(-2) catch null;       // deliberately ignored: nothing
+    printf("suite\n");
+}

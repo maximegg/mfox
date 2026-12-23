@@ -1,0 +1,5 @@
+import cycle3.x;
+class C(x.A) { def who(self) -> str { return "C<" + super.who() + ">"; } }
+const Z0: int = 5;
+type Int = int;
+def make() -> x.A { return C(); }

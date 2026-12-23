@@ -1,0 +1,107 @@
+// for (x in t), for (k, x in t), for (k in d), for (k, v in d), for (b in s.bytes()) (§6.4).
+import io;
+
+class Player {
+    name: str;
+    points: int;
+    def __init__(self, name: str, points: int) {
+        self.name = name;
+        self.points = points;
+    }
+}
+
+def players() -> Player[] {
+    io.print("players() evaluated");
+    return [Player("Ayla", 3), Player("Bruno", 5), Player("Chloe", 1)];
+}
+
+def main() {
+    // Each element; the collection is evaluated once.
+    for (p in players()) io.print(p.name);
+
+    // Index and element; t[k] = … is allowed during the loop.
+    scores := [0, 0, 0];
+    all := players();
+    for (k, p in all) {
+        scores[k] = p.points * 10;
+        all[k] = Player(p.name + "!", 0);      // p keeps the old element
+        io.print(str(k) + " " + p.name + " -> " + all[k].name);
+    }
+    io.print(", ".join([str(scores[0]), str(scores[1]), str(scores[2])]));
+
+    // Keys of a dictionary, in insertion order; then key and value.
+    ages := {"Zoe": 30, "Adam": 25, "Max": 41};
+    ages.remove("Adam");
+    ages["Adam"] = 26;                       // removed then put back: at the end
+    for (name in ages) io.print(name);
+    for (name, age in ages) io.print(name + " is " + str(age));
+    ages["Zoe"] = 31;
+    for (name, age in ages) {
+        ages[name] = age + 1;                // d[k] = … is allowed: the length does not change
+    }
+    io.print(str(ages["Zoe"]) + " " + str(ages["Max"]) + " " + str(ages["Adam"]));
+
+    // Other key and value types.
+    grid := {'a': [1, 2], 'b': [3]};
+    for (c, cells in grid) io.print(str(c) + " " + str(cells.len));
+    flags := {true: "yes", false: "no"};
+    for (f, w in flags) io.print(str(f) + " " + w);
+    by_id := {7: Player("Seven", 7)};
+    for (id, p in by_id) io.print(str(id) + " " + p.name);
+
+    // The bytes of a str, read in place.
+    s := "été!";
+    n := 0;
+    for (b in s.bytes()) {
+        if (b < 128) io.print("ascii " + str(char(b)));
+        n += 1;
+    }
+    io.print("bytes: " + str(n));
+    for (k, b in "ab".bytes()) io.print(str(k) + " " + str(b));
+
+    // Empty collections.
+    empty: int[] = [];
+    for (x in empty) io.print("never " + str(x));
+    none: {str: int} = {};
+    for (k, v in none) io.print("never " + k);
+
+    // break and continue (each iteration releases its variables).
+    for (k, p in players()) {
+        if (k == 0) continue;
+        if (p.name == "Chloe") break;
+        io.print("middle: " + p.name);
+    }
+    for (name, age in ages) {
+        if (age > 40) break;
+        io.print("young: " + name);
+    }
+
+    // Nested loops, and a return from inside one.
+    io.print(find_pair([1, 4, 6, 9], 10));
+
+    // A T[]? once narrowed.
+    maybe: int[]? = [5, 6];
+    if (maybe != null) {
+        for (x in maybe) io.print("narrowed " + str(x));
+    }
+
+    // A name 'in' elsewhere: a variable, a parameter, a field.
+    in := 3;
+    io.print(str(twice(in + 1)) + " " + str(Box(in).in));
+}
+
+class Box {
+    in: int;
+    def __init__(self, in: int) { self.in = in; }
+}
+
+def twice(in: int) -> int { return in * 2; }
+
+def find_pair(t: int[], sum: int) -> str {
+    for (i, a in t) {
+        for (j, b in t) {
+            if (i < j && a + b == sum) return str(a) + " + " + str(b);
+        }
+    }
+    return "none";
+}

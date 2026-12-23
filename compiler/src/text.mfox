@@ -1,0 +1,73 @@
+// Byte-level text helpers for the mfox compiler written in mfox (positions in bytes, §4.2).
+
+// Number of characters of the bytes [start, end) of s: the bytes that do not continue a UTF-8 sequence.
+def utf8_count(s: str, start: int, end: int) -> int {
+    n := 0;
+    for (k := start; k < end; k += 1) {
+        if (s[k] & 0xC0 != 0x80) n += 1;
+    }
+    return n;
+}
+
+// Result of utf8_decode: the number of bytes of the character (0: invalid) and its code point.
+class Decoded {
+    count: int = 0;
+    cp: int = 0;
+}
+
+// Decodes the UTF-8 character at offset k of s (n: the end). Refuses overlong encodings, the
+// UTF-16 surrogates and what goes beyond Unicode.
+def utf8_decode(s: str, k: int, n: int, d: Decoded) {
+    d.count = 0;
+    if (k >= n) return;
+    b := int(s[k]);
+    if (b < 0x80) {
+        d.count = 1;
+        d.cp = b;
+        return;
+    }
+    count := 0;
+    cp := 0;
+    min := 0;
+    if (b & 0xE0 == 0xC0) {
+        count = 2; cp = b & 0x1F; min = 0x80;
+    } else if (b & 0xF0 == 0xE0) {
+        count = 3; cp = b & 0x0F; min = 0x800;
+    } else if (b & 0xF8 == 0xF0) {
+        count = 4; cp = b & 0x07; min = 0x10000;
+    } else {
+        return;
+    }
+    if (count > n - k) return;
+    for (i := 1; i < count; i += 1) {
+        c := int(s[k + i]);
+        if (c & 0xC0 != 0x80) return;
+        cp = (cp << 6) | (c & 0x3F);
+    }
+    if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return;
+    d.count = count;
+    d.cp = cp;
+}
+
+const HEX_DIGITS: str = "0123456789ABCDEF";
+
+// n in hexadecimal, with at least 4 digits (U+00E9).
+def hex4(n: int) -> str {
+    digits: str[] = [];                       // from the last one
+    v := n;
+    while (v > 0 || digits.len < 4) {
+        d := v % 16;
+        digits.push(HEX_DIGITS[d..d + 1]);
+        v = v / 16;
+    }
+    ordered: str[] = [];
+    for (k := digits.len - 1; k >= 0; k -= 1) ordered.push(digits[k]);
+    return "".join(ordered);
+}
+
+// s followed by spaces up to `width` characters.
+def pad(s: str, width: int) -> str {
+    n := utf8_count(s, 0, s.len);
+    if (n >= width) return s;
+    return s + " " * (width - n);
+}

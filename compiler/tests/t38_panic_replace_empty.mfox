@@ -1,0 +1,8 @@
+// s.replace(old, new) with an empty old: a panic, like split with an empty separator (§4.2).
+import io;
+
+def main() {
+    io.print("abc".replace("b", "x"));
+    empty := "";
+    io.print("abc".replace(empty, "x"));
+}

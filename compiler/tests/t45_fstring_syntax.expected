@@ -1,0 +1,21 @@
+error: single '}' in an f-string
+ --> tests/t45_fstring_syntax.mfox:6:18
+  |
+6 |     io.print(f"a } b");
+  |                  ^ write }} for a brace (mfox doc strings)
+error: '{' not closed in an f-string
+ --> tests/t45_fstring_syntax.mfox:9:16
+  |
+9 |     io.print(f"{x");
+  |                ^ close it with '}' before the '"' (mfox doc strings)
+error: empty {} in an f-string
+ --> tests/t45_fstring_syntax.mfox:7:16
+  |
+7 |     io.print(f"{}");
+  |                ^^ write {{ for a brace (mfox doc strings)
+error: ':=' in an f-string
+ --> tests/t45_fstring_syntax.mfox:8:19
+  |
+8 |     io.print(f"{x := 2}");
+  |                   ^^ an f-string shows values: assign before it (mfox doc strings)
+[exit code: 1]

@@ -1,0 +1,5 @@
+// Panic: an empty array has no cell.
+def main() -> int {
+    t: str[];
+    return t[0].len;
+}

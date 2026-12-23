@@ -1,0 +1,69 @@
+// The os module (§13.1): run, run_as, temp_dir, make_temp_dir, remove, is_dir, is_file.
+import io;
+import os;
+
+def main() -> int! {
+    // run: without a shell; the exit code of the program; what it writes comes after what was
+    // written before.
+    io.print("before");
+    code := try os.run(["sh", "-c", "echo \"in the child: $0 $1\"; exit 3", "zero", "a b"]);
+    io.print("exit code " + str(code));
+    io.print("exit code " + str(try os.run(["true"])));
+    io.print("signal: " + str(try os.run(["sh", "-c", "kill -9 $$"])));
+    r := os.run(["mfox-no-such-program"]);
+    if (r is Error) io.print(r.message);
+    r2 := os.run([]);
+    if (r2 is Error) io.print(r2.message);
+    r3 := os.run(["echo", "a\0b"]);
+    if (r3 is Error) io.print(r3.message);
+    r4 := os.run(["/no/such/dir/prog"]);
+    if (r4 is Error) io.print(r4.message);
+
+    // temp_dir: TMPDIR, otherwise /tmp
+    t := os.temp_dir();
+    io.print(str(t.len > 0) + " " + str(os.exists(t)));
+
+    // remove
+    path := t + "/mfox-t12-os-run.txt";
+    try io.write_file(path, "x");
+    io.print(str(os.exists(path)) + " " + done(os.remove(path)) + " " + str(os.exists(path)) + " " + done(os.remove(path)));
+    io.print(done(os.remove("/\0")));
+    for (i := 0; i < 200; i += 1) try os.run(["true"]);
+
+    // run_as: args[0] is only the name the program receives
+    try os.run_as("sh", ["my-name", "-c", "echo \"argv[0]: $0\""]);
+    io.print("exit code " + str(try os.run_as("/bin/sh", ["x", "-c", "exit 4"])));
+    r5 := os.run_as("sh", []);
+    if (r5 is Error) io.print(r5.message);
+    r6 := os.run_as("s\0h", ["sh"]);
+    if (r6 is Error) io.print(r6.message);
+    r7 := os.run_as("sh", ["sh", "-c", "\0"]);
+    if (r7 is Error) io.print(r7.message);
+    r8 := os.run_as("mfox-no-such-program", ["x"]);
+    if (r8 is Error) io.print(r8.message);
+
+    // make_temp_dir: a new private directory each time (mode 0700)
+    d1 := try os.make_temp_dir();
+    d2 := try os.make_temp_dir();
+    io.print(str(d1 != d2) + " " + str(d1.starts_with(t + "/")) + " " + str(os.is_dir(d1)));
+    try os.run(["stat", "-c", "%a", d1]);
+
+    // is_dir, is_file; remove takes an empty directory, not a full one
+    f := d1 + "/f.txt";
+    try io.write_file(f, "x");
+    io.print(str(os.is_dir(d1)) + " " + str(os.is_file(d1)) + " " + str(os.is_dir(f)) + " " + str(os.is_file(f)));
+    io.print(str(os.is_dir("/no/such")) + " " + str(os.is_file("/no/such")) + " " + str(os.is_dir("/\0")) + " " + str(os.is_file("/dev/null")));
+    io.print(done(os.remove(d1)) + " | " + done(os.remove(f)) + " | " + done(os.remove(d1)) + " | " + str(os.is_dir(d1)) + " | " + done(os.remove(d2)));
+    return 0;
+}
+
+// What a Null! of os gives: "ok", or the kind of the FileError and the reason (the path, which may
+// be random, is cut off).
+def done(r: Null!) -> str {
+    if (r is io.FileError) {
+        at := (r.message.find(": ") ?? -2) + 2;
+        return str(r.kind) + " (" + r.message[at..] + ")";
+    }
+    if (r is Error) return "error " + r.message;
+    return "ok";
+}

@@ -1,0 +1,21 @@
+// t.0 on a tuple (§4.8): the fields have names, the message names them, and the one at that
+// position when there is one. Read, called, assigned, out of the fields; a named field assigned
+// (the note rebuilds this tuple); a class keeps its message.
+import io;
+
+class Point {
+    x: int = 0;
+}
+
+def main() {
+    t := (q: 3, r: 1);
+    io.print(str(t.0));
+    io.print(str(t.1 + 1));
+    t.0 = 4;
+    t.r = 2;
+    io.print(str(t.2));
+    f := (run: def() => 1, name: "f");
+    io.print(str(f.0()));
+    p := Point();
+    io.print(str(p.0));
+}

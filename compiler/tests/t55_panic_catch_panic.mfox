@@ -1,0 +1,16 @@
+// x catch panic (§11.2) when the call fails after all: a panic at the place of the call, naming
+// the class and the message of the error.
+import io;
+
+class NotFound(Error) {}
+
+def find(k: str) -> int! {
+    if (k == "x") return 1;
+    return NotFound("no key " + k);
+}
+
+def main() {
+    io.print(str(find("x") catch panic));
+    b := find("y") catch panic;
+    io.print(str(b));
+}

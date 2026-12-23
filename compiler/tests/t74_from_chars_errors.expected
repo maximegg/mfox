@@ -1,0 +1,31 @@
+error: argument of from_chars: expected a readonly char[], but this value has type str
+ --> tests/t74_from_chars_errors.mfox:5:25
+  |
+5 |     a := str.from_chars("abc");
+  |                         ^^^^^
+error: argument of from_chars: expected a readonly char[], but this value has type byte[]
+ --> tests/t74_from_chars_errors.mfox:6:25
+  |
+6 |     b := str.from_chars("abc".bytes());
+  |                         ^^^^^^^^^^^^^
+error: from_chars takes a single argument: str.from_chars(chars)
+ --> tests/t74_from_chars_errors.mfox:7:10
+  |
+7 |     c := str.from_chars();
+  |          ^^^^^^^^^^^^^^^^
+error: the type str is only used to call str.from_bytes(…) and str.from_chars(…)
+ --> tests/t74_from_chars_errors.mfox:8:10
+  |
+8 |     d := str.from_chars;
+  |          ^^^^^^^^^^^^^^ write 'str.from_chars(chars)'
+error: the type str is only used to call str.from_bytes(…) and str.from_chars(…)
+ --> tests/t74_from_chars_errors.mfox:9:10
+  |
+9 |     e := str.from_bytes;
+  |          ^^^^^^^^^^^^^^ write 'str.from_bytes(bytes)'
+error: type str has no static method 'from_char'
+  --> tests/t74_from_chars_errors.mfox:10:18
+   |
+10 |     io.print(str.from_char(['a']));
+   |                  ^^^^^^^^^ the operations on a str are called on a value: s.find(x)
+[exit code: 1]

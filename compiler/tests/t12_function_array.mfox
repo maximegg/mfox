@@ -1,0 +1,16 @@
+// Parentheses group a function type, and only it (§4.3): ((int, int) -> int)[] is an array of
+// functions, the same type as BinOp[] with an alias.
+import io;
+def add(a: int, b: int) -> int { return a + b; }
+def mul(a: int, b: int) -> int { return a * b; }
+type BinOp = (int, int) -> int;
+def main() {
+    ok: BinOp[] = [add];
+    ops: ((int, int) -> int)[] = [add, mul];
+    more: ((int, int) -> int)[] = [];
+    more.push(add);
+    ok = ops;                                      // the same type
+    f: ((int, int) -> int) = mul;                  // grouping alone changes nothing
+    for (op in ok) io.print(str(op(3, 4)));
+    io.print(f"{more.len} {f(5, 6)}");
+}

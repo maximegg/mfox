@@ -1,0 +1,7 @@
+// s[a..] with a inside a character panics too (§4.2).
+import io;
+
+def main() {
+    s := "été";
+    io.print(s[1..]);
+}

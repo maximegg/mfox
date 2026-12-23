@@ -1,0 +1,3 @@
+saving
+tests/t49_panic_implicit_close.mfox:7:14: panic: /dev/full could not be closed: no space left on device
+[exit code: 101]

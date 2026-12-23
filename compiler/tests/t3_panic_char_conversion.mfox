@@ -1,0 +1,5 @@
+// Panic: char(x) when x is not a Unicode character (§4.6).
+def main() -> int {
+    n := 55296;
+    return int(char(n));
+}

@@ -1,0 +1,14 @@
+// \u{…} (§3.5): 1 to 6 hexadecimal digits, a Unicode scalar value; refused: beyond 10FFFF, a
+// surrogate (D800 to DFFF), empty braces, more than 6 digits, no brace, braces not closed.
+def main() {
+    a := "\u{}";
+    b := "\u{1234567}";
+    c := "\u{110000}";
+    d := "\u{D800}";
+    e := '\u{DFFF}';
+    f := "\u41";
+    g := "\u{12x}";
+    h := f"\u{FFFFFFFFFFFFFFFFFFFF}";
+    i := "\u{41";
+    j := '\u{0}\u{1}';
+}

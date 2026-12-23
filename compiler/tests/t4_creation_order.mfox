@@ -1,0 +1,44 @@
+// Creating an object (§9.3): the constructor arguments are evaluated first, left to
+// right, and the object is only allocated afterwards. So an argument that leaves the function (try, in
+// slice 5) leaves no object to free.
+extern def printf(format: cstr, ...) -> i32;
+extern def mfox_live_objects() -> i64;
+
+depart: int = 0;
+
+def vivants(etiquette: str) -> int {
+    n := mfox_live_objects() - depart;
+    printf("  %s : %lld objets vivants\n", etiquette, n);
+    return n;
+}
+
+class Boite {
+    a: int;
+    b: int;
+    def __init__(self, a: int, b: int) {
+        self.a = a;
+        self.b = b;
+        printf("  __init__ : %lld objets vivants\n", mfox_live_objects() - depart);
+    }
+}
+
+class Paire {
+    gauche: Boite;
+    droite: Boite;
+    def __init__(self, g: Boite, d: Boite) {
+        self.gauche = g;
+        self.droite = d;
+    }
+}
+
+def main() {
+    depart = mfox_live_objects();
+    printf("Boite(vivants(…), vivants(…)) :\n");
+    b := Boite(vivants("1er argument"), vivants("2e argument"));
+    printf("a = %lld, b = %lld\n", b.a, b.b);
+
+    printf("Paire(Boite(…), Boite(…)) :\n");
+    p := Paire(Boite(vivants("gauche"), 0), Boite(vivants("droite"), 0));
+    printf("gauche.a = %lld, droite.a = %lld\n", p.gauche.a, p.droite.a);
+    printf("fin : %lld objets vivants\n", mfox_live_objects() - depart);
+}

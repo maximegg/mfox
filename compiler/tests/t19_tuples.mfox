@@ -1,0 +1,125 @@
+// Named tuples (§4.8): literals, destructuring, fields, and tuples in T?, T!, T[], {K: V} and fields.
+import io;
+
+class Player {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+class Holder {
+    pair: (label: str, n: int);
+    best: (who: Player, score: int)? = null;
+    def __init__(self) {}
+}
+
+def divmod(a: int, b: int) -> (q: int, r: int) {
+    return (a / b, a % b);                     // positional: typed by the return type
+}
+
+def named(s: str) -> (word: str, size: int) {
+    return (word: s + "!", size: s.len);
+}
+
+def load(ok: bool) -> (who: Player, line: int)! {
+    if (!ok) return Error("cannot load");
+    return (Player("Ana"), 3);
+}
+
+def first_line(ok: bool) -> int! {
+    who, line := try load(ok);               // try before destructuring
+    io.print("loaded " + who.name);
+    return line;
+}
+
+// The first field is owned while the second fails: released on the way out.
+def in_flight(ok: bool) -> (word: str, line: int)! {
+    return (word: "w" + str(1), line: try first_line(ok));
+}
+
+def sum_of(p: (q: int, r: int)) -> int { return p.q + p.r; }
+
+def apply(f: ((q: int, r: int)) -> int, x: int) -> int {    // a function that takes a tuple
+    return f(divmod(x, 3));
+}
+
+def maybe(k: int) -> (q: int, r: int)? {
+    if (k < 0) return null;
+    return (k, k);
+}
+
+def main() {
+    q, r := divmod(17, 5);
+    io.print(str(q) + " " + str(r));
+    res := divmod(7, 2);
+    io.print(str(res.q) + " " + str(res.r));
+    t := (q: 7, r: 1);                         // the same type as res
+    res = t;
+    io.print(str(res.q));
+    w, n := named("hey");
+    io.print(w + " " + str(n));
+    _, size := named("abcd");
+    io.print(str(size));
+
+    // Assignment to existing variables
+    a := 0;
+    b := 0;
+    a, b = divmod(9, 4);
+    io.print(str(a) + " " + str(b));
+    a, _ = divmod(100, 7);
+    io.print(str(a));
+
+    // Typed declarations and arguments
+    p: (q: int, r: int) = (3, 4);
+    io.print(str(sum_of(p)) + " " + str(sum_of((10, 20))) + " " + str(sum_of((q: 1, r: 2))));
+    io.print(str(apply(sum_of, 11)));
+
+    // T?
+    m := maybe(5);
+    if (m != null) io.print("maybe " + str(m.q));
+    if (maybe(-1) == null) io.print("none");
+    o: (word: str, size: int)? = null;
+    o = named("x");
+    if (o != null) io.print(o.word);
+    if (x := maybe(2)) io.print("decl " + str(x.r));
+
+    // T!
+    io.print(str(first_line(true) catch -1));
+    io.print(str(first_line(false) catch -1));
+    io.print((in_flight(true) catch (word: "failed", line: 0)).word);
+    io.print((in_flight(false) catch (word: "failed", line: 0)).word);
+
+    // Arrays of tuples, with references inside
+    words: (word: str, size: int)[] = [named("a"), ("bb", 2), (word: "ccc", size: 3)];
+    words.push(named("dddd"));
+    for (e in words) io.print(e.word + "/" + str(e.size));
+    io.print(words[1].word + " " + str(words.len));
+    last := words.pop();
+    io.print(last.word);
+    copy := words[1..3];
+    words.clear();
+    io.print(copy[0].word + copy[1].word);
+    many := [(word: "z", size: 0)] * 3;
+    io.print(many[2].word);
+
+    // Dictionaries of tuples
+    d: {str: (who: Player, score: int)} = {};
+    d["a"] = (Player("Bo"), 10);
+    d["b"] = (who: Player("Cy"), score: 20);
+    d["a"] = (Player("Di"), 30);
+    if (g := d.get("a")) io.print(g.who.name + " " + str(g.score));
+    for (_, v in d) io.print(v.who.name);
+    d.remove("b");
+    io.print(str(d.len));
+
+    // Fields
+    h := Holder();
+    io.print("[" + h.pair.label + "] " + str(h.pair.n));
+    h.pair = (label: "set", n: 1);
+    h.best = (Player("Ed"), 99);
+    best := h.best;
+    if (best != null) io.print(h.pair.label + " " + best.who.name);
+
+    // Nested tuples
+    nest := (inner: (q: 1, r: 2), name: "nest");
+    io.print(str(nest.inner.r) + nest.name);
+}

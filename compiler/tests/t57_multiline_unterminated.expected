@@ -1,0 +1,16 @@
+error: unterminated multiline string
+ --> tests/t57_multiline_unterminated.mfox:3:10
+  |
+3 |     s := """
+  |          ^^^ close it with """ alone on a line (mfox doc ref-lexical)
+error: missing ';' at the end of the statement
+ --> tests/t57_multiline_unterminated.mfox:6:1
+  |
+6 | 
+  | ^ add ';' here
+error: this block is never closed
+ --> tests/t57_multiline_unterminated.mfox:2:12
+  |
+2 | def main() {
+  |            ^ missing '}'
+[exit code: 1]

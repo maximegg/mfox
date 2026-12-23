@@ -1,0 +1,36 @@
+error: a str is not iterated directly: it would give its bytes, not its characters (mfox doc control-flow)
+ --> tests/t70_chars_errors.mfox:5:15
+  |
+5 |     for (c in s) {}
+  |               ^ write 'for (c in s.chars())' for its characters, or 'for (c in s.bytes())' for its bytes
+error: a str is not iterated directly: it would give its bytes, not its characters (mfox doc control-flow)
+ --> tests/t70_chars_errors.mfox:6:18
+  |
+6 |     for (k, c in s + "!") {}
+  |                  ^^^^^^^ write 'for (k, c in (s + "!").chars())' for its characters, or 'for (k, c in (s + "!").bytes())' for its bytes
+error: a str is not iterated directly: 'for (ch in "Zoé 🦊")' would give 9 bytes, not 5 characters (mfox doc control-flow)
+ --> tests/t70_chars_errors.mfox:7:16
+  |
+7 |     for (ch in "Zoé 🦊") {}
+  |                ^^^^^^^ write 'for (ch in "Zoé 🦊".chars())' for its characters, or 'for (ch in "Zoé 🦊".bytes())' for its bytes
+error: a str is not iterated directly: 'for (ch in "é")' would give 2 bytes, not 1 character (mfox doc control-flow)
+ --> tests/t70_chars_errors.mfox:8:16
+  |
+8 |     for (ch in "é") {}
+  |                ^^^ write 'for (ch in "é".chars())' for its characters, or 'for (ch in "é".bytes())' for its bytes
+error: a str is not iterated directly: it would give its bytes, not its characters (mfox doc control-flow)
+ --> tests/t70_chars_errors.mfox:9:16
+  |
+9 |     for (ch in "abc") {}
+  |                ^^^^^ write 'for (ch in "abc".chars())' for its characters, or 'for (ch in "abc".bytes())' for its bytes
+error: chars takes no argument: s.chars()
+  --> tests/t70_chars_errors.mfox:10:10
+   |
+10 |     n := s.chars(1);
+   |          ^^^^^^^^^^
+error: chars is a method: it must be called
+  --> tests/t70_chars_errors.mfox:11:10
+   |
+11 |     m := s.chars.len;
+   |          ^^^^^^^ write 's.chars()'
+[exit code: 1]

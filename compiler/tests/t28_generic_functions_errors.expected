@@ -1,0 +1,141 @@
+error: 'Joueur' is a class, not an interface
+  --> tests/t28_generic_functions_errors.mfox:42:18
+   |
+42 | def bad_bound[T: Joueur, U: Missing, V: Named + Named](x: T) {}
+   |                  ^^^^^^ a constraint is an interface: [T: Printable] (mfox doc interfaces)
+error: unknown interface 'Missing'
+  --> tests/t28_generic_functions_errors.mfox:42:29
+   |
+42 | def bad_bound[T: Joueur, U: Missing, V: Named + Named](x: T) {}
+   |                             ^^^^^^^ a constraint is an interface: [T: Printable] (mfox doc interfaces)
+error: 'Named' is already a constraint of 'V'
+  --> tests/t28_generic_functions_errors.mfox:42:49
+   |
+42 | def bad_bound[T: Joueur, U: Missing, V: Named + Named](x: T) {}
+   |                                                 ^^^^^
+error: the type parameter 'T' appears twice
+  --> tests/t28_generic_functions_errors.mfox:44:14
+   |
+44 | def twice[T, T](x: T) {}
+   |              ^
+error: 'Joueur' is already a type
+  --> tests/t28_generic_functions_errors.mfox:46:13
+   |
+46 | def Joueur2[Joueur](x: Joueur) {}
+   |             ^^^^^^ choose another name for the type parameter
+error: declaration: expected a Printable, but this value has type T
+  --> tests/t28_generic_functions_errors.mfox:26:48
+   |
+26 | def boxed[T: Printable](x: T) { p: Printable = x; }
+   |                                                ^ T may be an int or a str: only a T constrained by an interface of yours converts to it (mfox doc interfaces)
+error: str(…) does not convert a T, which is not Printable
+  --> tests/t28_generic_functions_errors.mfox:33:18
+   |
+33 |     io.print(str(a));
+   |                  ^ constrain it: [T: Printable] (mfox doc interfaces)
+error: '+' applies to numbers (int, float, byte) or to two str, not to a T
+  --> tests/t28_generic_functions_errors.mfox:34:12
+   |
+34 |     x := a + b;
+   |            ^
+error: type parameter T has no method 'foo'
+  --> tests/t28_generic_functions_errors.mfox:35:7
+   |
+35 |     a.foo();
+   |       ^^^ T has only the methods of its constraints: [T: Printable] (mfox doc interfaces)
+error: 'is' applies to an object, not to a T (mfox doc classes)
+  --> tests/t28_generic_functions_errors.mfox:36:9
+   |
+36 |     if (a is Joueur) io.print("j");
+   |         ^
+error: a T cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t28_generic_functions_errors.mfox:37:9
+   |
+37 |     d: {T: int} = {};
+   |         ^ a key is Hashable: an int, a str, a char, a bool, a byte, an enumeration, a tuple of keys, or an object whose class implements Hashable (mfox doc interfaces)
+error: declaration: expected a Named, but this value has type T
+  --> tests/t28_generic_functions_errors.mfox:38:16
+   |
+38 |     n: Named = a;
+   |                ^
+error: '==' compares two T, which is not Equatable
+  --> tests/t28_generic_functions_errors.mfox:39:14
+   |
+39 |     return a == b;
+   |              ^^ constrain it: [T: Equatable] (mfox doc interfaces)
+error: 'undeclared' is not declared
+  --> tests/t28_generic_functions_errors.mfox:50:14
+   |
+50 |     io.print(undeclared);
+   |              ^^^^^^^^^^
+error: cannot infer T: write first[…]
+  --> tests/t28_generic_functions_errors.mfox:60:10
+   |
+60 |     a := first([]);
+   |          ^^^^^ write them: first[…](…); they are inferred from the arguments, then from the expected type
+error: 'n' is not a type
+  --> tests/t28_generic_functions_errors.mfox:62:24
+   |
+62 |     io.print(str(first[n]([1])));
+   |                        ^ first takes type arguments: first[int]
+error: 'k + 1' is not a type
+  --> tests/t28_generic_functions_errors.mfox:63:24
+   |
+63 |     io.print(str(first[k + 1]([1])));
+   |                        ^^^^^ first takes type arguments: first[int]
+error: float is not Equatable
+  --> tests/t28_generic_functions_errors.mfox:64:18
+   |
+64 |     io.print(str(same(1.5, 2.5)));
+   |                  ^^^^ NaN equals nothing: a float is neither Equatable, Hashable nor Comparable (mfox doc interfaces)
+error: Joueur is not Printable
+  --> tests/t28_generic_functions_errors.mfox:65:14
+   |
+65 |     io.print(show(Joueur()));
+   |              ^^^^ make Joueur implement Printable: T of show is constrained by Printable (mfox doc interfaces)
+error: float is not Hashable
+  --> tests/t28_generic_functions_errors.mfox:66:5
+   |
+66 |     keyed(1.5, 2);
+   |     ^^^^^ NaN equals nothing: a float is neither Equatable, Hashable nor Comparable (mfox doc interfaces)
+error: a generic function becomes a value only once instantiated
+  --> tests/t28_generic_functions_errors.mfox:67:10
+   |
+67 |     g := first;
+   |          ^^^^^ write its type arguments: first[int] (mfox doc interfaces)
+error: cannot infer T: write make[…]
+  --> tests/t28_generic_functions_errors.mfox:68:10
+   |
+68 |     m := make();
+   |          ^^^^ write them: make[…](…); they are inferred from the arguments, then from the expected type
+error: 'first' takes 1 type argument, not 2
+  --> tests/t28_generic_functions_errors.mfox:69:18
+   |
+69 |     io.print(str(first[int, str]([1])));
+   |                  ^^^^^^^^^^^^^^^ its parameters: first[T]
+error: 'fs' is not generic: it takes no type arguments (mfox doc interfaces)
+  --> tests/t28_generic_functions_errors.mfox:70:18
+   |
+70 |     io.print(str(fs[int](3)));
+   |                  ^^^^^^^ an index is a value: t[i]
+error: a nested function cannot be generic (mfox doc interfaces)
+  --> tests/t28_generic_functions_errors.mfox:71:15
+   |
+71 |     def inner[U](x: U) -> U { return x; }
+   |               ^ declare it at file level
+error: declaration: expected an int, but this value has type str?
+  --> tests/t28_generic_functions_errors.mfox:72:14
+   |
+72 |     o: int = first(["a"]);
+   |              ^^^^^^^^^^^^
+error: argument 2 of 'pair': expected a Mage, but this value has type Joueur
+  --> tests/t28_generic_functions_errors.mfox:73:18
+   |
+73 |     pair(Mage(), Joueur());
+   |                  ^^^^^^^^ an earlier argument fixed it to Mage: write pair[Joueur](…) (mfox doc interfaces)
+error: argument 2 of 'pair': expected an int, but this value has type str
+  --> tests/t28_generic_functions_errors.mfox:74:13
+   |
+74 |     pair(1, "a");
+   |             ^^^ an earlier argument fixed it to int: write pair[…](…) (mfox doc interfaces)
+[exit code: 1]

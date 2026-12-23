@@ -1,0 +1,31 @@
+// options: --dump-ast
+// Habits from other languages: a dedicated message for each one (§3.6, §6.7, §9.3…).
+def main() {
+    i++;
+    compteur--;
+    --compteur;
+    y := --x;
+    z := a--b;
+    w := a++b;
+    ok3 := - -x;
+    ok4 := -(-x);
+    ok5 := a - -b;
+    ++i;
+    self.vie++;
+    for (i := 0; i < 10; i++) {}
+    f(i++);
+    j := new Joueur("Ayla");
+    m := new jeu.Mage("Bran");
+    if (x = 5) { }
+    while (y = 0) { }
+    a = b = 0;
+    ok := a < b < c;
+    ok2 := a == b != c;
+    g := x => x + 1;
+    h := Joueur::creer;
+    match x { }
+    for (x in liste) { }
+    if x > 0 { }
+}
+
+def types(j: Joueur!?, k: int!!) {}

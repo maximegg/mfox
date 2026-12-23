@@ -1,0 +1,38 @@
+[rex]
+[rex][rex]
+[rex] 3
+[rex]
+[little pup]
+[little pup]
+[little pup] 3
+[little pup]
+<[R2]>
+hello from R2
+hello from R2
+<[R2]>
+best barnabe
+<[R2]>
+[rex]
+[little pup]
+null
+<[R2]>
+[rex] 3
+null
+named [rex]
+anonymous ...
+dog 3
+puppy woof
+other R2
+x is a dog: woof
+x is scored: 3
+y greets: hello from R2
+3
+true
+false
+true
+true
+true
+false
+true
+false
+false

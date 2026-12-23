@@ -1,0 +1,36 @@
+error: r can still be a ParseError or a SaveError: add 'r is ParseError', 'r is SaveError' or 'r is Error'
+  --> tests/t39_error_deduction_errors.mfox:38:23
+   |
+38 |     else io.print(str(r + 1));                            // SaveError and ParseError are left
+   |                       ^ the errors 'r' can hold: MissingError, ParseError, SaveError (mfox doc errors)
+error: q can still be a ParseError: add 'q is ParseError' or 'q is Error'
+  --> tests/t39_error_deduction_errors.mfox:43:23
+   |
+43 |     else io.print(str(q + 1));                            // ParseError is left
+   |                       ^ the errors 'q' can hold: MissingError, ParseError, SaveError (mfox doc errors)
+error: f can still be a NetError: add 'f is NetError' or 'f is Error'
+  --> tests/t39_error_deduction_errors.mfox:47:23
+   |
+47 |     else io.print(str(f));                                // NetError is new
+   |                       ^ the errors 'f' can hold: MissingError, NetError (mfox doc errors)
+error: p can still be an Error: add 'p is Error'
+  --> tests/t39_error_deduction_errors.mfox:51:23
+   |
+51 |     else io.print(str(p));                                // Error itself
+   |                       ^ the errors 'p' can hold: Error (mfox doc errors)
+error: t can still be any Error: add 't is Error'
+  --> tests/t39_error_deduction_errors.mfox:55:23
+   |
+55 |     else io.print(str(t));                                // any Error: a function value is called
+   |                       ^ its errors are not known: t39_error_deduction_errors.through() calls a function value (tests/t39_error_deduction_errors.mfox:32) (mfox doc errors)
+error: h can still be any Error: add 'h is Error'
+  --> tests/t39_error_deduction_errors.mfox:60:23
+   |
+60 |     else io.print(str(h));                                // any Error, even if the lambda is visible
+   |                       ^ its errors are not known: t39_error_deduction_errors.main() calls a function value (tests/t39_error_deduction_errors.mfox:58) (mfox doc errors)
+error: r can still be any Error: add 'r is Error'
+  --> tests/t39_error_deduction_errors.mfox:65:12
+   |
+65 |     return r;                                             // a parameter: its errors are not known
+   |            ^ its errors are not known: 'r' is a parameter (mfox doc errors)
+[exit code: 1]

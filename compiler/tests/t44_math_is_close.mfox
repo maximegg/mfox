@@ -1,0 +1,31 @@
+// math.is_close(a, b) (§13.2): equal up to the difference that binary rounding leaves, with an
+// absolute tolerance near zero; NaN is close to nothing, INF only to INF.
+import io;
+import math;
+
+def show(what: str, v: bool) { io.print(what + ": " + str(v)); }
+
+def main() {
+    show("0.1 + 0.2 == 0.3", 0.1 + 0.2 == 0.3);
+    show("is_close(0.1 + 0.2, 0.3)", math.is_close(0.1 + 0.2, 0.3));
+    show("is_close(0.1 + 0.2 - 0.3, 0.0)", math.is_close(0.1 + 0.2 - 0.3, 0.0));
+    show("is_close(1.0, 1.0001)", math.is_close(1.0, 1.0001));
+    show("is_close(1e-13, 0.0)", math.is_close(1e-13, 0.0));
+    show("is_close(1e-11, 0.0)", math.is_close(1e-11, 0.0));
+    // large numbers: the tolerance is relative
+    show("is_close(1e20, 1e20 + 1e10)", math.is_close(1e20, 1e20 + 1e10));
+    show("is_close(1e20, 1.000001e20)", math.is_close(1e20, 1.000001e20));
+    show("is_close(123456789.0, 123456789.1)", math.is_close(123456789.0, 123456789.1));
+    show("is_close(-1e300, -1e300 * (1.0 + 1e-12))", math.is_close(-1e300, -1e300 * (1.0 + 1e-12)));
+    show("is_close(1e308, -1e308)", math.is_close(1e308, -1e308));
+    // NaN and INF
+    show("is_close(NAN, NAN)", math.is_close(math.NAN, math.NAN));
+    show("is_close(NAN, 1.0)", math.is_close(math.NAN, 1.0));
+    show("is_close(INF, INF)", math.is_close(math.INF, math.INF));
+    show("is_close(-INF, -INF)", math.is_close(-math.INF, -math.INF));
+    show("is_close(INF, -INF)", math.is_close(math.INF, -math.INF));
+    show("is_close(INF, 1e308)", math.is_close(math.INF, 1e308));
+    show("is_close(0.0, -0.0)", math.is_close(0.0, -0.0));
+    // symmetric
+    show("is_close(0.3, 0.1 + 0.2)", math.is_close(0.3, 0.1 + 0.2));
+}

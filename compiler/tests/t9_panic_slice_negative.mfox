@@ -1,0 +1,9 @@
+// A slice s[a..b] with a negative start panics (§7.6).
+import io;
+
+def main() -> int {
+    s := "abc";
+    io.print("before");
+    io.print(str(s[-1..2].len));
+    return 0;
+}

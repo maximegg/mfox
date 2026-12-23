@@ -1,0 +1,5 @@
+// Panic: byte overflow (outside 0 to 255).
+def main() {
+    b: byte = 250;
+    for (i := 0; i < 10; i += 1) { b += 1; }
+}

@@ -1,0 +1,2185 @@
+// The parser of mfox, written in mfox (spec, appendix C): builds the syntax tree of a file.
+// Same tree, same messages and same recovery after an error as the parser of the stage 0
+// (stage0/src/parser.c): a recursive descent, with a Pratt parser for the expressions (§7.1).
+import lexer;
+import diag;
+import math;
+import ast;
+from diag import Source;
+from lexer import Token, TokenKind, Category;
+from ast import Name, TypeSyntax, NamedType, ArrayType, OptionType, ResultType, FunctionType, DictType, TupleType, TupleExpr, DestructStmt, ReadonlyType;
+from ast import LambdaExpr, FunctionStmt;
+from ast import Expr, ErrorExpr, IntExpr, FloatExpr, StringExpr, CharExpr, TrueExpr, FalseExpr, NullExpr;
+from ast import SelfExpr, SuperExpr, NameExpr, ArrayExpr, DictExpr, UnaryExpr, BinaryExpr, IsExpr, CallExpr, IfExpr, SliceExpr;
+from ast import IndexExpr, MemberExpr, FStringExpr, FPart;
+from ast import Stmt, BlockStmt, VarStmt, ConstStmt, IfStmt, WhileStmt, ForStmt, ForInStmt, MatchStmt, MatchArm, Pattern, ReturnStmt, BreakStmt;
+from ast import ContinueStmt, AssignStmt, ExprStmt;
+from ast import Decl, TypeParam, Param, Function, Field, EnumValue, ImportedName, ImportDecl, FunctionDecl, ExternDecl;
+from ast import ClassDecl, EnumDecl, AliasDecl, VarDecl, ConstDecl;
+
+// Binding powers of the operators, from the weakest (table of §7.1).
+const P_NONE: int = 0;
+const P_CATCH: int = 1;
+const P_DEFAULT: int = 2;      // ?? (right associative)
+const P_OR: int = 3;           // ||
+const P_AND: int = 4;          // &&
+const P_EQUALITY: int = 5;     // == != (non associative)
+const P_COMPARE: int = 6;      // < <= > >= is (non associative)
+const P_BOR: int = 7;          // | : before the comparisons, as in Python, Rust and Go
+const P_BXOR: int = 8;         // ^
+const P_BAND: int = 9;         // &
+const P_SHIFT: int = 10;       // << >>
+const P_SUM: int = 11;         // + -
+const P_PRODUCT: int = 12;     // * / %
+const P_PREFIX: int = 13;      // try - ! ~
+
+const MAX_NESTING: int = 1000;
+
+static def precedence(k: TokenKind) -> int {
+    if (k == TokenKind.Catch) return P_CATCH;
+    if (k == TokenKind.QuestionQuestion) return P_DEFAULT;
+    if (k == TokenKind.BarBar) return P_OR;
+    if (k == TokenKind.AmpAmp) return P_AND;
+    if (k == TokenKind.Bar) return P_BOR;
+    if (k == TokenKind.Caret) return P_BXOR;
+    if (k == TokenKind.Amp) return P_BAND;
+    if (k == TokenKind.EqEq || k == TokenKind.NotEq) return P_EQUALITY;
+    if (k == TokenKind.Lt || k == TokenKind.LtEq || k == TokenKind.Gt || k == TokenKind.GtEq || k == TokenKind.Is)
+        return P_COMPARE;
+    if (k == TokenKind.Shl || k == TokenKind.Shr) return P_SHIFT;
+    if (k == TokenKind.Plus || k == TokenKind.Minus) return P_SUM;
+    if (k == TokenKind.Star || k == TokenKind.Slash || k == TokenKind.Percent) return P_PRODUCT;
+    return P_NONE;
+}
+
+static def is_assignment(k: TokenKind) -> bool {
+    return k == TokenKind.Eq || k == TokenKind.PlusEq || k == TokenKind.MinusEq || k == TokenKind.StarEq
+        || k == TokenKind.SlashEq || k == TokenKind.PercentEq;
+}
+
+static def spelling(k: TokenKind) -> str { return lexer.TEXTS[int(k)]; }
+
+// The span of an inner (int), whose error waits for the outer parentheses (§4.3).
+class Deferred {
+    start: int;
+    end: int;
+    def __init__(self, start: int, end: int) {
+        self.start = start;
+        self.end = end;
+    }
+}
+
+class Parser {
+    src: Source;
+    text: str;
+    tokens: Token[];
+    pos: int = 0;
+    panic: bool = false;       // after a syntax error: the following errors are silenced until recovery
+    in_class: bool = false;    // self allowed as first parameter
+    in_interface: bool = false;    // the next function is a method of an interface: it may have no body (§9.8)
+    seen_decl: bool = false;   // a declaration other than import has already been seen
+    cond_line: int = 0;        // set by condition(): the line of the end of the condition
+    cond_decl: VarStmt? = null; // set by condition(): the declaration of if (e := v), or null
+    depth: int = 0;            // nesting levels open (enter/leave)
+    silent: bool = false;      // a declaration read again for an instance of a generic (§4.5): no message
+    trial: bool = false;       // reading f[…] as type arguments: an error only makes the attempt fail
+    failed: bool = false;
+    arrowless: bool = false;   // the attempt met (int) or (int, str) without "->": read again to report it
+    defer_arrow: bool = false; // ((int)): the inner (int) leaves its error to the outer parentheses
+    deferred: Deferred? = null;
+    type_errors: int = 0;      // errors reported by type_error: one error for ((str, int))[]
+
+    def __init__(self, src: Source, tokens: Token[]) {
+        self.src = src;
+        self.text = src.text;
+        self.tokens = tokens;
+    }
+
+    // ---------- Tokens
+
+    def cur(self) -> Token { return self.tokens[self.pos]; }
+
+    def peek(self, k: int) -> Token {
+        i := self.pos + k;
+        if (i < self.tokens.len) return self.tokens[i];
+        return self.tokens[self.tokens.len - 1];
+    }
+
+    def is_(self, k: TokenKind) -> bool { return self.tokens[self.pos].kind == k; }
+
+    def advance(self) -> Token {
+        t := self.tokens[self.pos];
+        if (t.kind != TokenKind.Eof) self.pos += 1;
+        return t;
+    }
+
+    def accept(self, k: TokenKind) -> bool {
+        if (!self.is_(k)) return false;
+        self.advance();
+        return true;
+    }
+
+    // End (in bytes) of the last consumed token.
+    def prev_end(self) -> int {
+        if (self.pos == 0) return 0;
+        t := self.tokens[self.pos - 1];
+        return t.offset + t.length;
+    }
+
+    def prev(self) -> Token {
+        if (self.pos > 0) return self.tokens[self.pos - 1];
+        return self.tokens[0];
+    }
+
+    def name_of(self, t: Token) -> Name { return Name(self.text[t.offset..t.offset + t.length], t.offset); }
+
+    def text_is(self, t: Token, word: str) -> bool {
+        return t.length == word.len && self.text[t.offset..t.offset + t.length] == word;
+    }
+
+    // Is the token the first one on its line?
+    def first_on_line(self, t: Token) -> bool {
+        for (k := t.offset; k > 0; k -= 1) {
+            c := char(self.text[k - 1]);
+            if (c == '\n') return true;
+            if (c != ' ' && c != '\t' && c != '\r') return false;
+        }
+        return true;
+    }
+
+    // Indentation of the line containing `offset`; a tab counts as 4 columns (§6.2).
+    def indentation(self, offset: int) -> int {
+        start := offset;
+        while (start > 0 && char(self.text[start - 1]) != '\n') start -= 1;
+        col := 0;
+        for (k := start; k < self.text.len; k += 1) {
+            c := char(self.text[k]);
+            if (c == ' ') col += 1;
+            else if (c == '\t') col += 4;
+            else break;
+        }
+        return col;
+    }
+
+    // Contextual keywords (§3.4): "type" and "from" are names, except at the head of a declaration.
+    // "type" opens one when followed by a name then "=" (type Transfo = …), "from" when followed by a
+    // module name (from a.b import …). They are lexed as identifiers.
+    def word_at(self, k: int, word: str) -> bool {
+        t := self.peek(k);
+        return t.kind == TokenKind.Ident && self.text_is(t, word);
+    }
+
+    def type_decl_at(self, k: int) -> bool {
+        return self.word_at(k, "type") && self.peek(k + 1).kind == TokenKind.Ident && self.peek(k + 2).kind == TokenKind.Eq;
+    }
+
+    // "sealed class": 'sealed' is a keyword only right before 'class' (§3.4, §9.5).
+    def sealed_at(self, k: int) -> bool {
+        return self.word_at(k, "sealed") && self.peek(k + 1).kind == TokenKind.Class;
+    }
+
+    // "open enum": 'open' is a keyword only right before 'enum' (§3.4, §4.7).
+    def open_at(self, k: int) -> bool {
+        return self.word_at(k, "open") && self.peek(k + 1).kind == TokenKind.Enum;
+    }
+
+    // "interface Name": 'interface' is a keyword only at the head of a declaration, followed by a
+    // name (§3.4, §9.8).
+    def interface_at(self, k: int) -> bool {
+        return self.word_at(k, "interface") && self.peek(k + 1).kind == TokenKind.Ident;
+    }
+
+    def from_import_at(self, k: int) -> bool {
+        return self.word_at(k, "from") && self.peek(k + 1).kind == TokenKind.Ident;
+    }
+
+    // A keyword that opens a file-level declaration, written at the far left: used as a recovery
+    // point (t is the current token).
+    def decl_start_at_col_1(self, t: Token) -> bool {
+        k := t.kind;
+        if (k != TokenKind.Def && k != TokenKind.Class && k != TokenKind.Enum && k != TokenKind.Extern
+            && k != TokenKind.Import && k != TokenKind.Static && !self.type_decl_at(0) && !self.from_import_at(0)
+            && !self.sealed_at(0) && !self.open_at(0) && !self.interface_at(0))
+            return false;
+        return self.first_on_line(t) && self.indentation(t.offset) == 0;
+    }
+
+    // ---------- Error messages
+
+    // f"…" (§7.7): the tokens of the lexer, from FStringStart to FStringEnd.
+    def fstring(self) -> Expr {
+        start := self.advance().offset;
+        parts: FPart[] = [];
+        while (!self.is_(TokenKind.FStringEnd)) {
+            t := self.cur();
+            if (t.kind == TokenKind.FStringText) {
+                self.advance();
+                part := FPart();
+                part.text = t.contents;
+                parts.push(part);
+                continue;
+            }
+            if (t.kind != TokenKind.FStringOpen) {          // an error of the lexer, already reported
+                self.syntax_error(t, null, "unterminated f-string");
+                return self.done_expr(ErrorExpr(), start);
+            }
+            self.advance();
+            if (self.is_(TokenKind.FStringClose) || self.is_(TokenKind.FStringFormat)) {
+                self.error(t.offset, self.cur().offset + self.cur().length - t.offset, "write {{ for a brace (§7.7)", "empty {} in an f-string");
+                if (self.is_(TokenKind.FStringFormat)) self.advance();
+                self.accept(TokenKind.FStringClose);
+                continue;
+            }
+            first := self.pos;
+            x := self.expression();
+            // an error of the lexer inside the {…} (already reported): the f-string stops there
+            for (k := first; k <= self.pos && k < self.tokens.len; k += 1) {
+                if (self.tokens[k].kind == TokenKind.Error) {
+                    if (self.is_(TokenKind.Error)) self.advance();
+                    if (!self.trial) self.panic = true;      // resume at the next statement
+                    return self.done_expr(ErrorExpr(), start);
+                }
+            }
+            part := FPart();
+            part.expr = x;
+            if (self.is_(TokenKind.FStringFormat)) {
+                f := self.advance();
+                part.has_format = true;
+                part.format = f.contents;
+                part.format_start = f.offset;
+            }
+            if (!self.is_(TokenKind.FStringClose)) {
+                c := self.cur();
+                if (c.kind == TokenKind.ColonEq)
+                    self.syntax_error(c, "an f-string shows values: assign before it (§7.7)", "':=' in an f-string");
+                else if (!self.panic) self.unexpected("'}' (the end of the {…})");
+                while (!self.is_(TokenKind.FStringEnd) && !self.is_(TokenKind.Eof) && !self.is_(TokenKind.Error)) self.advance();
+                self.accept(TokenKind.FStringEnd);
+                return self.done_expr(ErrorExpr(), start);
+            }
+            self.advance();
+            parts.push(part);
+        }
+        self.advance();
+        return self.done_expr(FStringExpr(parts), start);
+    }
+
+    // Error after which parsing can go on normally (the structure is understood); silenced in panic mode.
+    def error(self, offset: int, length: int, note: str?, message: str) {
+        if (self.trial) {
+            self.failed = true;
+            return;
+        }
+        if (self.panic || self.silent) return;
+        diag.error(self.src, offset, length, note, message);
+    }
+
+    // Syntax error on a token: switches to panic mode (recovery at the next ";" or "}").
+    // An Error token was already reported by the lexer: it is not reported a second time.
+    def syntax_error(self, t: Token, note: str?, message: str) {
+        if (t.kind != TokenKind.Error || self.trial) self.error(t.offset, t.length, note, message);
+        self.panic = true;
+    }
+
+    // 'x', or "the end of the file".
+    def describe(self, t: Token) -> str {
+        if (t.kind == TokenKind.Eof) return "the end of the file";
+        n := t.length;
+        if (n > 30) {
+            n = 30;
+            while (n > 0 && self.text[t.offset + n] & 0xC0 == 0x80) n -= 1;
+        }
+        if (n < t.length) return "'" + self.text[t.offset..t.offset + n] + "…'";
+        return "'" + self.text[t.offset..t.offset + n] + "'";
+    }
+
+    // Two "+" (or "-") tokens glued at position k: a ++ or a -- coming from another language.
+    def plusplus(self, k: int) -> bool {
+        a := self.peek(k);
+        b := self.peek(k + 1);
+        return (a.kind == TokenKind.Plus || a.kind == TokenKind.Minus) && b.kind == a.kind && b.offset == a.offset + 1;
+    }
+
+    // "i++": ++ followed by ";" or ")".
+    def plusplus_suffix(self) -> bool {
+        after := self.peek(2).kind;
+        return self.plusplus(0) && (after == TokenKind.Semicolon || after == TokenKind.RParen);
+    }
+
+    // The current token is not the expected one.
+    def unexpected(self, expected: str) {
+        t := self.cur();
+        if (t.kind == TokenKind.DotDot || t.kind == TokenKind.DotDotEq) {
+            self.syntax_error(t, "for example 'for (k in 0..n)' or 't[a..b]'",
+                              "a range is only written in the head of a for or between brackets: it is not a value (§6.4, §7.6)");
+            return;
+        }
+        if (t.kind == TokenKind.FatArrow) {
+            self.syntax_error(t, null, "'=>' only follows the patterns of a match branch (§6.9)");
+            return;
+        }
+        if (t.kind == TokenKind.ColonColon) {
+            self.syntax_error(t, "kept for later", "'::' is reserved (§3.6)");
+            return;
+        }
+        if (self.plusplus(0)) {
+            if (t.kind == TokenKind.Plus) self.error(t.offset, 2, "write the assignment on its own line: 'x += 1;'", "mfox has no '++' (§3.6)");
+            else self.error(t.offset, 2, "write the assignment on its own line: 'x += 1;'", "mfox has no '--' (§3.6)");
+            self.panic = true;
+            return;
+        }
+        self.syntax_error(t, null, "expected " + expected + ", found " + self.describe(t));
+    }
+
+    def expect(self, k: TokenKind) -> bool {
+        if (self.accept(k)) return true;
+        self.unexpected("'" + spelling(k) + "'");
+        return false;
+    }
+
+    // Nesting limit (§16.2): beyond MAX_NESTING levels (expressions, blocks, types), "expression too
+    // deeply nested" instead of a crash. A level is opened by ( [ { in an expression (calls and
+    // indexes included), a prefix operator, a block, ( and { in a type, a body without braces and
+    // an "else if". enter() fails at the level beyond the limit: nothing is read there.
+    def enter(self) -> bool {
+        if (self.depth >= MAX_NESTING) {
+            self.syntax_error(self.cur(), null, "expression too deeply nested");
+            return false;
+        }
+        self.depth += 1;
+        return true;
+    }
+
+    def leave(self) { self.depth -= 1; }
+
+    // enter() for a construct that opens with ( [ or {: when it is too deep, it is skipped up to its
+    // closing bracket, so that the levels above find theirs (a single error, no cascade).
+    def enter_bracket(self) -> bool {
+        if (self.enter()) return true;
+        open := self.cur().kind;
+        if (open != TokenKind.LParen && open != TokenKind.LBracket && open != TokenKind.LBrace) return false;
+        depth := 0;
+        while (true) {
+            k := self.cur().kind;
+            if (k == TokenKind.Eof) break;
+            if (k == TokenKind.LParen || k == TokenKind.LBracket || k == TokenKind.LBrace) {
+                depth += 1;
+            } else if (k == TokenKind.RParen || k == TokenKind.RBracket || k == TokenKind.RBrace) {
+                depth -= 1;
+            }
+            self.advance();
+            if (depth <= 0) break;
+        }
+        return false;
+    }
+
+    // ";" ending a statement. If it is missing at the end of a line, it is reported and parsing goes
+    // on as if it were there: it is the most common slip, no need to skip the next statement.
+    def expect_semicolon(self) {
+        if (self.accept(TokenKind.Semicolon)) return;
+        t := self.cur();
+        if (t.kind == TokenKind.Eof || t.kind == TokenKind.RBrace || t.line > self.prev().line) {
+            self.error(self.prev_end(), 1, "add ';' here", "missing ';' at the end of the statement");
+            return;
+        }
+        self.unexpected("';'");
+    }
+
+    // ---------- Node positions: [start, end of the last consumed token)
+
+    def done_type(self, t: TypeSyntax, start: int) -> TypeSyntax {
+        t.start = start;
+        t.end = self.prev_end();
+        return t;
+    }
+
+    def done_expr(self, e: Expr, start: int) -> Expr {
+        e.start = start;
+        e.end = math.max(self.prev_end(), start);
+        return e;
+    }
+
+    def done_stmt(self, s: Stmt, start: int) -> Stmt {
+        s.start = start;
+        s.end = math.max(self.prev_end(), start);
+        return s;
+    }
+
+    // ======================================================================
+    // Types
+    // ======================================================================
+
+    def simple_type(self) -> TypeSyntax? {
+        t := self.cur();
+        start := t.offset;
+        cat := lexer.category(t.kind);
+        if (t.kind == TokenKind.Ident) {
+            segments := [self.name_of(self.advance())];
+            while (self.is_(TokenKind.Dot) && self.peek(1).kind == TokenKind.Ident) {
+                self.advance();
+                segments.push(self.name_of(self.advance()));
+            }
+            nt := NamedType(segments, TokenKind.Ident);
+            if (self.is_(TokenKind.LBracket) && self.peek(1).kind != TokenKind.RBracket) nt.args = self.type_args();
+            return self.done_type(nt, start);
+        }
+        if (cat == Category.BaseType || cat == Category.RawType) {
+            self.advance();
+            return self.done_type(NamedType([self.name_of(t)], t.kind), start);
+        }
+        if (t.kind == TokenKind.LParen && self.peek(1).kind == TokenKind.Ident && self.peek(2).kind == TokenKind.Colon)
+            return self.tuple_type();
+        if (t.kind == TokenKind.LParen) {
+            // In a type, parentheses mean "function" (§4.3), except a named tuple, or group a
+            // function type or a readonly type: ((int) -> int)?, (readonly int[])[].
+            deferring := self.defer_arrow;
+            self.defer_arrow = false;
+            if (!self.enter_bracket()) return null;
+            self.advance();
+            params: TypeSyntax?[] = [];
+            inner: Deferred? = null;
+            errors := self.type_errors;
+            while (!self.is_(TokenKind.RParen) && !self.is_(TokenKind.Eof)) {
+                if (params.len == 0 && self.is_(TokenKind.LParen)) {
+                    self.defer_arrow = true;
+                    self.deferred = null;
+                    params.push(self.type());
+                    self.defer_arrow = false;
+                    inner = self.deferred;
+                    self.deferred = null;
+                } else {
+                    params.push(self.type());
+                }
+                if (!self.accept(TokenKind.Comma)) break;
+            }
+            self.expect(TokenKind.RParen);
+            ret: TypeSyntax? = null;
+            if (self.accept(TokenKind.Arrow)) ret = self.type();
+            self.leave();
+            if (ret == null && params.len == 1) {
+                p := params[0];
+                end := self.prev_end();
+                if (inner != null || !(p is FunctionType || p is ReadonlyType)) {
+                    if (inner != null || self.type_suffix()) {
+                        if (inner != null || self.type_errors == errors) self.ungrouped(p, start, end);
+                        if (p != null) return p;
+                    }
+                } else if (p != null) {
+                    return p;         // a grouped function type
+                }
+            }
+            if (ret == null && params.len <= 1 && deferring && self.is_(TokenKind.RParen)) {
+                end := self.prev_end();
+                self.deferred = Deferred(start, end);
+                return self.done_type(FunctionType(params, NamedType([Name("Null", end)], TokenKind.TNull)), start);
+            }
+            if (d := inner) self.type_error(d.start, d.end, self.arrow_note(d), "a function type has an arrow (§4.3)");
+            if (ret == null) return self.without_arrow(params, start);
+            return self.done_type(FunctionType(params, ret), start);
+        }
+        if (t.kind == TokenKind.LBrace) {
+            if (!self.enter_bracket()) return null;
+            self.advance();
+            key := self.type();
+            self.expect(TokenKind.Colon);
+            value := self.type();
+            self.expect(TokenKind.RBrace);
+            self.leave();
+            return self.done_type(DictType(key, value), start);
+        }
+        self.unexpected("a type");
+        return null;
+    }
+
+    // ?, [] or ! after a type.
+    def type_suffix(self) -> bool {
+        return self.is_(TokenKind.Question) || self.is_(TokenKind.QuestionQuestion) || self.is_(TokenKind.Bang) || self.array_suffix();
+    }
+
+    // (int)? or ((int)): parentheses group only a function type or a readonly type (§4.3).
+    def ungrouped(self, p: TypeSyntax?, start: int, end: int) {
+        note: str? = null;
+        if (p != null) {
+            inside := self.text[p.start..p.end];
+            if (p is FunctionType && inside.starts_with("(")) inside = inside[1..inside.len - 1];
+            note = "write '" + inside + "' without them; for a function, '(" + inside + ") -> Null' (§4.3)";
+        }
+        self.type_error(start, end, note, "parentheses group only a function type or a readonly type");
+    }
+
+    def arrow_note(self, d: Deferred) -> str {
+        return "write '" + self.text[d.start..d.end] + " -> Null' for a function that returns nothing";
+    }
+
+    // An error in a type: during an attempt at type arguments (f[…]), the type arguments are read
+    // again to report it (see try_type_args).
+    def type_error(self, start: int, end: int, note: str?, message: str) {
+        if (self.trial) {
+            self.arrowless = true;
+            return;
+        }
+        self.error(start, end - start, note, message);
+        self.type_errors += 1;
+    }
+
+    // (int, str) or (int) without "->": a function type always has an arrow (§4.3) and a tuple
+    // names its fields (§4.8). Reported, then read as the tuple (a: int, b: str) or the function
+    // (int) -> Null, so that the uses of the type give no other error.
+    def without_arrow(self, params: TypeSyntax?[], start: int) -> TypeSyntax {
+        end := self.prev_end();
+        texts: str[] = [];
+        for (p in params) {
+            if (p != null) texts.push(self.text[p.start..p.end]);
+        }
+        if (params.len >= 2) {
+            fields: str[] = [];
+            names: Name[] = [];
+            for (k, p in params) {
+                n := "f" + str(k);
+                if (k < 26) n = "abcdefghijklmnopqrstuvwxyz"[k..k + 1];
+                names.push(Name(n, p?.start ?? start));
+                if (k < texts.len) fields.push(n + ": " + texts[k]);
+            }
+            note: str? = null;
+            if (texts.len == params.len) note = "write '(" + ", ".join(fields) + ")' (§4.8); for a function, '(" + ", ".join(texts) + ") -> Null' (§4.3)";
+            self.type_error(start, end, note, "tuple fields need names");
+            return self.done_type(TupleType(names, params), start);
+        }
+        self.type_error(start, end, "write '(" + ", ".join(texts) + ") -> Null' for a function that returns nothing",
+                   "a function type has an arrow (§4.3)");
+        return self.done_type(FunctionType(params, NamedType([Name("Null", end)], TokenKind.TNull)), start);
+    }
+
+    // (q: int, r: int): every field has a name (§4.8).
+    def tuple_type(self) -> TypeSyntax? {
+        start := self.cur().offset;
+        if (!self.enter_bracket()) return null;
+        self.advance();
+        names: Name[] = [];
+        types: TypeSyntax?[] = [];
+        while (!self.is_(TokenKind.RParen) && !self.is_(TokenKind.Eof)) {
+            if (!(self.is_(TokenKind.Ident) && self.peek(1).kind == TokenKind.Colon)) {
+                x := self.cur();
+                self.syntax_error(x, "write 'name: type' for each field", "every field of a tuple has a name (§4.8)");
+                break;
+            }
+            names.push(self.name_of(self.advance()));
+            self.advance();
+            types.push(self.type());
+            if (!self.accept(TokenKind.Comma)) break;
+        }
+        self.expect(TokenKind.RParen);
+        self.leave();
+        t := self.done_type(TupleType(names, types), start);
+        if (names.len == 1 && !self.panic) {
+            self.error(t.start, t.end - t.start, "use the type of the field itself", "a tuple has at least two fields (§4.8)");
+        }
+        if (self.is_(TokenKind.Arrow)) {
+            a := self.cur();
+            self.error(a.offset, a.length, "a function that takes a tuple is written with two pairs of parentheses: '((q: int, r: int)) -> int'",
+                       "the parameters of a function type are never named (§4.3)");
+            self.advance();
+            self.type();
+        }
+        return t;
+    }
+
+    // [int, T[]]: the type arguments of a generic (§4.5).
+    def type_args(self) -> TypeSyntax?[] {
+        args: TypeSyntax?[] = [];
+        if (!self.enter_bracket()) return args;
+        self.advance();
+        while (!self.is_(TokenKind.RBracket) && !self.is_(TokenKind.Eof)) {
+            args.push(self.type());
+            if (!self.accept(TokenKind.Comma)) break;
+        }
+        self.expect(TokenKind.RBracket);
+        self.leave();
+        return args;
+    }
+
+    // [T, U: Printable + Equatable]: the type parameters of a generic function or class (§4.5).
+    def type_params(self) -> TypeParam[] {
+        out: TypeParam[] = [];
+        if (!self.is_(TokenKind.LBracket)) return out;
+        open := self.advance();
+        while (!self.is_(TokenKind.RBracket) && !self.is_(TokenKind.Eof)) {
+            if (!self.is_(TokenKind.Ident)) {
+                self.unexpected("the name of a type parameter");
+                break;
+            }
+            tp := TypeParam(self.name_of(self.advance()));
+            if (self.accept(TokenKind.Colon)) {
+                while (true) {
+                    if (b := self.simple_type()) tp.bounds.push(b);
+                    if (!self.accept(TokenKind.Plus)) break;
+                }
+            }
+            out.push(tp);
+            if (!self.accept(TokenKind.Comma)) break;
+        }
+        self.expect(TokenKind.RBracket);
+        if (out.len == 0) self.error(open.offset, self.prev_end() - open.offset, "for example '[T]'", "a generic has at least one type parameter (§4.5)");
+        return out;
+    }
+
+    // Can this written type only be a type, not an expression? Then f[…] holds type arguments (§4.5).
+    // A name (T, m.Joueur, Pile[T]) or a tuple of names may be either: the checker decides.
+    def only_a_type(self, t: TypeSyntax?) -> bool {
+        match (t) {
+            null => return false;
+            is NamedType => {
+                if (t.keyword != TokenKind.Ident) return true;
+                for (a in t.args) {
+                    if (self.only_a_type(a)) return true;
+                }
+                return false;
+            }
+            is TupleType => {
+                for (f in t.types) {
+                    if (self.only_a_type(f)) return true;
+                }
+                return false;
+            }
+            is FunctionType => return t.ret != null || t.params.len != 1 || self.only_a_type(t.params[0]);
+            is ReadonlyType => return true;
+            else => return true;
+        }
+    }
+
+    // After "[" in an expression: the type arguments of f[int], f[T[], str]…, or null when the
+    // contents may be an expression (t[i], fs[k]). Nothing is consumed then.
+    def try_type_args(self) -> TypeSyntax?[]? {
+        pos := self.pos;
+        depth := self.depth;
+        was_panic := self.panic;
+        self.trial = true;
+        self.failed = false;
+        self.arrowless = false;
+        self.advance();
+        args: TypeSyntax?[] = [];
+        while (!self.failed) {
+            t := self.type();
+            if (t == null) break;
+            args.push(t);
+            if (!self.accept(TokenKind.Comma)) break;
+        }
+        ok := !self.failed && args.len > 0 && self.is_(TokenKind.RBracket) && (args.len > 1 || self.only_a_type(args[0]));
+        self.trial = false;
+        self.failed = false;
+        self.panic = was_panic;
+        self.depth = depth;
+        if (!ok) {
+            self.pos = pos;
+            return null;
+        }
+        if (self.arrowless) {      // type arguments after all: read them again, with the error
+            self.pos = pos;
+            return self.type_args();
+        }
+        self.advance();            // ]
+        return args;
+    }
+
+    def array_suffix(self) -> bool {
+        return self.is_(TokenKind.LBracket) && self.peek(1).kind == TokenKind.RBracket;
+    }
+
+    // type = simple_type { "[" "]" | "?" } [ "!" ]
+    def type(self) -> TypeSyntax? {
+        start := self.cur().offset;
+        if (self.is_(TokenKind.Readonly)) {      // readonly T: the whole type that follows, suffixes included (§4.9)
+            self.advance();
+            inner := self.type();
+            if (inner == null) return null;
+            return self.done_type(ReadonlyType(inner), start);
+        }
+        s := self.simple_type();
+        if (s == null) return null;
+        t: TypeSyntax = s;
+        while (true) {
+            if (self.array_suffix()) {
+                self.advance();
+                self.advance();
+                t = self.done_type(ArrayType(t), start);
+            } else if (self.is_(TokenKind.Question)) {
+                self.advance();
+                t = self.done_type(OptionType(t), start);
+            } else if (self.is_(TokenKind.QuestionQuestion)) {        // T??: two suffixes, refused by the checker
+                self.advance();
+                inner := self.done_type(OptionType(t), start);
+                inner.end -= 1;
+                t = self.done_type(OptionType(inner), start);
+            } else {
+                break;
+            }
+        }
+        if (self.is_(TokenKind.Bang)) {
+            self.advance();
+            if (self.is_(TokenKind.Question)) {
+                q := self.advance();
+                self.error(q.offset - 1, 2, "write '?!': first the ?, then the !",
+                           "the suffixes of a type are written in the order 'T?!' (§4.3)");
+                t = self.done_type(OptionType(t), start);
+            }
+            t = self.done_type(ResultType(t), start);
+            if (self.is_(TokenKind.Bang) || self.is_(TokenKind.Question) || self.is_(TokenKind.QuestionQuestion) || self.array_suffix()) {
+                x := self.cur();
+                self.error(x.offset, x.length, null, "'!' must be the last suffix of a type (§4.3)");
+                while (self.is_(TokenKind.Bang) || self.is_(TokenKind.Question) || self.is_(TokenKind.QuestionQuestion) || self.array_suffix()) {
+                    if (self.is_(TokenKind.LBracket)) self.advance();
+                    self.advance();
+                }
+            }
+        }
+        return t;
+    }
+
+    // ======================================================================
+    // Expressions (Pratt, table of §7.1)
+    // ======================================================================
+
+    // Source text of an expression, for messages ("compteur", "self.vie"…); "x" when it is long,
+    // spans several lines or holds a NUL byte.
+    def expr_text(self, e: Expr) -> str {
+        n := 0;
+        if (e.end > e.start) n = e.end - e.start;
+        s := self.text[e.start..e.start + n];
+        if (n > 40 || s.contains("\n") || s.contains("\0")) return "x";
+        return s;
+    }
+
+    // Glued "--x": refused everywhere, even inside an expression (§3.6). A C programmer reads
+    // "decrement x", while it would be -(-x). "- -x" and "-(-x)" stay allowed.
+    def report_minus_minus(self, op: Token, operand: Expr) {
+        x := self.expr_text(operand);
+        self.error(op.offset, 2, "write '" + x + " -= 1', or '-(-" + x + ")' if this is intended", "mfox has no '--' (§3.6)");
+    }
+
+    // Elements up to the closing token, separated by commas (trailing comma allowed).
+    def expr_list(self, closing: TokenKind) -> Expr[] {
+        out: Expr[] = [];
+        while (!self.is_(closing) && !self.is_(TokenKind.Eof)) {
+            out.push(self.expression());
+            if (!self.accept(TokenKind.Comma)) break;
+        }
+        self.expect(closing);
+        return out;
+    }
+
+    def primary(self) -> Expr {
+        t := self.cur();
+        start := t.offset;
+        k := t.kind;
+        if (k == TokenKind.IntLit) {
+            self.advance();
+            return self.done_expr(IntExpr(t.integer), start);
+        }
+        if (k == TokenKind.FloatLit) {
+            self.advance();
+            return self.done_expr(FloatExpr(t.number), start);
+        }
+        if (k == TokenKind.String) {
+            self.advance();
+            return self.done_expr(StringExpr(t.contents), start);
+        }
+        if (k == TokenKind.CharLit) {
+            self.advance();
+            return self.done_expr(CharExpr(t.character), start);
+        }
+        if (k == TokenKind.FStringStart) return self.fstring();
+        if (k == TokenKind.True) {
+            self.advance();
+            return self.done_expr(TrueExpr(), start);
+        }
+        if (k == TokenKind.False) {
+            self.advance();
+            return self.done_expr(FalseExpr(), start);
+        }
+        if (k == TokenKind.NullLit) {
+            self.advance();
+            return self.done_expr(NullExpr(), start);
+        }
+        if (k == TokenKind.Self) {
+            self.advance();
+            return self.done_expr(SelfExpr(), start);
+        }
+        if (k == TokenKind.Super) {
+            self.advance();
+            return self.done_expr(SuperExpr(), start);
+        }
+        if (k == TokenKind.Ident) {
+            // "new Joueur(…)": a Java or C++ habit (§9.3). It is reported and ignored.
+            if (self.text_is(t, "new") && self.peek(1).kind == TokenKind.Ident
+                && (self.peek(2).kind == TokenKind.LParen || self.peek(2).kind == TokenKind.Dot)) {
+                // Class name, possibly with its module: jeu.Mage
+                j := 1;
+                while (self.peek(j + 1).kind == TokenKind.Dot && self.peek(j + 2).kind == TokenKind.Ident) j += 2;
+                first := self.peek(1);
+                last := self.peek(j);
+                self.error(t.offset, t.length, "just write '" + self.text[first.offset..last.offset + last.length] + "(…)'",
+                           "mfox has no 'new' (§9.3)");
+                self.advance();
+                return self.primary();
+            }
+            self.advance();
+            return self.done_expr(NameExpr(self.name_of(t)), start);
+        }
+        if (k == TokenKind.TInt || k == TokenKind.TFloat || k == TokenKind.TBool || k == TokenKind.TChar
+            || k == TokenKind.TByte || k == TokenKind.TStr) {
+            // Conversion: float(3), str(42) (§4.6); str.from_bytes(b) (§4.2), float.from_bits(n) (§4.6).
+            dotted := k == TokenKind.TStr || k == TokenKind.TFloat;
+            if (self.peek(1).kind == TokenKind.LParen || (dotted && self.peek(1).kind == TokenKind.Dot)) {
+                self.advance();
+                return self.done_expr(NameExpr(self.name_of(t)), start);
+            }
+            self.syntax_error(t, null, "'" + spelling(k) + "' is a type: a value is expected here");
+            return self.done_expr(ErrorExpr(), start);
+        }
+        if (k == TokenKind.LParen) {
+            if (!self.enter_bracket()) return self.done_expr(ErrorExpr(), start);
+            self.advance();
+            if (self.is_(TokenKind.Ident) && self.peek(1).kind == TokenKind.Colon) {
+                // Named tuple literal (q: 7, r: 1) (§4.8)
+                names: Name[] = [];
+                elems: Expr[] = [];
+                while (!self.is_(TokenKind.RParen) && !self.is_(TokenKind.Eof)) {
+                    if (!(self.is_(TokenKind.Ident) && self.peek(1).kind == TokenKind.Colon)) {
+                        x := self.cur();
+                        self.syntax_error(x, "write 'name: value' for each field, or no name at all",
+                                          "in a named tuple, every field has a name (§4.8)");
+                        break;
+                    }
+                    names.push(self.name_of(self.advance()));
+                    self.advance();
+                    elems.push(self.expression());
+                    if (!self.accept(TokenKind.Comma)) break;
+                }
+                self.expect(TokenKind.RParen);
+                self.leave();
+                return self.done_expr(TupleExpr(names, elems), start);
+            }
+            inner := self.expression();
+            if (self.is_(TokenKind.Comma)) {
+                // Positional tuple literal (a, b): typed by the context (§4.8)
+                elems := [inner];
+                while (self.accept(TokenKind.Comma)) {
+                    if (self.is_(TokenKind.RParen)) break;
+                    if (self.is_(TokenKind.Ident) && self.peek(1).kind == TokenKind.Colon) {
+                        x := self.cur();
+                        self.syntax_error(x, "name every field, or none", "a tuple cannot mix named and unnamed fields (§4.8)");
+                        break;
+                    }
+                    elems.push(self.expression());
+                }
+                self.expect(TokenKind.RParen);
+                self.leave();
+                return self.done_expr(TupleExpr([], elems), start);
+            }
+            self.expect(TokenKind.RParen);
+            self.leave();
+            return inner;
+        }
+        if (k == TokenKind.LBracket) {
+            if (!self.enter_bracket()) return self.done_expr(ErrorExpr(), start);
+            self.advance();
+            elems := self.expr_list(TokenKind.RBracket);
+            self.leave();
+            return self.done_expr(ArrayExpr(elems), start);
+        }
+        if (k == TokenKind.LBrace) {
+            // Dictionary literal (§4.5): here an expression is expected, so not a block.
+            if (!self.enter_bracket()) return self.done_expr(ErrorExpr(), start);
+            self.advance();
+            keys: Expr[] = [];
+            values: Expr[] = [];
+            while (!self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) {
+                keys.push(self.expression());
+                self.expect(TokenKind.Colon);
+                values.push(self.expression());
+                if (!self.accept(TokenKind.Comma)) break;
+            }
+            self.expect(TokenKind.RBrace);
+            self.leave();
+            return self.done_expr(DictExpr(keys, values), start);
+        }
+        if (k == TokenKind.Def && self.peek(1).kind == TokenKind.LParen) return self.lambda();
+        if (k == TokenKind.Error) {
+            // Already reported by the lexer: replaced by an empty expression, and parsing goes on.
+            self.advance();
+            return self.done_expr(ErrorExpr(), start);
+        }
+        self.unexpected("an expression");
+        return self.done_expr(ErrorExpr(), start);
+    }
+
+    // def(x: int) -> bool { … } or def(x) => expr (§8.3): the parameters are all typed or none.
+    def lambda(self) -> Expr {
+        start := self.cur().offset;
+        if (!self.enter()) return self.done_expr(ErrorExpr(), start);
+        f := Function(Name("lambda", start), start);
+        self.advance();            // def
+        self.advance();            // (
+        typed := 0;
+        while (!self.is_(TokenKind.RParen) && !self.is_(TokenKind.Eof)) {
+            t := self.cur();
+            if (t.kind != TokenKind.Ident) {
+                if (t.kind == TokenKind.Self) self.syntax_error(t, "self is captured: use it in the body", "'self' is not a parameter of a lambda (§8.3)");
+                else self.unexpected("a parameter");
+                self.leave();
+                return self.done_expr(ErrorExpr(), start);
+            }
+            p := Param(self.name_of(self.advance()));
+            if (self.accept(TokenKind.Colon)) {
+                p.type = self.type();
+                typed += 1;
+            }
+            f.params.push(p);
+            if (!self.accept(TokenKind.Comma)) break;
+        }
+        self.expect(TokenKind.RParen);
+        if (typed > 0 && typed < f.params.len) {
+            self.error(start, self.prev_end() - start, "type all of them, or none (they then come from the expected type)",
+                       "the parameters of a lambda are all typed, or none (§8.3)");
+        }
+        if (self.is_(TokenKind.Arrow)) {
+            a := self.advance();
+            f.ret = self.type();
+            if (typed == 0 && f.params.len > 0) {
+                self.error(a.offset, self.prev_end() - a.offset, "without types on the parameters, the return type also comes from the expected type",
+                           "a return type needs typed parameters (§8.3)");
+            }
+        }
+        lambda := LambdaExpr(f);
+        if (self.accept(TokenKind.FatArrow)) {
+            lambda.expr_body = self.expression();
+        } else if (self.is_(TokenKind.LBrace)) {
+            in_class := self.in_class;
+            self.in_class = false;
+            f.body = self.block();
+            self.in_class = in_class;
+        } else {
+            self.unexpected("'{' or '=>'");
+        }
+        f.end = self.prev_end();
+        self.leave();
+        return self.done_expr(lambda, start);
+    }
+
+    // Calls, indexes and members: f(x), t[i], a.b
+    def postfix(self, first: Expr) -> Expr {
+        e := first;
+        while (true) {
+            start := e.start;
+            if (self.is_(TokenKind.LParen)) {
+                if (!self.enter_bracket()) return e;
+                self.advance();
+                args := self.expr_list(TokenKind.RParen);
+                self.leave();
+                e = self.done_expr(CallExpr(e, args), start);
+            } else if (self.is_(TokenKind.LBracket)) {
+                if (ta := self.try_type_args()) {
+                    ie := IndexExpr(e, self.done_expr(ErrorExpr(), self.prev_end()));
+                    ie.type_args = ta;
+                    e = self.done_expr(ie, start);
+                    continue;
+                }
+                if (!self.enter_bracket()) return e;
+                self.advance();
+                low: Expr? = null;
+                if (!self.is_range()) low = self.expression();
+                if (self.is_range()) {        // t[a..b], t[a..], t[..b] (§7.6)
+                    op := self.advance();
+                    if (op.kind == TokenKind.DotDotEq)
+                        self.error(op.offset, op.length, "write t[a..b + 1]: a slice stops before its end, like the indices (§7.6)",
+                                   "'..=' is not allowed in a slice");
+                    high: Expr? = null;
+                    if (!self.is_(TokenKind.RBracket)) high = self.expression();
+                    if (low == null && high == null)
+                        self.error(op.offset, op.length, "a copy is written t[0..] (§7.6)", "a slice needs a bound: t[..] alone is refused");
+                    self.expect(TokenKind.RBracket);
+                    self.leave();
+                    e = self.done_expr(SliceExpr(e, low, high), start);
+                    continue;
+                }
+                index: Expr = self.done_expr(ErrorExpr(), self.prev_end());
+                if (x := low) index = x;
+                self.expect(TokenKind.RBracket);
+                self.leave();
+                e = self.done_expr(IndexExpr(e, index), start);
+            } else if (self.is_(TokenKind.Dot)) {
+                self.advance();
+                // t.0: kept as a field named "0", refused by sema with the names of the fields
+                if (!self.is_(TokenKind.Ident) && !self.is_(TokenKind.IntLit)) {
+                    self.unexpected("a name after '.'");
+                    return e;
+                }
+                n := self.name_of(self.advance());
+                e = self.done_expr(MemberExpr(e, n), start);
+            } else if (self.is_(TokenKind.QuestionDot)) {
+                op := self.advance();
+                if (!self.is_(TokenKind.Ident)) {
+                    self.unexpected("a name after '?.'");
+                    return e;
+                }
+                n := self.name_of(self.advance());
+                m := MemberExpr(e, n);
+                m.safe = true;
+                m.op_offset = op.offset;
+                e = self.done_expr(m, start);
+            } else {
+                return e;
+            }
+        }
+    }
+
+    def prefix(self) -> Expr {
+        t := self.cur();
+        start := t.offset;
+        k := t.kind;
+        if (k == TokenKind.Minus && self.plusplus(0)) {
+            if (!self.enter()) return self.done_expr(ErrorExpr(), start);
+            self.advance();
+            self.advance();
+            x := self.expr_bp(P_PREFIX);
+            self.report_minus_minus(t, x);
+            // Read as -(-x) to go on.
+            inner := self.done_expr(UnaryExpr(TokenKind.Minus, t.offset + 1, x), t.offset + 1);
+            e := self.done_expr(UnaryExpr(TokenKind.Minus, t.offset, inner), start);
+            self.leave();
+            return e;
+        }
+        if (k == TokenKind.If) return self.if_expr();
+        if (k == TokenKind.Minus || k == TokenKind.Bang || k == TokenKind.Tilde || k == TokenKind.Try) {
+            if (!self.enter()) return self.done_expr(ErrorExpr(), start);
+            self.advance();
+            operand := self.expr_bp(P_PREFIX);
+            self.leave();
+            return self.done_expr(UnaryExpr(k, t.offset, operand), start);
+        }
+        if (k == TokenKind.Plus) {
+            if (self.plusplus(0)) {
+                if (!self.enter()) return self.done_expr(ErrorExpr(), start);
+                self.error(t.offset, 2, "write the assignment on its own line: 'x += 1;'", "mfox has no '++' (§3.6)");
+                self.advance();
+                self.advance();
+                e := self.expr_bp(P_PREFIX);
+                self.leave();
+                return e;
+            }
+            self.unexpected("an expression");
+            return self.done_expr(ErrorExpr(), start);
+        }
+        return self.postfix(self.primary());
+    }
+
+    // if (c) a else b as a value (§7.1): the branches are expressions, and the else branch extends
+    // as far as possible (the weakest precedence).
+    def if_expr(self) -> Expr {
+        start := self.cur().offset;
+        if (!self.enter()) return self.done_expr(ErrorExpr(), start);
+        self.advance();
+        if (!self.expect(TokenKind.LParen)) {
+            self.leave();
+            return self.done_expr(ErrorExpr(), start);
+        }
+        cond := self.expression();
+        self.expect(TokenKind.RParen);
+        then := self.if_branch();
+        otherwise: Expr = then;
+        if (self.accept(TokenKind.Else)) {
+            otherwise = self.if_branch();
+        } else {
+            self.error(self.prev_end(), 1, "add 'else …': the if must give a value on both paths (§7.1)",
+                       "an if used as a value needs an else");
+            otherwise = self.done_expr(ErrorExpr(), self.prev_end());
+        }
+        self.leave();
+        return self.done_expr(IfExpr(cond, then, otherwise), start);
+    }
+
+    // A branch of an if used as a value: an expression; a block is reported and skipped.
+    def if_branch(self) -> Expr {
+        if (!self.is_(TokenKind.LBrace)) return self.expression();
+        b := self.cur();
+        self.error(b.offset, 1, "write an expression: 'x := if (c) 1 else 2;' (§7.1)",
+                   "the branches of an if used as a value are expressions, not blocks");
+        depth := 0;
+        while (!self.is_(TokenKind.Eof)) {
+            t := self.advance();
+            if (t.kind == TokenKind.LBrace) depth += 1;
+            if (t.kind == TokenKind.RBrace) {
+                depth -= 1;
+                if (depth == 0) break;
+            }
+        }
+        self.panic = false;
+        return self.done_expr(ErrorExpr(), b.offset);
+    }
+
+    def is_range(self) -> bool { return self.is_(TokenKind.DotDot) || self.is_(TokenKind.DotDotEq); }
+
+    def expr_bp(self, min: int) -> Expr {
+        left := self.prefix();
+        last_non_assoc := 0;
+        while (true) {
+            op := self.cur();
+            p := precedence(op.kind);
+            if (p == P_NONE || p < min) break;
+            if (self.plusplus_suffix()) break;     // "i++": handled by the statement
+            adjacent := self.plusplus(0);          // "a--b" or "a++b"
+            if (adjacent) {
+                if (op.kind == TokenKind.Minus)
+                    self.error(op.offset, 2, "if this is intended, separate them: 'a - -b'", "mfox has no '--' (§3.6)");
+                else
+                    self.error(op.offset, 2, "write 'a + b'", "mfox has no '++' (§3.6)");
+            }
+            if ((p == P_COMPARE || p == P_EQUALITY) && p == last_non_assoc) {
+                if (p == P_COMPARE) self.error(op.offset, op.length, "write 'a < b && b < c'", "comparisons do not chain (§7.1)");
+                else self.error(op.offset, op.length, "add parentheses", "comparisons do not chain (§7.1)");
+            }
+            self.advance();
+            if (adjacent && op.kind == TokenKind.Plus) self.advance();   // "a++b": read as a + b
+            if (op.kind == TokenKind.Is) {
+                t := self.type();
+                left = self.done_expr(IsExpr(left, t), left.start);
+            } else {
+                next := p + 1;
+                if (p == P_DEFAULT) next = p;          // a ?? b ?? c is a ?? (b ?? c)
+                right := self.expr_bp(next);
+                left = self.done_expr(BinaryExpr(op.kind, op.offset, left, right), left.start);
+            }
+            last_non_assoc = 0;
+            if (p == P_COMPARE || p == P_EQUALITY) last_non_assoc = p;
+        }
+        return left;
+    }
+
+    def expression(self) -> Expr { return self.expr_bp(P_CATCH); }
+
+    // ======================================================================
+    // Statements
+    // ======================================================================
+
+    // Replaces "i++" by "i += 1" after reporting it: the rest is read normally.
+    def from_plusplus(self, op: Token, target: Expr, start: int, as_prefix: bool) -> Stmt {
+        plus := op.kind == TokenKind.Plus;
+        if (!plus && as_prefix) {
+            self.report_minus_minus(op, target);
+        } else if (plus) {
+            self.error(op.offset, 2, "write '" + self.expr_text(target) + " += 1'", "mfox has no '++' (§3.6)");
+        } else {
+            self.error(op.offset, 2, "write '" + self.expr_text(target) + " -= 1'", "mfox has no '--' (§3.6)");
+        }
+        one := self.done_expr(IntExpr(1), op.offset);
+        assign_op := TokenKind.MinusEq;
+        if (plus) assign_op = TokenKind.PlusEq;
+        return self.done_stmt(AssignStmt(assign_op, op.offset, target, one), start);
+    }
+
+    def declares(self) -> bool {
+        return self.is_(TokenKind.Ident)
+            && (self.peek(1).kind == TokenKind.Colon || self.peek(1).kind == TokenKind.ColonEq);
+    }
+
+    // a, b := v;  or  a, b = v;  (§4.8)
+    def destructures(self) -> bool {
+        return self.is_(TokenKind.Ident) && self.peek(1).kind == TokenKind.Comma && self.peek(2).kind == TokenKind.Ident;
+    }
+
+    // a, b := v: a declaration.
+    def destructure_declares(self) -> bool {
+        if (!self.destructures()) return false;
+        k := 1;
+        while (self.peek(k).kind == TokenKind.Comma && self.peek(k + 1).kind == TokenKind.Ident) k += 2;
+        return self.peek(k).kind == TokenKind.ColonEq;
+    }
+
+    // a, t[i], o.f = v (§4.8), once the first target is read: any variable, field or cell, or '_'.
+    def assign_many(self, first: Expr, start: int) -> Stmt {
+        targets := [first];
+        while (self.accept(TokenKind.Comma)) targets.push(self.expression());
+        if (self.panic) return self.done_stmt(ExprStmt(self.done_expr(ErrorExpr(), start)), start);
+        if (!self.is_(TokenKind.Eq)) {
+            if (is_assignment(self.cur().kind))
+                self.syntax_error(self.cur(), "write 'a, b = (a + 1, b + 1);'", "a destructuring assigns with '=' only (§4.8)");
+            else {
+                names_only := true;              // c, d: maybe a declaration
+                for (x in targets) {
+                    if (!(x is NameExpr)) names_only = false;
+                }
+                self.unexpected(if (names_only) "':=' or '='" else "'=' after the targets of a destructuring");
+            }
+            return self.done_stmt(ExprStmt(self.done_expr(ErrorExpr(), start)), start);
+        }
+        self.advance();
+        names: Name[] = [];
+        for (x in targets) {
+            if (x is NameExpr) {
+                names.push(x.name);
+                continue;
+            }
+            names.push(Name("", x.start));
+            if (x is TupleExpr) {
+                self.error(x.start, x.end - x.start, "a destructuring has no parentheses: write 'a, b = …' (§4.8)",
+                           "cannot assign a value to a tuple");
+            } else if (!(x is MemberExpr) && !(x is IndexExpr) && !(x is ErrorExpr)) {
+                self.error(x.start, x.end - x.start, "assign to a variable, a field (a.b) or a cell (t[i])",
+                           "cannot assign a value to this expression");
+            }
+        }
+        value := self.expression();
+        if (is_assignment(self.cur().kind)) {
+            self.syntax_error(self.cur(), "use two statements: 'b = 0; a = b;'",
+                              "an assignment is not an expression: assignments cannot be chained (§6.7)");
+        }
+        d := DestructStmt(names, false, value);
+        d.lhs = targets;
+        return self.done_stmt(d, start);
+    }
+
+    // Variable declaration, assignment or expression, without the final ";".
+    def simple_statement(self) -> Stmt {
+        t := self.cur();
+        start := t.offset;
+
+        // ++i or --i
+        if (self.plusplus(0)) {
+            self.advance();
+            self.advance();
+            target := self.expr_bp(P_PREFIX);
+            return self.from_plusplus(t, target, start, true);
+        }
+
+        // a, b := v (a, b = v, whose targets are any assignable expressions, is read below)
+        if (self.destructure_declares()) {
+            names := [self.name_of(self.advance())];
+            while (self.accept(TokenKind.Comma)) {
+                if (!self.is_(TokenKind.Ident)) {
+                    self.unexpected("a name");
+                    return self.done_stmt(ExprStmt(self.done_expr(ErrorExpr(), start)), start);
+                }
+                names.push(self.name_of(self.advance()));
+            }
+            declare := self.is_(TokenKind.ColonEq);
+            if (!declare && !self.is_(TokenKind.Eq)) {
+                self.unexpected("':=' or '='");
+                return self.done_stmt(ExprStmt(self.done_expr(ErrorExpr(), start)), start);
+            }
+            self.advance();
+            value := self.expression();
+            return self.done_stmt(DestructStmt(names, declare, value), start);
+        }
+
+        // x: T = v;   x: T;   x := v;
+        if (self.declares()) {
+            n := self.name_of(self.advance());
+            type: TypeSyntax? = null;
+            value: Expr? = null;
+            if (self.accept(TokenKind.Colon)) {
+                type = self.type();
+                if (self.accept(TokenKind.Eq)) value = self.expression();
+            } else {
+                self.advance();
+                value = self.expression();
+            }
+            return self.done_stmt(VarStmt(n, type, value), start);
+        }
+
+        e := self.expression();
+        if (!self.panic && self.plusplus_suffix()) {
+            op := self.cur();
+            self.advance();
+            self.advance();
+            return self.from_plusplus(op, e, start, false);
+        }
+        // a, t[i], o.f = v;  (§4.8)
+        if (!self.panic && self.is_(TokenKind.Comma)) return self.assign_many(e, start);
+        if (is_assignment(self.cur().kind)) {
+            op := self.advance();
+            if (e is TupleExpr && op.kind == TokenKind.Eq) {
+                self.error(e.start, e.end - e.start, "a destructuring has no parentheses: write 'a, b = …' (§4.8)",
+                           "cannot assign a value to a tuple");
+            } else if (!(e is NameExpr) && !(e is MemberExpr) && !(e is IndexExpr) && !(e is ErrorExpr)) {
+                self.error(e.start, e.end - e.start, "assign to a variable, a field (a.b) or a cell (t[i])",
+                           "cannot assign a value to this expression");
+            }
+            value := self.expression();
+            if (is_assignment(self.cur().kind)) {
+                self.syntax_error(self.cur(), "use two statements: 'b = 0; a = b;'",
+                                  "an assignment is not an expression: assignments cannot be chained (§6.7)");
+            }
+            return self.done_stmt(AssignStmt(op.kind, op.offset, e, value), start);
+        }
+        return self.done_stmt(ExprStmt(e), start);
+    }
+
+    // Parenthesized condition of an if or a while; self.cond_line receives the line of its end.
+    def condition(self, word: Token) -> Expr {
+        m := spelling(word.kind);
+        if (!self.is_(TokenKind.LParen)) {
+            t := self.cur();
+            self.error(t.offset, t.length, "write '" + m + " (…)'", "the condition of a " + m + " is written in parentheses (§6.2)");
+            c := self.expression();
+            self.cond_line = self.prev().line;
+            return c;
+        }
+        self.advance();
+        self.cond_decl = null;
+        if (self.is_(TokenKind.Ident) && self.peek(1).kind == TokenKind.ColonEq) {
+            // if (e := v) and while (e := v) (§6.2, §6.3): the declaration is the whole condition.
+            t := self.advance();
+            n := self.name_of(t);
+            self.advance();
+            v := self.expression();
+            if (v is BinaryExpr && (v.op == TokenKind.AmpAmp || v.op == TokenKind.BarBar)) {
+                self.error(v.op_offset, spelling(v.op).len, "test the variable inside the block",
+                           "the declaration is the whole condition: '" + spelling(v.op) + "' cannot follow it (§6.2)");
+            }
+            d := self.done_stmt(VarStmt(n, null, v), t.offset);
+            if (d is VarStmt) self.cond_decl = d;
+            if (self.is_(TokenKind.RParen)) self.cond_line = self.cur().line;
+            else self.cond_line = self.prev().line;
+            self.expect(TokenKind.RParen);
+            return v;
+        }
+        c := self.expression();
+        if (self.is_(TokenKind.Eq)) {
+            // if (x = 5): assignment is a statement (§6.7).
+            eq := self.advance();
+            self.error(eq.offset, 1, "to compare, write '=='", "'=' is an assignment, not a comparison (§6.7)");
+            d := self.expression();
+            c = self.done_expr(BinaryExpr(TokenKind.EqEq, eq.offset, c, d), c.start);
+        }
+        if (self.is_(TokenKind.RParen)) self.cond_line = self.cur().line;
+        else self.cond_line = self.prev().line;
+        self.expect(TokenKind.RParen);
+        return c;
+    }
+
+    // Body of an if, else, while or for: a block, or a single simple statement (§6.2).
+    def body(self, word: Token, cond_line: int) -> Stmt? {
+        if (self.is_(TokenKind.LBrace)) return self.block();
+        first := self.cur();
+        m := spelling(word.kind);
+        if (first.kind == TokenKind.Eof) {
+            self.unexpected("a statement");
+            return null;
+        }
+        if (first.line > cond_line + 1) {
+            self.error(first.offset, first.length, "add braces { … }",
+                       "a body without braces is written on the same line as the " + m + " or on the next line (§6.2)");
+        }
+        compose := first.kind == TokenKind.If || first.kind == TokenKind.While || first.kind == TokenKind.For;
+        declaration := first.kind == TokenKind.Const || self.declares() || self.destructure_declares();
+        if (compose) {
+            self.error(first.offset, first.length, "add braces { … }",
+                       "a body without braces holds only a simple statement, not an if, a while or a for (§6.2)");
+        } else if (declaration) {
+            self.error(first.offset, first.length, "add braces { … }",
+                       "a body without braces holds only a simple statement, not a declaration (§6.2)");
+        }
+        if (!self.enter()) return null;
+        s := self.statement();
+        self.leave();
+
+        // Misleading indentation: the next line is indented as if it were part of the body.
+        next := self.cur();
+        if (!self.panic && next.kind != TokenKind.Eof && next.kind != TokenKind.RBrace && next.kind != TokenKind.Else
+            && self.first_on_line(next) && self.indentation(next.offset) > self.indentation(word.offset)) {
+            // The whole statement (on this line) is underlined, up to its ";".
+            last := next;
+            depth := 0;
+            for (k := 0; true; k += 1) {
+                x := self.peek(k);
+                if (x.kind == TokenKind.Eof || x.line != next.line) break;
+                if (x.kind == TokenKind.LParen || x.kind == TokenKind.LBracket || x.kind == TokenKind.LBrace) {
+                    depth += 1;
+                } else if (x.kind == TokenKind.RParen || x.kind == TokenKind.RBracket || x.kind == TokenKind.RBrace) {
+                    if (depth == 0) break;
+                    depth -= 1;
+                }
+                last = x;
+                if (x.kind == TokenKind.Semicolon && depth == 0) break;
+            }
+            self.error(next.offset, last.offset + last.length - next.offset, "add braces if it must be part of the " + m,
+                       "misleading indentation: this line is not inside the " + m);
+        }
+        return s;
+    }
+
+    def stmt_if(self) -> Stmt {
+        word := self.advance();
+        c := self.condition(word);
+        decl := self.cond_decl;
+        then := self.body(word, self.cond_line);
+        otherwise: Stmt? = null;
+        if (self.is_(TokenKind.Else)) {
+            e := self.advance();
+            if (self.is_(TokenKind.If)) {
+                if (self.enter()) {
+                    otherwise = self.stmt_if();
+                    self.leave();
+                }
+            } else {
+                otherwise = self.body(e, e.line);
+            }
+        }
+        r := IfStmt(c, then, otherwise);
+        r.decl = decl;
+        return self.done_stmt(r, word.offset);
+    }
+
+    def stmt_while(self) -> Stmt {
+        word := self.advance();
+        c := self.condition(word);
+        decl := self.cond_decl;
+        b := self.body(word, self.cond_line);
+        r := WhileStmt(c, b);
+        r.decl = decl;
+        return self.done_stmt(r, word.offset);
+    }
+
+    def stmt_for(self) -> Stmt? {
+        word := self.advance();
+        if (!self.expect(TokenKind.LParen)) return null;
+        // for (x in t) and for (k, x in t) (§6.4): 'in' is a keyword only here (§3.4).
+        if (self.is_(TokenKind.Ident) && self.word_at(1, "in")) return self.stmt_for_in(word, 0);
+        if (self.is_(TokenKind.Ident) && self.peek(1).kind == TokenKind.Comma && self.peek(2).kind == TokenKind.Ident
+            && self.word_at(3, "in")) {
+            return self.stmt_for_in(word, 2);
+        }
+        init: Stmt? = null;
+        step: Stmt? = null;
+        c: Expr? = null;
+        if (!self.is_(TokenKind.Semicolon)) {
+            i := self.simple_statement();
+            if (i is ExprStmt) {
+                self.error(i.start, i.end - i.start, "for example 'i := 0'", "the initialization of a for is a declaration or an assignment");
+            } else if (i is DestructStmt) {
+                self.error(i.start, i.end - i.start, "destructure before the for, or use a while",
+                           "a destructuring cannot initialize a for: the step could not update both variables (§4.8)");
+            }
+            init = i;
+        }
+        self.expect(TokenKind.Semicolon);
+        if (!self.is_(TokenKind.Semicolon)) c = self.expression();
+        self.expect(TokenKind.Semicolon);
+        if (!self.is_(TokenKind.RParen)) {
+            s := self.simple_statement();
+            if (!(s is AssignStmt)) {
+                self.error(s.start, s.end - s.start, "for example 'i += 1'", "the step of a for is an assignment");
+            }
+            step = s;
+        }
+        line := self.prev().line;
+        if (self.is_(TokenKind.RParen)) line = self.cur().line;
+        self.expect(TokenKind.RParen);
+        b := self.body(word, line);
+        return self.done_stmt(ForStmt(init, c, step, b), word.offset);
+    }
+
+    // match (subject) { patterns => body … } (§6.9).
+    def stmt_match(self) -> Stmt? {
+        word := self.advance();
+        parenthesized := self.is_(TokenKind.LParen);
+        if (parenthesized) {
+            self.advance();
+        } else {
+            t := self.cur();
+            self.error(t.offset, t.length, "write 'match (…)'", "the subject of a match is written in parentheses (§6.9)");
+        }
+        decl: VarStmt? = null;
+        subject: Expr? = null;
+        if (self.is_(TokenKind.Ident) && self.peek(1).kind == TokenKind.ColonEq) {
+            t := self.advance();
+            n := self.name_of(t);
+            self.advance();
+            v := self.expression();
+            d := self.done_stmt(VarStmt(n, null, v), t.offset);
+            if (d is VarStmt) decl = d;
+            subject = v;
+        } else {
+            subject = self.expression();
+        }
+        if (parenthesized && !self.expect(TokenKind.RParen)) return null;
+        if (!self.is_(TokenKind.LBrace)) {
+            self.unexpected("'{'");
+            return null;
+        }
+        if (!self.enter_bracket()) return null;
+        opening := self.advance();
+        arms: MatchArm[] = [];
+        while (!self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) {
+            if (self.decl_start_at_col_1(self.cur())) break;
+            before := self.pos;
+            if (arm := self.match_arm()) arms.push(arm);
+            if (self.panic) self.synchronize();
+            if (self.pos == before && !self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)
+                && !self.decl_start_at_col_1(self.cur()))
+                self.advance();
+        }
+        if (!self.accept(TokenKind.RBrace)) self.error(opening.offset, 1, "missing '}'", "this match is never closed");
+        self.leave();
+        if (subject == null) return null;
+        m := MatchStmt(subject, arms);
+        m.decl = decl;
+        return self.done_stmt(m, word.offset);
+    }
+
+    // patterns => body, or else => body. A body is a block or a simple statement (§6.9).
+    def match_arm(self) -> MatchArm? {
+        arm := MatchArm();
+        arm.start = self.cur().offset;
+        if (self.accept(TokenKind.Else)) {
+            arm.is_else = true;
+        } else {
+            while (true) {
+                p := Pattern();
+                p.start = self.cur().offset;
+                if (self.accept(TokenKind.Is)) p.type = self.type();
+                else p.value = self.expression();
+                p.end = self.prev_end();
+                arm.patterns.push(p);
+                if (!self.accept(TokenKind.Comma)) break;
+            }
+        }
+        arm.end = self.prev_end();
+        if (!self.expect(TokenKind.FatArrow)) return null;
+        if (self.is_(TokenKind.LBrace)) {
+            arm.body = self.block();
+            return arm;
+        }
+        t := self.cur();
+        k := t.kind;
+        if (k == TokenKind.RBrace || k == TokenKind.Eof || k == TokenKind.Else) {
+            self.unexpected("a statement after '=>'");
+            return null;
+        }
+        if (k == TokenKind.If || k == TokenKind.While || k == TokenKind.For || k == TokenKind.Match) {
+            self.error(t.offset, t.length, "add braces { … }",
+                       "a branch without braces holds only a simple statement, not an if, a while, a for or a match (§6.9)");
+            self.panic = true;         // its own else would take the next branch: resume after its ';'
+            return null;
+        } else if (k == TokenKind.Const || self.declares() || self.destructure_declares()) {
+            self.error(t.offset, t.length, "add braces { … }",
+                       "a branch without braces holds only a simple statement, not a declaration (§6.9)");
+        }
+        if (!self.enter()) return null;
+        arm.body = self.statement();
+        self.leave();
+        return arm;
+    }
+
+    // The rest of a for (x in t) or for (k, x in t), after the "(": `skip` is 2 for the second form.
+    def stmt_for_in(self, word: Token, skip: int) -> Stmt {
+        first := self.name_of(self.advance());
+        second: Name? = null;
+        if (skip == 2) {
+            self.advance();
+            second = self.name_of(self.advance());
+        }
+        self.advance();        // in
+        iterable := self.expression();
+        range_end: Expr? = null;
+        inclusive := false;
+        if (self.is_(TokenKind.DotDot) || self.is_(TokenKind.DotDotEq)) {      // a..b, a..=b (§6.4)
+            inclusive = self.advance().kind == TokenKind.DotDotEq;
+            range_end = self.expression();
+        }
+        line := self.prev().line;
+        if (self.is_(TokenKind.RParen)) line = self.cur().line;
+        self.expect(TokenKind.RParen);
+        b := self.body(word, line);
+        f := ForInStmt(first, second, iterable, b);
+        f.range_end = range_end;
+        f.inclusive = inclusive;
+        return self.done_stmt(f, word.offset);
+    }
+
+    // const NAME: T = value;  (the const keyword is already read); what could not be read stays empty.
+    def parse_const(self) -> (name: Name, type: TypeSyntax?, value: Expr?) {
+        if (!self.is_(TokenKind.Ident)) {
+            self.unexpected("a constant name");
+            return (Name("", 0), null, null);
+        }
+        name := self.name_of(self.advance());
+        type: TypeSyntax? = null;
+        if (self.accept(TokenKind.Colon)) {
+            type = self.type();
+            self.expect(TokenKind.Eq);
+        } else if (self.is_(TokenKind.ColonEq) || self.is_(TokenKind.Eq)) {
+            t := self.advance();
+            self.error(t.offset, t.length, "for example 'const MAX_LIFE: int = 100;'", "the type of a constant must be written (§5.2)");
+        } else {
+            self.unexpected("':'");
+            return (name, null, null);
+        }
+        value := self.expression();
+        self.expect_semicolon();
+        return (name, type, value);
+    }
+
+    def statement(self) -> Stmt? {
+        t := self.cur();
+        start := t.offset;
+        k := t.kind;
+        if (k == TokenKind.LBrace) return self.block();
+        if (k == TokenKind.If) return self.stmt_if();
+        if (k == TokenKind.While) return self.stmt_while();
+        if (k == TokenKind.For) return self.stmt_for();
+        if (k == TokenKind.Match) return self.stmt_match();
+        if (k == TokenKind.Return) {
+            self.advance();
+            v: Expr? = null;
+            if (!self.is_(TokenKind.Semicolon) && !self.is_(TokenKind.RBrace) && self.cur().line == t.line) v = self.expression();
+            self.expect_semicolon();
+            return self.done_stmt(ReturnStmt(v), start);
+        }
+        if (k == TokenKind.Break) {
+            self.advance();
+            self.expect_semicolon();
+            return self.done_stmt(BreakStmt(), start);
+        }
+        if (k == TokenKind.Continue) {
+            self.advance();
+            self.expect_semicolon();
+            return self.done_stmt(ContinueStmt(), start);
+        }
+        if (k == TokenKind.Const) {
+            self.advance();
+            name, type, value := self.parse_const();
+            s := ConstStmt();
+            s.name = name;
+            s.type = type;
+            s.value = value;
+            return self.done_stmt(s, start);
+        }
+        if (k == TokenKind.Else) {
+            self.syntax_error(t, null, "'else' without an 'if' before it");
+            return null;
+        }
+        if (k == TokenKind.Semicolon) {
+            self.error(t.offset, 1, "remove this ';'", "empty statement");
+            self.advance();
+            return null;
+        }
+        if (k == TokenKind.Def && self.peek(1).kind == TokenKind.Ident) {
+            // A nested function (§8.3)
+            in_class := self.in_class;
+            self.in_class = false;
+            f := self.function(false);
+            self.in_class = in_class;
+            if (f == null) return null;
+            lambda := LambdaExpr(f);
+            lambda.start = f.start;
+            lambda.end = f.end;
+            return self.done_stmt(FunctionStmt(lambda), start);
+        }
+        if (k == TokenKind.Class || k == TokenKind.Enum || k == TokenKind.Extern || k == TokenKind.Import || k == TokenKind.Static) {
+            note: str? = null;
+            self.error(t.offset, t.length, note, "'" + spelling(k) + "' goes at file level, not inside a function");
+            self.declaration();        // read to go on cleanly, then ignored
+            return null;
+        }
+        if (self.type_decl_at(0) || self.from_import_at(0) || self.sealed_at(0) || self.open_at(0) || self.interface_at(0)) {
+            self.error(t.offset, t.length, null, "'" + self.name_of(t).text + "' goes at file level, not inside a function");
+            self.declaration();
+            return null;
+        }
+        s := self.simple_statement();
+        self.expect_semicolon();
+        s.end = self.prev_end();
+        return s;
+    }
+
+    // Recovery after an error in a block: skips to the next ";" or "}" of the same level,
+    // or to a keyword that starts a statement at the beginning of a line.
+    def synchronize(self) {
+        self.panic = false;
+        depth := 0;
+        first := true;
+        while (!self.is_(TokenKind.Eof)) {
+            t := self.cur();
+            k := t.kind;
+            if (self.decl_start_at_col_1(t) && !first) return;
+            if (k == TokenKind.RBrace) {
+                if (depth == 0) return;
+                depth -= 1;
+            } else if (k == TokenKind.LBrace) {
+                depth += 1;
+            } else if (k == TokenKind.Semicolon && depth == 0) {
+                self.advance();
+                return;
+            } else if (depth == 0 && !first && self.first_on_line(t)) {
+                if (k == TokenKind.If || k == TokenKind.While || k == TokenKind.For || k == TokenKind.Return
+                    || k == TokenKind.Break || k == TokenKind.Continue || k == TokenKind.Const)
+                    return;
+            }
+            self.advance();
+            first = false;
+        }
+    }
+
+    def block(self) -> Stmt? {
+        if (!self.enter_bracket()) return null;
+        opening := self.advance();     // {
+        stmts: Stmt[] = [];
+        while (!self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) {
+            if (self.decl_start_at_col_1(self.cur())) break;     // a closing brace was forgotten
+            before := self.pos;
+            if (s := self.statement()) stmts.push(s);
+            if (self.panic) self.synchronize();
+            if (self.pos == before && !self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)
+                && !self.decl_start_at_col_1(self.cur()))
+                self.advance();
+        }
+        if (!self.accept(TokenKind.RBrace)) self.error(opening.offset, 1, "missing '}'", "this block is never closed");
+        self.leave();
+        return self.done_stmt(BlockStmt(stmts), opening.offset);
+    }
+
+    // ======================================================================
+    // Declarations
+    // ======================================================================
+
+    // def name(params) [-> T] { … }  or, for extern: extern def name [as local](params) [-> T];
+    def function(self, is_extern: bool) -> Function? {
+        start := self.cur().offset;
+        in_interface := self.in_interface;     // not for the functions nested in its body
+        self.in_interface = false;
+        if (!self.expect(TokenKind.Def)) return null;
+        if (!self.is_(TokenKind.Ident)) {
+            self.unexpected("a function name");
+            return null;
+        }
+        f := Function(self.name_of(self.advance()), start);
+        // extern def getenv as c_getenv(…): the C function getenv, called c_getenv here (§14).
+        if (self.word_at(0, "as") && (is_extern || self.peek(1).kind == TokenKind.Ident)) {      // contextual keyword (§3.4)
+            as_ := self.advance();
+            if (!self.is_(TokenKind.Ident)) {
+                self.unexpected("a name after 'as'");
+                return null;
+            }
+            local := self.name_of(self.advance());
+            if (is_extern) {
+                f.c_name = f.name;
+                f.name = local;
+            } else {
+                self.error(as_.offset, self.prev_end() - as_.offset, "a function written in mfox is simply given the name it is called by",
+                           "only a C function can be renamed: 'extern def name as other(…)' (§14)");
+            }
+        }
+        if (self.is_(TokenKind.LBracket)) {
+            b := self.cur();
+            f.type_params = self.type_params();
+            if (is_extern) {
+                self.error(b.offset, self.prev_end() - b.offset, null, "a C function is not generic (§14)");
+            } else if (self.in_class && f.type_params.len > 0) {
+                self.error(b.offset, self.prev_end() - b.offset,
+                           "every method is virtual, and a virtual method cannot be copied for each type: write a generic function outside the class",
+                           "a method cannot be generic (§4.5)");
+            }
+        }
+        if (!self.expect(TokenKind.LParen)) return null;
+
+        while (!self.is_(TokenKind.RParen) && !self.is_(TokenKind.Eof)) {
+            t := self.cur();
+            if (t.kind == TokenKind.Ellipsis) {
+                self.advance();
+                if (!is_extern) self.error(t.offset, 3, null, "'...' is only allowed in an extern function (§14)");
+                else if (f.params.len == 0) self.error(t.offset, 3, null, "'...' must follow at least one parameter");
+                f.variadic = true;
+                if (!self.is_(TokenKind.RParen)) self.unexpected("')' ('...' is the last parameter)");
+                break;
+            }
+            ro_self := false;
+            if (t.kind == TokenKind.Readonly && self.peek(1).kind == TokenKind.Self) {      // readonly self (§9.4)
+                self.advance();
+                ro_self = true;
+                t = self.cur();
+            }
+            p := Param(self.name_of(t));
+            p.readonly_self = ro_self;
+            if (t.kind == TokenKind.Self) {
+                self.advance();
+                p.is_self = true;
+                if (!self.in_class || f.params.len > 0)
+                    self.error(t.offset, t.length, null, "'self' is only allowed as the first parameter of a method (§9.4)");
+                if (self.is_(TokenKind.Colon)) {
+                    colon := self.advance();
+                    self.type();
+                    self.error(colon.offset, self.prev_end() - colon.offset, "just write 'self'",
+                               "'self' is written without a type: it is always the class (§9.4)");
+                }
+            } else if (t.kind == TokenKind.Ident) {
+                self.advance();
+                if (self.accept(TokenKind.Colon)) {
+                    p.type = self.type();
+                } else {
+                    self.error(t.offset, t.length, "for example '" + p.name.text + ": int'",
+                               "parameter '" + p.name.text + "' must have a type (§8.1)");
+                }
+            } else {
+                self.unexpected("a parameter");
+                break;
+            }
+            f.params.push(p);
+            if (!self.accept(TokenKind.Comma)) break;
+        }
+        f.has_self = f.params.len > 0 && f.params[0].is_self;
+
+        if (!self.expect(TokenKind.RParen) && !self.is_(TokenKind.Arrow) && !self.is_(TokenKind.LBrace)) return null;
+        self.panic = false;            // the parameter list is read: parsing can go on normally
+        if (self.accept(TokenKind.Arrow)) f.ret = self.type();
+
+        if (is_extern) {
+            if (self.is_(TokenKind.LBrace)) {
+                t := self.cur();
+                self.error(t.offset, 1, "an extern function is written in C", "an extern function has no body (§14)");
+                self.block();
+            } else {
+                self.expect_semicolon();
+            }
+        } else if (self.is_(TokenKind.LBrace)) {
+            f.body = self.block();
+        } else if (self.is_(TokenKind.Semicolon)) {
+            t := self.advance();
+            if (!in_interface)      // in an interface: a method to provide (§9.8)
+                self.error(t.offset, 1, "for a C function, write 'extern def … ;'", "missing the function body '{ … }'");
+        } else {
+            self.unexpected("'{'");
+            return null;
+        }
+        f.end = self.prev_end();
+        return f;
+    }
+
+    // Recovery inside a class: up to the next ";", "}" or "def" at the beginning of a line.
+    def synchronize_member(self, start_pos: int) {
+        self.panic = false;
+        depth := 0;
+        while (!self.is_(TokenKind.Eof)) {
+            t := self.cur();
+            if (self.pos > start_pos && self.decl_start_at_col_1(t)) return;
+            if (depth == 0 && self.pos > start_pos && t.kind == TokenKind.Def && self.first_on_line(t)) return;
+            if (t.kind == TokenKind.RBrace) {
+                if (depth == 0) return;
+                depth -= 1;
+            } else if (t.kind == TokenKind.LBrace) {
+                depth += 1;
+            } else if (t.kind == TokenKind.Semicolon && depth == 0) {
+                self.advance();
+                return;
+            }
+            self.advance();
+        }
+    }
+
+    // class Name(Parent, Interface…) { … }, or interface Name(Interface…) { … } (§9.8).
+    def class_decl(self, start: int, is_interface: bool) -> Decl? {
+        self.advance();                // class, interface
+        if (!self.is_(TokenKind.Ident)) {
+            if (is_interface) self.unexpected("an interface name");
+            else self.unexpected("a class name");
+            return null;
+        }
+        n := self.name_of(self.advance());
+        tps: TypeParam[] = [];
+        if (self.is_(TokenKind.LBracket)) tps = self.type_params();      // class Pile[T], interface Iterable[T] (§4.5)
+        parents: TypeSyntax[] = [];
+        if (self.accept(TokenKind.LParen)) {
+            while (true) {
+                if (p := self.type()) parents.push(p);
+                if (!self.accept(TokenKind.Comma)) break;
+            }
+            self.expect(TokenKind.RParen);
+        }
+        if (!self.is_(TokenKind.LBrace)) {
+            self.unexpected("'{'");
+            return null;
+        }
+        self.panic = false;
+        opening := self.advance();
+        fields: Field[] = [];
+        methods: Function[] = [];
+        while (!self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) {
+            t := self.cur();
+            if (self.decl_start_at_col_1(t)) break;
+            before := self.pos;
+            if (t.kind == TokenKind.Static) {
+                self.error(t.offset, t.length, "a method without self is already static", "'static' is not allowed inside a class (§9.4)");
+                self.advance();
+                continue;
+            }
+            if (t.kind == TokenKind.Def) {
+                self.in_class = true;
+                self.in_interface = is_interface;
+                f := self.function(false);
+                self.in_class = false;
+                self.in_interface = false;
+                if (f != null) methods.push(f);
+            } else if (self.declares()) {
+                c := Field(self.name_of(self.advance()), t.offset);
+                if (self.accept(TokenKind.Colon)) {
+                    c.type = self.type();
+                    if (self.accept(TokenKind.Eq)) c.default_value = self.expression();
+                } else {
+                    op := self.advance();
+                    self.error(op.offset, op.length, "for example 'vie: int = 100;'", "the type of a field must be written (§9.2)");
+                    c.default_value = self.expression();
+                }
+                self.expect_semicolon();
+                c.end = self.prev_end();
+                fields.push(c);
+            } else {
+                self.unexpected("a field (name: type;) or a method (def)");
+            }
+            if (self.panic) self.synchronize_member(before);
+            if (self.pos == before && !self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) self.advance();
+        }
+        if (!self.accept(TokenKind.RBrace)) {
+            if (is_interface) self.error(opening.offset, 1, "missing '}'", "this interface is never closed");
+            else self.error(opening.offset, 1, "missing '}'", "this class is never closed");
+        }
+        d := ClassDecl(n, parents, fields, methods);
+        d.is_interface = is_interface;
+        d.type_params = tps;
+        d.start = start;
+        return d;
+    }
+
+    def enum_decl(self, start: int) -> Decl? {
+        word := self.advance();        // enum
+        if (!self.is_(TokenKind.Ident)) {
+            self.unexpected("an enumeration name");
+            return null;
+        }
+        n := self.name_of(self.advance());
+        if (!self.expect(TokenKind.LBrace)) return null;
+        values: EnumValue[] = [];
+        while (!self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) {
+            if (!self.is_(TokenKind.Ident)) {
+                self.unexpected("a value name");
+                break;
+            }
+            v := EnumValue(self.name_of(self.advance()));
+            if (self.accept(TokenKind.Eq)) {
+                v.has_value = true;
+                v.negative = self.accept(TokenKind.Minus);
+                if (self.is_(TokenKind.IntLit)) {
+                    e := self.advance();
+                    v.value = e.integer;
+                    if (!v.negative && v.value == lexer.INT_MIN)     // 2^63
+                        self.error(e.offset, e.length, null, "integer too large: the limit of an int is 9223372036854775807");
+                } else {
+                    self.unexpected("an integer");
+                    break;
+                }
+            }
+            values.push(v);
+            if (!self.accept(TokenKind.Comma)) break;
+        }
+        self.expect(TokenKind.RBrace);
+        if (values.len == 0) self.error(word.offset, word.length, null, "an enumeration must have at least one value");
+        d := EnumDecl(n, values);
+        d.start = start;
+        return d;
+    }
+
+    // Module path: a.b.c; null after an error.
+    def module_path(self) -> Name[]? {
+        if (!self.is_(TokenKind.Ident)) {
+            self.unexpected("a module name");
+            return null;
+        }
+        path := [self.name_of(self.advance())];
+        while (self.accept(TokenKind.Dot)) {
+            if (!self.is_(TokenKind.Ident)) {
+                self.unexpected("a module name after '.'");
+                return null;
+            }
+            path.push(self.name_of(self.advance()));
+        }
+        return path;
+    }
+
+    // Optional "as name"; an empty name without "as".
+    def optional_alias(self) -> Name {
+        if (!self.word_at(0, "as")) return Name("", 0);     // contextual keyword (§3.4)
+        self.advance();
+        if (!self.is_(TokenKind.Ident)) {
+            self.unexpected("a name after 'as'");
+            return Name("", 0);
+        }
+        return self.name_of(self.advance());
+    }
+
+    // import a.b.c [as d];  or  from a.b import X [as Y], … ;  (§12.2)
+    def import_decl(self, start: int) -> Decl? {
+        word := self.advance();
+        from_import := word.kind != TokenKind.Import;
+        if (self.seen_decl)
+            self.error(word.offset, word.length, "move it to the top of the file", "imports go at the top of the file");
+        path := self.module_path();
+        if (path == null) return null;
+        d := ImportDecl(path, from_import);
+        d.start = start;
+        if (from_import) {
+            if (!self.expect(TokenKind.Import)) return null;
+            while (true) {
+                if (!self.is_(TokenKind.Ident)) {
+                    if (self.is_(TokenKind.Star)) self.unexpected("names: mfox has no import of a whole module (§12.2)");
+                    else self.unexpected("a name to import");
+                    break;
+                }
+                n := self.name_of(self.advance());
+                d.names.push(ImportedName(n, self.optional_alias()));
+                if (!self.accept(TokenKind.Comma)) break;
+            }
+        } else {
+            d.alias = self.optional_alias();
+        }
+        self.expect_semicolon();
+        d.end = self.prev_end();
+        return d;
+    }
+
+    // x: T = v;  or  x := v;  at file level (§12.4).
+    def global_variable(self) -> Decl {
+        t := self.advance();
+        type: TypeSyntax? = null;
+        v: Expr? = null;
+        if (self.accept(TokenKind.Colon)) {
+            type = self.type();
+            if (self.accept(TokenKind.Eq)) v = self.expression();
+            else if (!self.panic)
+                self.error(t.offset, t.length, "for example 'compteur: int = 0;'", "a global variable must receive a value (§12.4)");
+        } else {
+            self.advance();            // :=
+            v = self.expression();
+        }
+        self.expect_semicolon();
+        return VarDecl(self.name_of(t), type, v);
+    }
+
+    def declaration(self) -> Decl? {
+        t := self.cur();
+        start := t.offset;
+        is_static := false;
+        if (t.kind == TokenKind.Static) {
+            is_static = true;
+            self.advance();
+            t = self.cur();
+            if (t.kind == TokenKind.Import || self.from_import_at(0))
+                self.error(t.offset, t.length, null, "'static' does not apply to '" + self.name_of(t).text + "'");
+        }
+        k := t.kind;
+        d: Decl? = null;
+        if (k == TokenKind.Import || self.from_import_at(0)) return self.import_decl(start);
+        if (k == TokenKind.Def) {
+            f := self.function(false);
+            if (f == null) return null;
+            d = FunctionDecl(f);
+        } else if (k == TokenKind.Extern) {
+            self.advance();
+            if (!self.is_(TokenKind.Def)) {
+                self.unexpected("'def' after 'extern'");
+                return null;
+            }
+            f := self.function(true);
+            if (f == null) return null;
+            d = ExternDecl(f);
+        } else if (k == TokenKind.Class) {
+            d = self.class_decl(start, false);
+        } else if (self.interface_at(0)) {
+            d = self.class_decl(start, true);
+        } else if (self.sealed_at(0)) {
+            self.advance();
+            d = self.class_decl(start, false);
+            if (d is ClassDecl) d.sealed = true;
+        } else if (k == TokenKind.Enum) {
+            d = self.enum_decl(start);
+        } else if (self.open_at(0)) {
+            self.advance();
+            d = self.enum_decl(start);
+            if (d is EnumDecl) d.open = true;
+        } else if (self.type_decl_at(0)) {      // type Name = T;
+            self.advance();
+            n := self.name_of(self.advance());
+            self.advance();            // =
+            type := self.type();
+            self.expect_semicolon();
+            d = AliasDecl(n, type);
+        } else if (k == TokenKind.Const) {
+            self.advance();
+            name, type, value := self.parse_const();
+            d = ConstDecl(name, type, value);
+        } else if (k == TokenKind.Ident && self.declares()) {
+            d = self.global_variable();
+        } else if (k == TokenKind.Ident || k == TokenKind.If || k == TokenKind.While || k == TokenKind.For
+                   || k == TokenKind.Return || k == TokenKind.Break || k == TokenKind.Continue) {
+            self.syntax_error(t, "for example in 'def main() { … }'", "a statement must be inside a function");
+            return null;
+        } else if (k == TokenKind.RBrace) {
+            self.error(t.offset, 1, null, "extra '}'");
+            self.advance();
+            return null;
+        } else {
+            self.unexpected("a declaration (def, class, interface, enum, type, const, extern, import or a variable)");
+            return null;
+        }
+        if (d != null) {
+            d.is_static = is_static;
+            d.start = start;
+            d.end = self.prev_end();
+            self.seen_decl = true;
+        }
+        return d;
+    }
+
+    // Recovery at file level: up to the next declaration written at the far left.
+    def synchronize_file(self, start_pos: int) {
+        self.panic = false;
+        while (!self.is_(TokenKind.Eof)) {
+            t := self.cur();
+            if (self.pos > start_pos && self.first_on_line(t) && self.indentation(t.offset) == 0
+                && (self.decl_start_at_col_1(t) || t.kind == TokenKind.Const || self.declares()))
+                return;
+            self.advance();
+        }
+    }
+
+    def file(self) -> Decl[] {
+        decls: Decl[] = [];
+        while (!self.is_(TokenKind.Eof)) {
+            before := self.pos;
+            if (d := self.declaration()) decls.push(d);
+            if (self.panic) self.synchronize_file(before);
+            if (self.pos == before && !self.is_(TokenKind.Eof)) self.advance();
+        }
+        return decls;
+    }
+}
+
+// The declarations of a file, from its tokens (which end with an Eof token). Errors are reported
+// (diag) and parsing goes on after them.
+def parse(src: Source, tokens: Token[]) -> Decl[] {
+    return Parser(src, tokens).file();
+}
+
+// The declaration that starts at `offset`, read again without any message: a fresh tree for an
+// instance of a generic function or class (§4.5), which the checker fills with its own types.
+def reparse(src: Source, tokens: Token[], offset: int) -> Decl? {
+    p := Parser(src, tokens);
+    p.silent = true;
+    lo := 0;
+    hi := tokens.len - 1;
+    while (lo < hi) {          // the first token at or after offset
+        mid := (lo + hi) / 2;
+        if (tokens[mid].offset < offset) lo = mid + 1;
+        else hi = mid;
+    }
+    p.pos = lo;
+    return p.declaration();
+}

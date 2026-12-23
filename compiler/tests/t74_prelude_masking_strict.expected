@@ -1,0 +1,21 @@
+error: 'Error' hides the class 'Error' provided by the language
+ --> tests/t74_prelude_masking_strict.mfox:7:7
+  |
+7 | class Error {
+  |       ^^^^^ in this module, 'Error' is this declaration: choose another name to keep the language's (mfox doc modules)
+error: 'Printable' hides the interface 'Printable' provided by the language
+  --> tests/t74_prelude_masking_strict.mfox:12:11
+   |
+12 | interface Printable {
+   |           ^^^^^^^^^ in this module, 'Printable' is this declaration: choose another name to keep the language's (mfox doc modules)
+error: 'Iterator' hides the interface 'Iterator' provided by the language
+  --> tests/t74_prelude_masking_strict.mfox:16:7
+   |
+16 | class Iterator {
+   |       ^^^^^^^^ in this module, 'Iterator' is this declaration: choose another name to keep the language's (mfox doc modules)
+error: 'StrBuilder' hides the type 'StrBuilder' provided by the language
+  --> tests/t74_prelude_masking_strict.mfox:21:7
+   |
+21 | class StrBuilder {
+   |       ^^^^^^^^^^ in this module, 'StrBuilder' is this declaration: choose another name to keep the language's (mfox doc modules)
+[exit code: 1]

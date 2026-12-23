@@ -1,0 +1,36 @@
+error: a body without braces is written on the same line as the if or on the next line (mfox doc control-flow)
+  --> tests/parser_bodies.mfox:10:9
+   |
+10 |         return 1;
+   |         ^^^^^^ add braces { … }
+error: misleading indentation: this line is not inside the if
+  --> tests/parser_bodies.mfox:14:9
+   |
+14 |         return 1;
+   |         ^^^^^^^^^ add braces if it must be part of the if
+error: a body without braces holds only a simple statement, not an if, a while or a for (mfox doc control-flow)
+  --> tests/parser_bodies.mfox:16:12
+   |
+16 |     if (a) if (b) x(); else y();
+   |            ^^ add braces { … }
+error: a body without braces holds only a simple statement, not a declaration (mfox doc control-flow)
+  --> tests/parser_bodies.mfox:18:15
+   |
+18 |     while (a) n := 1;
+   |               ^ add braces { … }
+error: a body without braces holds only a simple statement, not a declaration (mfox doc control-flow)
+  --> tests/parser_bodies.mfox:20:14
+   |
+20 |     for (;;) const X: int = 1;
+   |              ^^^^^ add braces { … }
+error: misleading indentation: this line is not inside the else
+  --> tests/parser_bodies.mfox:26:9
+   |
+26 |         z();
+   |         ^^^^ add braces if it must be part of the else
+error: empty statement
+  --> tests/parser_bodies.mfox:34:11
+   |
+34 |     if (a);
+   |           ^ remove this ';'
+[exit code: 1]

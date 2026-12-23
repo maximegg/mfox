@@ -1,0 +1,41 @@
+error: 'is' applies to an object, not to a T (mfox doc classes)
+  --> tests/t59_intersection_errors.mfox:24:37
+   |
+24 | def plain[T](x: T) -> bool { return x is Printable; }
+   |                                     ^ a T may be an int; constrained by an interface of yours, [T: …], it is an object (mfox doc interfaces)
+error: 'area' has two meanings for Shape & Measured: Shape (area(self) -> float) and Measured (area(self) -> str)
+  --> tests/t59_intersection_errors.mfox:29:16
+   |
+29 |         a := s.area();               // two meanings: refused where it is used
+   |                ^^^^ choose one with a variable of that type: 'v: Shape = s;' (mfox doc classes)
+error: 'name' has two meanings for Shape & Titled: Shape (a field: name: str) and Titled (name(self) -> str)
+  --> tests/t59_intersection_errors.mfox:33:16
+   |
+33 |         t := s.name();
+   |                ^^^^ choose one with a variable of that type: 'v: Shape = s;' (mfox doc classes)
+error: 'size' has two meanings for Shape & Sized & Big: Sized (size(self) -> int) and Big (size(self) -> float)
+  --> tests/t59_intersection_errors.mfox:37:20
+   |
+37 |             z := s.size();
+   |                    ^^^^ choose one with a variable of that type: 'v: Shape = s;' (mfox doc classes)
+error: class Shape has no method '__str__'
+  --> tests/t59_intersection_errors.mfox:43:16
+   |
+43 |         q := s.__str__();            // the else branch keeps the type of origin
+   |                ^^^^^^^
+error: class Shape has no method '__str__'
+  --> tests/t59_intersection_errors.mfox:47:16
+   |
+47 |         r := s.__str__();            // reassigned: Shape again
+   |                ^^^^^^^
+error: 'Hashable' mentions Self: it is not the type of a value (mfox doc interfaces)
+  --> tests/t59_intersection_errors.mfox:50:14
+   |
+50 |     if (o is Hashable) {
+   |              ^^^^^^^^ it constrains the type of a generic: [T: Hashable] (mfox doc interfaces)
+error: a Shape cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t59_intersection_errors.mfox:51:15
+   |
+51 |         d := {o: 1};                 // an interface that mentions Self is not tested by 'is'
+   |               ^ a key is Hashable: make Shape implement Hashable, never by identity (mfox doc interfaces)
+[exit code: 1]

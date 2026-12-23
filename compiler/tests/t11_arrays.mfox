@@ -1,0 +1,88 @@
+// The methods of an array (§4.2): push, pop, insert, remove, clear; no object is lost or kept.
+import io;
+extern def mfox_live_objects() -> i64;
+
+class Box {
+    n: int;
+    def __init__(self, n: int) { self.n = n; }
+}
+
+def show_ints(t: int[]) -> str {
+    parts: str[] = [];
+    for (i := 0; i < t.len; i += 1) parts.push(str(t[i]));
+    return "[" + ", ".join(parts) + "]";
+}
+
+def show_boxes(t: Box[]) -> str {
+    parts: str[] = [];
+    for (i := 0; i < t.len; i += 1) parts.push(str(t[i].n));
+    return "[" + ", ".join(parts) + "]";
+}
+
+def ints() {
+    t := [1, 2, 3];
+    io.print(str(t.pop()) + " " + show_ints(t));
+    t.insert(0, 10);
+    t.insert(t.len, 20);
+    t.insert(2, 15);
+    io.print(show_ints(t));
+    io.print(str(t.remove(1)) + " " + show_ints(t));
+    io.print(str(t.remove(t.len - 1)) + " " + show_ints(t));
+    t.clear();
+    io.print(str(t.len) + " " + show_ints(t));
+    t.push(7);
+    t.insert(0, 6);
+    io.print(show_ints(t));
+    for (i := 0; i < 100; i += 1) t.insert(1, i);
+    for (i := 0; i < 99; i += 1) t.remove(0);
+    io.print(show_ints(t));
+}
+
+def others() {
+    f := [1.5, 2.5];
+    f.insert(1, 2.0);
+    io.print(str(f.remove(0)) + " " + str(f.pop()) + " " + str(f.len));
+    c := ['a', 'b'];
+    c.insert(0, 'z');
+    io.print(str(c.pop()) + str(c[0]) + str(c.len));
+    b := [true];
+    b.clear();
+    io.print(str(b.len));
+    s := ["x", "y", "z"];
+    s.insert(1, "w");
+    io.print(s.remove(2) + s.pop() + ".".join(s));
+    o: int?[] = [1, null, 3];
+    o.insert(0, null);
+    x := o.remove(3);
+    if (x != null) io.print(str(x + 1));
+    if (o.pop() == null) io.print("null");
+    n: int[][] = [[1], [2, 3]];
+    inner := n.pop();
+    inner.push(4);
+    io.print(show_ints(inner) + str(n.len));
+}
+
+def boxes() {
+    t := [Box(1), Box(2), Box(3)];
+    last := t.pop();
+    t.insert(1, Box(9));
+    first := t.remove(0);
+    io.print(str(last.n) + " " + str(first.n) + " " + show_boxes(t));
+    t.clear();
+    t.push(Box(4));
+    t.pop();
+    t.insert(0, Box(5));
+    t.remove(0);
+    io.print(show_boxes(t));
+    u := [Box(1), Box(2)];
+    u.clear();
+    u.clear();
+}
+
+def main() {
+    start := mfox_live_objects();
+    ints();
+    others();
+    boxes();
+    io.print("live objects: " + str(mfox_live_objects() - start));
+}

@@ -1,0 +1,121 @@
+error: add does not take a T, which is not Printable
+ --> tests/t37_str_builder_errors.mfox:8:11
+  |
+8 |     b.add(x);
+  |           ^ constrain it: [T: Printable] (mfox doc interfaces)
+error: 'o' has type str? and can be null: add takes a value
+  --> tests/t37_str_builder_errors.mfox:14:11
+   |
+14 |     b.add(o);
+   |           ^ give the text for null with ??: b.add(x ?? …) (mfox doc ref-operators)
+error: this value has type str? and can be null: add_line takes a value
+  --> tests/t37_str_builder_errors.mfox:15:16
+   |
+15 |     b.add_line(maybe());
+   |                ^^^^^^^ give the text for null with ??: b.add_line(x ?? …) (mfox doc ref-operators)
+error: this value has type int!; handle the error before using its value
+  --> tests/t37_str_builder_errors.mfox:16:11
+   |
+16 |     b.add(fails());
+   |           ^^^^^^^ handle it with try, catch or 'is Error' (mfox doc errors)
+error: there is no method 'build': use str(b)
+  --> tests/t37_str_builder_errors.mfox:17:12
+   |
+17 |     s := b.build();
+   |            ^^^^^ a StrBuilder is Printable: str(b) gives its text (mfox doc ref-types)
+error: there is no method 'build': use str(b)
+  --> tests/t37_str_builder_errors.mfox:18:12
+   |
+18 |     t := b.build;
+   |            ^^^^^ a StrBuilder is Printable: str(b) gives its text (mfox doc ref-types)
+error: add does not take a Plain, which is not Printable
+  --> tests/t37_str_builder_errors.mfox:19:11
+   |
+19 |     b.add(Plain());
+   |           ^^^^^^^ implement Printable (mfox doc interfaces)
+error: add: a Plain[] is not Printable: Plain is not
+  --> tests/t37_str_builder_errors.mfox:20:11
+   |
+20 |     b.add([Plain()]);
+   |           ^^^^^^^^^ implement Printable (mfox doc interfaces)
+error: add takes a single argument: b.add(x)
+  --> tests/t37_str_builder_errors.mfox:21:5
+   |
+21 |     b.add();
+   |     ^^^^^^^
+error: add takes a single argument: b.add(x)
+  --> tests/t37_str_builder_errors.mfox:22:5
+   |
+22 |     b.add(1, 2);
+   |     ^^^^^^^^^^^
+error: clear takes no argument: b.clear()
+  --> tests/t37_str_builder_errors.mfox:23:5
+   |
+23 |     b.clear(1);
+   |     ^^^^^^^^^^
+error: len is not a method
+  --> tests/t37_str_builder_errors.mfox:24:10
+   |
+24 |     n := b.len();
+   |          ^^^^^^^ write 'x.len', without parentheses
+error: type StrBuilder has no method 'push'
+  --> tests/t37_str_builder_errors.mfox:25:7
+   |
+25 |     b.push("x");
+   |       ^^^^ a StrBuilder has .len, .add(x), .add_line(x) and .clear(); str(b) gives its text (mfox doc ref-types)
+error: add is a method: it must be called
+  --> tests/t37_str_builder_errors.mfox:26:10
+   |
+26 |     a := b.add;
+   |          ^^^^^ write 'b.add(x)'
+error: StrBuilder() takes no argument
+  --> tests/t37_str_builder_errors.mfox:27:10
+   |
+27 |     c := StrBuilder(16);
+   |          ^^^^^^^^^^^^^^ to choose its capacity: StrBuilder.with_capacity(n)
+error: argument of with_capacity: expected an int, but this value has type str
+  --> tests/t37_str_builder_errors.mfox:28:35
+   |
+28 |     d := StrBuilder.with_capacity("16");
+   |                                   ^^^^
+error: type StrBuilder has no static method 'new'
+  --> tests/t37_str_builder_errors.mfox:29:21
+   |
+29 |     e := StrBuilder.new();
+   |                     ^^^ StrBuilder() creates one; StrBuilder.with_capacity(n) chooses its capacity
+error: the type StrBuilder is only used to call StrBuilder() and StrBuilder.with_capacity(n)
+  --> tests/t37_str_builder_errors.mfox:30:10
+   |
+30 |     f := StrBuilder.with_capacity;
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^ write 'StrBuilder.with_capacity(n)'
+error: 'StrBuilder' is not generic: it takes no type arguments (mfox doc interfaces)
+  --> tests/t37_str_builder_errors.mfox:31:8
+   |
+31 |     g: StrBuilder[int] = StrBuilder();
+   |        ^^^^^^^^^^^^^^^
+error: type StrBuilder has no member 'size'
+  --> tests/t37_str_builder_errors.mfox:32:12
+   |
+32 |     h := b.size;
+   |            ^^^^ a StrBuilder has .len, .add(x), .add_line(x) and .clear(); str(b) gives its text (mfox doc ref-types)
+error: '==' does not compare two StrBuilder
+  --> tests/t37_str_builder_errors.mfox:33:12
+   |
+33 |     k := b == b;
+   |            ^^ compare their texts: 'str(a) == str(b)' (mfox doc ref-types)
+error: a StrBuilder cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t37_str_builder_errors.mfox:34:9
+   |
+34 |     m: {StrBuilder: int} = {};
+   |         ^^^^^^^^^^ a key is Hashable: an int, a str, a char, a bool, a byte, an enumeration, a tuple of keys, or an object whose class implements Hashable (mfox doc interfaces)
+error: 'len' cannot be modified
+  --> tests/t37_str_builder_errors.mfox:39:5
+   |
+39 |     b.len = 3;
+   |     ^^^^^
+error: StrBuilder is a type, not a value
+  --> tests/t37_str_builder_errors.mfox:40:10
+   |
+40 |     x := StrBuilder;
+   |          ^^^^^^^^^^ write 'StrBuilder()'
+[exit code: 1]

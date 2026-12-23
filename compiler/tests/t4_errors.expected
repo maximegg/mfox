@@ -1,0 +1,241 @@
+error: an object cannot be passed to a C function (mfox doc ref-ffi)
+   --> tests/t4_errors.mfox:110:23
+    |
+110 | extern def prendre(a: Arme);
+    |                       ^^^^
+error: 'panic' is a builtin function of mfox (mfox doc errors)
+   --> tests/t4_errors.mfox:142:5
+    |
+142 | def panic(m: str) {}
+    |     ^^^^^ choose another name
+error: '__bidule__' is not a special method of mfox (mfox doc classes)
+  --> tests/t4_errors.mfox:20:9
+   |
+20 |     def __bidule__(self) {}
+   |         ^^^^^^^^^^ __x__ names are reserved for the language
+error: 'nom' is already a field of Joueur
+  --> tests/t4_errors.mfox:21:9
+   |
+21 |     def nom(self) {}
+   |         ^^^
+error: '__str__' is defined without Printable (mfox doc classes)
+  --> tests/t4_errors.mfox:19:9
+   |
+19 |     def __str__(readonly self) -> str { return ""; }
+   |         ^^^^^^^ write 'class Joueur(…, Printable)'
+error: '_vie' is already a field of Joueur
+  --> tests/t4_errors.mfox:26:5
+   |
+26 |     _vie: int = 5;
+   |     ^^^^ a subclass does not redeclare the fields of its parent
+error: 'subir' overrides Joueur.subir with another signature
+  --> tests/t4_errors.mfox:31:9
+   |
+31 |     def subir(self, degats: float) -> bool { return false; }
+   |         ^^^^^ an override keeps exactly the parameters and the return type (mfox doc ref-classes)
+error: 'creer' already exists in Joueur (static method)
+  --> tests/t4_errors.mfox:32:9
+   |
+32 |     def creer() -> Joueur { return Mage(); }
+   |         ^^^^^ no overloading: one name = one method (mfox doc ref-classes)
+error: method 'm' is already declared on line 33
+  --> tests/t4_errors.mfox:34:9
+   |
+34 |     def m(self) {}
+   |         ^ no overloading: one name = one method (mfox doc ref-classes)
+error: field 'arme' has no default value, and SansInit has no __init__ (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:38:5
+   |
+38 |     arme: Arme;
+   |     ^^^^ give it a default value, or write an __init__ that fills it
+error: circular inheritance: B inherits from itself: t4_errors.B -> t4_errors.A -> t4_errors.B
+  --> tests/t4_errors.mfox:57:9
+   |
+57 | class B(A) {}
+   |         ^
+error: a class can only inherit from a declared class
+  --> tests/t4_errors.mfox:58:9
+   |
+58 | class C(int) {}
+   |         ^^^
+error: __init__ takes self as its first parameter (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:94:9
+   |
+94 |     def __init__() {}
+   |         ^^^^^^^^ write 'def __init__(self, …)'
+error: __init__ returns nothing (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:98:27
+   |
+98 |     def __init__(self) -> int { return 1; }
+   |                           ^^^
+error: 'self' only exists in an instance method (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:61:10
+   |
+61 |     s := self;
+   |          ^^^^
+error: '_vie' is protected: it is only accessible in Joueur and its subclasses (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:66:12
+   |
+66 |     v := j._vie;
+   |            ^^^^
+error: '__id' is private: it is only accessible in Joueur (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:67:12
+   |
+67 |     k := j.__id;
+   |            ^^^^
+error: __init__ is not called directly (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:68:5
+   |
+68 |     j.__init__("x");
+   |     ^^^^^^^^^^ to create an object: Joueur(…); in a subclass: super.__init__(…)
+error: 'subir' is not a static method: call it on an object (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:69:5
+   |
+69 |     Joueur.subir(3);
+   |     ^^^^^^^^^^^^
+error: 'creer' is static: write Joueur.creer(…) (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:70:5
+   |
+70 |     j.creer();
+   |     ^^^^^^^
+error: class Joueur has no method 'inconnu'
+  --> tests/t4_errors.mfox:71:7
+   |
+71 |     j.inconnu();
+   |       ^^^^^^^
+error: class Joueur has no field 'manque'
+  --> tests/t4_errors.mfox:72:12
+   |
+72 |     x := j.manque;
+   |            ^^^^^^
+error: 'subir' is a method: it must be called, x.subir(…)
+  --> tests/t4_errors.mfox:73:7
+   |
+73 |     j.subir;
+   |       ^^^^^
+error: declaration: expected a Mage, but this value has type Joueur
+  --> tests/t4_errors.mfox:74:15
+   |
+74 |     m: Mage = j;
+   |               ^ a Joueur is not necessarily a Mage: check with 'is' (mfox doc classes)
+error: 'Joueur' is a class: to create an object, write Joueur(…)
+  --> tests/t4_errors.mfox:75:10
+   |
+75 |     y := Joueur;
+   |          ^^^^^^
+error: '__init__' expects 0 argument, but receives 1
+  --> tests/t4_errors.mfox:76:10
+   |
+76 |     z := Mage(1);
+   |          ^^^^^^^
+error: Arme has no __init__: Arme() takes no argument (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:77:18
+   |
+77 |     sans: Arme = Arme("x");
+   |                  ^^^^^^^^^ without __init__, the object is created with the default values
+error: 'is' would always be false: a Joueur is never an Arme
+  --> tests/t4_errors.mfox:78:9
+   |
+78 |     if (j is Arme) {}
+   |         ^^^^^^^^^
+error: 'is' applies to an object, not to an int (mfox doc classes)
+  --> tests/t4_errors.mfox:79:9
+   |
+79 |     if (3 is Joueur) {}
+   |         ^
+error: 'is' tests a class or an interface, not an int (mfox doc classes)
+  --> tests/t4_errors.mfox:80:14
+   |
+80 |     if (j is int) {}
+   |              ^^^
+error: 'super' only exists in an instance method (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:81:10
+   |
+81 |     t := super.subir(1);
+   |          ^^^^^^^^^^^
+error: 'f' may have no value here
+  --> tests/t4_errors.mfox:85:5
+   |
+85 |     f.subir(1);
+   |     ^ give it a value on every path before reading it (mfox doc basics)
+error: 'g' may have no value here
+  --> tests/t4_errors.mfox:89:10
+   |
+89 |     w := g.nom;
+   |          ^ give it a value on every path before reading it (mfox doc basics)
+error: '==' compares two values of the same type, not a Joueur and an Arme
+  --> tests/t4_errors.mfox:90:15
+   |
+90 |     egal := j == Arme();
+   |               ^^
+error: declaration: expected an Arme, but this value has type Null
+   --> tests/t4_errors.mfox:113:15
+    |
+113 |     a: Arme = null;
+    |               ^^^^ only a T? can be null (mfox doc null)
+error: class Joueur has no field 'mana'
+   --> tests/t4_errors.mfox:121:12
+    |
+121 |     m := j.mana;
+    |            ^^^^
+error: class Joueur has no field 'mana'
+   --> tests/t4_errors.mfox:123:12
+    |
+123 |     k := j.mana;
+    |            ^^^^
+error: class Joueur has no field 'mana'
+   --> tests/t4_errors.mfox:132:12
+    |
+132 |     k := x.mana; // x is a Joueur again (§7.4)
+    |            ^^^^
+error: panic expects 1 argument (a str), but receives 0
+   --> tests/t4_errors.mfox:136:5
+    |
+136 |     panic();
+    |     ^^^^^^^ write 'panic("message")'
+error: argument of panic: expected a str, but this value has type int
+   --> tests/t4_errors.mfox:137:11
+    |
+137 |     panic(3);
+    |           ^ no implicit conversion: write str(…) (mfox doc ref-types)
+error: panic expects 1 argument (a str), but receives 2
+   --> tests/t4_errors.mfox:138:5
+    |
+138 |     panic("a", "b");
+    |     ^^^^^^^^^^^^^^^ write 'panic("message")'
+error: 'panic' is a builtin function of mfox (mfox doc errors)
+   --> tests/t4_errors.mfox:139:5
+    |
+139 |     panic := 1;
+    |     ^^^^^ choose another name
+error: 'self' cannot be used yet: field 'arme' has no value yet
+  --> tests/t4_errors.mfox:12:9
+   |
+12 |         self.decrire();                   // self used before arme has a value
+   |         ^^^^ fill the fields without a default value first (mfox doc ref-classes)
+error: '__id' is private: it is only accessible in Joueur (mfox doc ref-classes)
+  --> tests/t4_errors.mfox:29:14
+   |
+29 |         self.__id = 3;                    // private to Joueur
+   |              ^^^^
+error: __init__ can end without giving a value to 'self.arme'
+  --> tests/t4_errors.mfox:45:5
+   |
+45 |     }
+   |     ^ each field without a default value must be filled on every path (mfox doc ref-classes)
+error: 'self.arme' is read before it has a value
+  --> tests/t4_errors.mfox:51:14
+   |
+51 |         n := self.arme.nom;
+   |              ^^^^^^^^^ give it a value first (mfox doc ref-classes)
+error: 'super': Orphelin has no parent class
+   --> tests/t4_errors.mfox:102:19
+    |
+102 |     def f(self) { super.f(); }
+    |                   ^^^^^^^
+error: super.__init__(…) is only called in __init__ (mfox doc ref-classes)
+   --> tests/t4_errors.mfox:107:19
+    |
+107 |     def g(self) { super.__init__(); }
+    |                   ^^^^^^^^^^^^^^
+[exit code: 1]

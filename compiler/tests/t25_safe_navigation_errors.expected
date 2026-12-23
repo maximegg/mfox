@@ -1,0 +1,41 @@
+error: '?.' applies to a T?, but this value has type Weapon, which is never null (mfox doc collections)
+  --> tests/t25_safe_navigation_errors.mfox:13:11
+   |
+13 |     a := v?.name;                          // never null: use '.'
+   |           ^^ use '.'
+error: '?.' applies to a T?, but this value has type Weapon, which is never null (mfox doc collections)
+  --> tests/t25_safe_navigation_errors.mfox:14:28
+   |
+14 |     if (w != null) { b := w?.name; }       // narrowed: never null here
+   |                            ^^ use '.'
+error: this expression produces no value (it has type Null)
+  --> tests/t25_safe_navigation_errors.mfox:15:10
+   |
+15 |     c := w?.nothing();                     // returns nothing: only as a statement
+   |          ^^^^^^^^^^^^
+error: cannot assign through '?.' (mfox doc collections)
+  --> tests/t25_safe_navigation_errors.mfox:16:6
+   |
+16 |     w?.name = "x";                         // cannot assign through ?.
+   |      ^^ check it first: 'if (x != null) x.f = v;'
+error: '?.' cannot carry a T!: this call returns an int! (mfox doc collections)
+  --> tests/t25_safe_navigation_errors.mfox:17:11
+   |
+17 |     d := w?.risky();                       // a T! cannot be carried
+   |           ^^ handle the error with '.' once the value is known not to be null
+error: '?.' applies to a T?, not to a Weapon! (mfox doc collections)
+  --> tests/t25_safe_navigation_errors.mfox:18:15
+   |
+18 |     e := get()?.name;                      // a T!
+   |               ^^ handle the error first: try, catch or 'is Error' (mfox doc errors)
+error: this value has type str? and can be null
+  --> tests/t25_safe_navigation_errors.mfox:19:10
+   |
+19 |     f := w?.name.len;                      // the chain goes on with ?.
+   |          ^^^^^^^ check '!= null' first: then it is a T (mfox doc null)
+error: class Weapon has no field 'missing'
+  --> tests/t25_safe_navigation_errors.mfox:20:13
+   |
+20 |     g := w?.missing;                       // the member is still checked
+   |             ^^^^^^^
+[exit code: 1]

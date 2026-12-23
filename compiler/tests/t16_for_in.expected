@@ -1,0 +1,33 @@
+players() evaluated
+Ayla
+Bruno
+Chloe
+players() evaluated
+0 Ayla -> Ayla!
+1 Bruno -> Bruno!
+2 Chloe -> Chloe!
+30, 50, 10
+Zoe
+Max
+Adam
+Zoe is 30
+Max is 41
+Adam is 26
+32 42 27
+a 2
+b 1
+true yes
+false no
+7 Seven
+ascii t
+ascii !
+bytes: 6
+0 97
+1 98
+players() evaluated
+middle: Bruno
+young: Zoe
+1 + 9
+narrowed 5
+narrowed 6
+8 3

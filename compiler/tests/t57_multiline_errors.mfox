@@ -1,0 +1,31 @@
+// Refusals of multiline strings (§3.5): on a single line, text after the opening """, empty, a line
+// indented less than the closing """, tabs and spaces mixed, the closing """ after text, an expression
+// of an f"""…""" over two lines.
+def main() {
+    a := """abc""";
+    b := """ abc
+        """;
+    c := """
+        """;
+    d := """
+        good
+      less
+        """;
+    e := """
+	  x
+	  """;
+    f := """
+        x
+	y
+        """;
+    g := """
+        one
+        two""";
+    h := f"""
+        {1 +
+        2}
+        """;
+    i := f"""
+        value {1}""";
+    j := ;   // no cascade: this line is still read
+}

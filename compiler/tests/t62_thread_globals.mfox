@@ -1,0 +1,36 @@
+// The code run by a thread uses no global variable (§13.5), directly or through the functions it
+// calls (the analysis of the values of the globals, §12.4); a const can be read.
+import io;
+import thread;
+
+counter: int = 0;
+names: str[] = ["a", "b"];
+const LIMIT: int = 10;
+
+def bump() -> int {
+    counter += 1;
+    return counter;
+}
+
+def helper() -> int { return bump() + LIMIT; }
+
+def first_name() -> str { return names[0]; }
+
+def pure(x: int) -> int { return x * LIMIT; }
+
+def log_line(s: str) { io.stdout().print(s); }
+
+def report() { log_line("report"); }
+
+def main() {
+    t1 := thread.start(bump);
+    t2 := thread.start(def() => helper());
+    t3 := thread.start(def() {
+        io.stdout().print("through io.stdout");
+    });
+    t4 := thread.start(def() => first_name());
+    t5 := thread.start(report);                      // io.stdout() named, with the way to it
+    t6 := thread.start(def() { io.stderr().print("err"); });
+    ok := thread.start(def() => pure(4));          // a const: allowed
+    printed := thread.start(def() { io.print("io.print: allowed"); });
+}

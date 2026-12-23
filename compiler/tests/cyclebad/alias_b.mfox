@@ -1,0 +1,2 @@
+import cyclebad.alias_a;
+type B = alias_a.A[];

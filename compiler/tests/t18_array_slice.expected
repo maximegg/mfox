@@ -1,0 +1,6 @@
+3 99 20
+0 0 5
+[b, c]
+y, z
+tests/t18_array_slice.mfox:27:5: panic: slice [3..2]: the start is after the end
+[exit code: 101]

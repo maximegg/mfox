@@ -1,0 +1,11 @@
+error: the type of 'GUESSED' depends on its own value
+ --> tests/t58_global_values_errors.mfox:8:16
+  |
+8 | GUESSED_TOO := GUESSED * 2;
+  |                ^^^^^^^ write its type: 'GUESSED: T = …;' (mfox doc modules)
+error: 'try' in the value of a global variable: it is computed before main, the error would have nowhere to go
+ --> tests/t58_global_values_errors.mfox:9:10
+  |
+9 | TRIED := try parse();
+  |          ^^^ handle the error here: '… catch value' or '… catch panic' (mfox doc modules)
+[exit code: 1]

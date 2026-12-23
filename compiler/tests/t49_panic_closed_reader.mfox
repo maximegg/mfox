@@ -1,0 +1,10 @@
+// A closed Reader used (§13.3): read_line and for panic at the place of the call.
+import io;
+
+def main() -> Null! {
+    r := try io.open_read("/dev/null");
+    for (line in r) io.print(try line);
+    io.print("empty");
+    try r.close();
+    for (line in r) io.print(try line);
+}

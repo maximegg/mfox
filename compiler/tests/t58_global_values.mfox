@@ -1,0 +1,69 @@
+// Global variables computed before main (§12.4): a value may build objects, call functions and
+// read other globals. Each one gets its value after those it needs (directly, through the functions
+// it calls, the versions of a method, the __init__ and the default values of a class, the special
+// methods of what an operation is given), otherwise in the order of declaration. The log shows the
+// order actually followed.
+import io;
+
+log: str[] = [];                        // a container of constants: filled before any other
+
+def note(what: str) -> int {
+    log.push(what);
+    return log.len;
+}
+
+interface Shape {
+    def area(self) -> int;
+}
+
+class Square(Shape) {
+    side: int;
+    def __init__(self, side: int) { self.side = side; }
+    def area(self) -> int { return self.side * self.side * SCALE; }        // reads SCALE
+}
+
+class Item(Printable) {
+    n: int;
+    tag: str = TAG;                     // a default value that reads TAG
+    def __init__(self, n: int) { self.n = n; }
+    def __str__(readonly self) -> str { return PREFIX + str(self.n) + self.tag; }
+}
+
+class Base {
+    def size(self) -> int { return 1; }
+}
+
+class Big(Base) {
+    def size(self) -> int { return LIMIT; }                                 // an override reads LIMIT
+}
+
+def make_shapes() -> Shape[] {
+    note("shapes");
+    return [Square(2), Square(3)];
+}
+
+def total(b: Base) -> int { return b.size(); }
+
+AREA := SHAPES[0].area() + SHAPES[1].area();          // needs SHAPES, and SCALE through area
+SHAPES := make_shapes();
+SCALE := note("scale") * 0 + 10;
+SHOWN := str(ITEMS);                                  // __str__ reads PREFIX
+ITEMS := [Item(1), Item(2)];                          // the default value of tag reads TAG
+PREFIX := "#" + str(note("prefix"));
+TAG := "!" + str(note("tag"));
+SIZE := total(Base());                                // Big.size reads LIMIT: counted too
+LIMIT := note("limit") * 0 + 7;
+BUFFER := StrBuilder();
+REGISTRY: {str: Shape} = {"small": Square(1)};
+PARSED := "42".to_int() catch panic;
+DOUBLE := def(x: int) -> int { return 2 * x + SCALE; };     // stored, not called before main
+COUNT := note("count");                               // reads log: after it
+
+def main() {
+    io.print(f"order: {", ".join(log)}");
+    io.print(f"area {AREA}, shown {SHOWN}, size {SIZE}, parsed {PARSED}, double {DOUBLE(1)}");
+    BUFFER.add("buffer");
+    io.print(f"{BUFFER} {REGISTRY["small"].area()} {COUNT}");
+    SHAPES.push(Square(4));
+    io.print(str(SHAPES.len));
+}
