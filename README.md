@@ -99,6 +99,7 @@ keeps its meaning. What is promised, and what is not, is in `mfox doc stability`
 ## Repository
 
 - `compiler/`: the compiler, written in mfox, with its standard library, runtime and tests
+- `doc/`: the documentation shown by `mfox doc`: its sources in English and in French (`source.en.md`, `source.fr.md`), the built pages, and the scripts that build them and check every example
 - `CHANGELOG.md`: the changes of each version
 
 ## Licence
