@@ -1,0 +1,10 @@
+// At the root, the path of a panic of json.encode is "value" (§13.4).
+import io;
+import json;
+sealed class Node(json.Serializable) {}
+class Num(Node) { n: int = 0; }
+class BigNum(Num) {}
+class Tree(json.Serializable) { top: Node? = null; }
+def main() {
+    io.print(json.write(json.encode[Node](BigNum())));
+}

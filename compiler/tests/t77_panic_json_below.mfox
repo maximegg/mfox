@@ -1,0 +1,13 @@
+// Below a sealed class, json.encode saves its direct subclasses only (and theirs, for a sealed
+// one): another class below them panics (§13.4).
+import io;
+import json;
+sealed class Node(json.Serializable) {}
+class Num(Node) { n: int = 0; }
+class BigNum(Num) {}
+class Tree(json.Serializable) { top: Node? = null; }
+def main() {
+    t := Tree();
+    t.top = BigNum();
+    io.print(json.write(json.encode(t)));
+}

@@ -24,6 +24,14 @@ static extern def mfox_io_part(i: i64) -> cstr;
 static extern def mfox_io_bad_byte() -> i64;
 static extern def mfox_io_bad_line() -> i64;
 static extern def mfox_net_lines(conn: ptr) -> i64;
+static extern def mfox_net_split(conn: ptr) -> ptr;
+static extern def mfox_net_writer_put(writer: ptr, bytes: cstr, n: i64);
+static extern def mfox_net_writer_put_byte(writer: ptr, b: byte);
+static extern def mfox_net_writer_flush(writer: ptr) -> i32;
+static extern def mfox_net_writer_close(writer: ptr) -> i32;
+static extern def mfox_net_writer_closed(writer: ptr) -> i32;
+static extern def mfox_net_writer_remote(writer: ptr) -> cstr;
+static extern def mfox_net_writer_message(writer: ptr) -> cstr;
 
 // The text read, cut by the C part at its NUL bytes (as in io).
 static def text_read(parts: int) -> str {
@@ -44,33 +52,85 @@ static def host_error(host: str) -> Error? {
     return null;
 }
 
+static def failure(c: ptr) -> Error { return Error(mfox_net_message(c)); }
+
+// The text just read is not valid UTF-8 (§4.2), from line `first`: an error for this read
+// only, not kept as the error of the connection.
+static def invalid(c: ptr, first: int) -> Error? {
+    at := mfox_io_bad_byte();
+    if (at < 0) return null;
+    return Error(mfox_net_remote(c) + ": line " + str(first + mfox_io_bad_line()) + ": invalid UTF-8 at byte " + str(at));
+}
+
+// The next line of for (line in c) or for (line in r) (§13.6), read from where the reading is:
+// a line; an error for a line that is not valid UTF-8 (the loop goes on); an error of the
+// connection, given once (kept, and counted as returned): stopped is then set, and the loop
+// ends; null at the end, and on a closed connection.
+static def next_line(c: ptr) -> (line: str?, error: Error?, stopped: bool) {
+    if (mfox_net_closed(c) != 0) return (null, null, false);
+    parts := mfox_net_read_line(c, 1);
+    if (parts == -1) return (null, null, false);
+    if (parts < 0) return (null, failure(c), true);
+    if (e := invalid(c, mfox_net_lines(c))) return (null, e, false);
+    return (text_read(parts), null, false);
+}
+
+static def read_line_of(c: ptr) -> str?! {
+    parts := mfox_net_read_line(c, 1);
+    if (parts == -1) return null;
+    if (parts < 0) return failure(c);
+    if (e := invalid(c, mfox_net_lines(c))) return e;
+    return text_read(parts);
+}
+
+static def read_all_of(c: ptr) -> str! {
+    first := mfox_net_lines(c) + 1;
+    parts := mfox_net_read_all(c);
+    if (parts < 0) return failure(c);
+    if (e := invalid(c, first)) return e;
+    return text_read(parts);
+}
+
+static def read_bytes_of(c: ptr, limit: int) -> byte[]?! {
+    n := mfox_net_read(c, limit);
+    if (n == -1) return null;
+    if (n < 0) return failure(c);
+    r: byte[] = [];
+    for (i := 0; i < n; i += 1) r.push(mfox_net_byte(i));
+    return r;
+}
+
+static def check_limit(what: str, limit: int) {
+    if (limit < 1) panic(what + "(" + str(limit) + "): limit must be at least 1");
+}
+
 // A TCP connection (§13.6): read like an io.Reader (by lines, or bytes with read), written
 // like an io.Writer (c.write(x) and c.print(x), given by the compiler, buffered; the buffer is sent
 // by flush, before each read and by close). The first error (read, write, timeout) is kept:
 // for (line in c) stops there, the reads that follow return it, and close returns it if it was
 // never returned. A Conn of net.connect belongs to the program: an error never read panics when
-// it is freed. A Conn of serve belongs to serve, which closes it. Not Sendable: it stays in its thread.
+// it is freed. A Conn of serve belongs to serve, which closes it. Not Sendable: it stays in its
+// thread; c.split() gives a reader, which stays there too, and a writer, which can go to another.
 class Conn {
     __conn: ptr;
     __stopped: bool = false;   // a loop met an error of the connection: the loops end
+    __split: bool = false;     // c.split() was called: reads and writes go through its two halves
 
     def __init__(self, conn: ptr) { self.__conn = conn; }
 
-    // The next line of for (line in c) (§13.6), read from where the reading is: a line; an
-    // error for a line that is not valid UTF-8 (the loop goes on); an error of the connection,
-    // given once (kept, and counted as returned), then the loop ends; null at the end, and on a
-    // closed Conn.
     def __line(self) -> str?! {
-        if (self.__stopped || mfox_net_closed(self.__conn) != 0) return null;
-        c := self.__conn;
-        parts := mfox_net_read_line(c, 1);
-        if (parts == -1) return null;
-        if (parts < 0) {
-            self.__stopped = true;
-            return self.__failure();
-        }
-        if (e := self.__invalid(mfox_net_lines(c))) return e;
-        return text_read(parts);
+        if (self.__split) self.__split_panic("for (line in c)", true);
+        if (self.__stopped) return null;
+        n := next_line(self.__conn);
+        if (n.stopped) self.__stopped = true;
+        if (e := n.error) return e;
+        return n.line;
+    }
+
+    def __split_panic(self, what: str, reading: bool) {
+        use := "write with its ConnWriter";
+        if (reading) use = "read with its ConnReader";
+        panic(what + ": the connection to " + mfox_net_remote(self.__conn) + " was split: " + use);
     }
 
     def __open(self, what: str) -> ptr {
@@ -78,70 +138,65 @@ class Conn {
         return self.__conn;
     }
 
-    def __failure(self) -> Error { return Error(mfox_net_message(self.__conn)); }
+    def __reading(self, what: str) -> ptr {
+        c := self.__open(what);
+        if (self.__split) self.__split_panic(what, true);
+        return c;
+    }
 
-    // The text just read is not valid UTF-8 (§4.2), from line `first`: an error for this read
-    // only, not kept as the error of the connection.
-    def __invalid(self, first: int) -> Error? {
-        at := mfox_io_bad_byte();
-        if (at < 0) return null;
-        return Error(mfox_net_remote(self.__conn) + ": line " + str(first + mfox_io_bad_line()) + ": invalid UTF-8 at byte " + str(at));
+    def __writing(self, what: str) -> ptr {
+        c := self.__open(what);
+        if (self.__split) self.__split_panic(what, false);
+        return c;
     }
 
     // A line, without its newline ('\n' or '\r\n'); null when the peer has closed.
-    def read_line(self) -> str?! {
-        c := self.__open("c.read_line");
-        parts := mfox_net_read_line(c, 1);
-        if (parts == -1) return null;
-        if (parts < 0) return self.__failure();
-        if (e := self.__invalid(mfox_net_lines(c))) return e;
-        return text_read(parts);
-    }
+    def read_line(self) -> str?! { return read_line_of(self.__reading("c.read_line")); }
 
     // All the rest, until the peer closes; it must be valid UTF-8.
-    def read_all(self) -> str! {
-        c := self.__open("c.read_all");
-        first := mfox_net_lines(c) + 1;
-        parts := mfox_net_read_all(c);
-        if (parts < 0) return self.__failure();
-        if (e := self.__invalid(first)) return e;
-        return text_read(parts);
-    }
+    def read_all(self) -> str! { return read_all_of(self.__reading("c.read_all")); }
 
-    // At most max bytes, as they are, as soon as some arrive; null when the peer has closed.
-    def read_bytes(self, max: int) -> byte[]?! {
-        if (max < 1) panic("c.read_bytes(" + str(max) + "): max must be at least 1");
-        c := self.__open("c.read_bytes");
-        n := mfox_net_read(c, max);
-        if (n == -1) return null;
-        if (n < 0) return self.__failure();
-        r: byte[] = [];
-        for (i := 0; i < n; i += 1) r.push(mfox_net_byte(i));
-        return r;
+    // At most limit bytes, as they are, as soon as some arrive; null when the peer has closed.
+    def read_bytes(self, limit: int) -> byte[]?! {
+        check_limit("c.read_bytes", limit);
+        return read_bytes_of(self.__reading("c.read_bytes"), limit);
     }
 
     def __send(self, text: str, line: bool) {
         what := "c.write";
         if (line) what = "c.print";
-        c := self.__open(what);
+        c := self.__writing(what);
         mfox_net_put(c, text, text.len);
         if (line) mfox_net_put(c, "\n", 1);
     }
 
-    // Writes bytes as they are (buffered, like write).
-    def write_bytes(self, b: readonly byte[]) {
-        c := self.__open("c.write_bytes");
-        for (x in b) mfox_net_put_byte(c, x);
+    // Writes data as they are (buffered, like write).
+    def write_bytes(self, data: readonly byte[]) {
+        c := self.__writing("c.write_bytes");
+        for (x in data) mfox_net_put_byte(c, x);
     }
 
     // Sends what was written; returns the first error kept.
     def flush(self) -> Null! {
-        c := self.__open("c.flush");
-        if (mfox_net_flush(c) != 0) return self.__failure();
+        c := self.__writing("c.flush");
+        if (mfox_net_flush(c) != 0) return failure(c);
+    }
+
+    // Splits the connection in two (§13.6): a reader, which stays in this thread, and a writer,
+    // Sendable, whose copies write from any thread. What was written to c is sent first; then c
+    // is read and written only through them. The Conn stays the owner of the connection: its
+    // close (and, for a connection of serve, the end of the function) closes both halves.
+    def split(self) -> (reader: ConnReader, writer: ConnWriter) {
+        c := self.__open("c.split");
+        if (self.__split) panic("c.split: the connection to " + mfox_net_remote(c) + " is already split");
+        self.__split = true;
+        w := mfox_net_split(c);
+        return (ConnReader(self, c), ConnWriter(w));
     }
 
     // Each read and each write waits at most `seconds` (0: no limit, the default); then it fails
     // with "timed out". A server should set one: a client that says nothing keeps its thread.
+    // It applies to the two halves of a split connection.
     def set_timeout(self, seconds: float) {
         if (seconds < 0.0 || seconds != seconds) panic("c.set_timeout(" + str(seconds) + "): the delay cannot be negative");
         mfox_net_set_timeout(self.__open("c.set_timeout"), seconds);
@@ -151,9 +206,98 @@ class Conn {
     def remote(self) -> str { return mfox_net_remote(self.__conn); }
 
     // Sends what was written, then closes; returns an error kept and never returned. A second
-    // close does nothing.
+    // close does nothing. On a split connection, the writer's next writes fail with "the
+    // connection is closed".
     def close(self) -> Null! {
-        if (mfox_net_close(self.__conn) != 0) return self.__failure();
+        if (mfox_net_close(self.__conn) != 0) return failure(self.__conn);
+    }
+}
+
+// The reading half of a split connection (§13.6): read like the Conn. Not Sendable: it stays in
+// the thread of its Conn, which it keeps.
+class ConnReader {
+    __owner: Conn;
+    __conn: ptr;
+    __stopped: bool = false;
+
+    def __init__(self, owner: Conn, conn: ptr) {
+        self.__owner = owner;
+        self.__conn = conn;
+    }
+
+    def __line(self) -> str?! {
+        if (self.__stopped) return null;
+        n := next_line(self.__conn);
+        if (n.stopped) self.__stopped = true;
+        if (e := n.error) return e;
+        return n.line;
+    }
+
+    def __open(self, what: str) -> ptr {
+        if (mfox_net_closed(self.__conn) != 0) panic(what + ": the connection to " + mfox_net_remote(self.__conn) + " is closed");
+        return self.__conn;
+    }
+
+    // A line, without its newline; null when the peer has closed.
+    def read_line(self) -> str?! { return read_line_of(self.__open("r.read_line")); }
+
+    // All the rest, until the peer closes; it must be valid UTF-8.
+    def read_all(self) -> str! { return read_all_of(self.__open("r.read_all")); }
+
+    // At most limit bytes, as they are, as soon as some arrive; null when the peer has closed.
+    def read_bytes(self, limit: int) -> byte[]?! {
+        check_limit("r.read_bytes", limit);
+        return read_bytes_of(self.__open("r.read_bytes"), limit);
+    }
+
+    // The address of the peer.
+    def remote(self) -> str { return mfox_net_remote(self.__conn); }
+}
+
+// The writing half of a split connection (§13.6): written like the Conn (w.write(x), w.print(x),
+// given by the compiler, buffered), with its own buffer and its own first error. Sendable: its
+// copies are the same writer, used from any thread, one write at a time (a message is not cut
+// by another thread's). Once the Conn is closed, its writes fail with "the connection is closed":
+// flush returns the error. An error never read is written on stderr for a connection of serve,
+// and panics for one of net.connect, when the last copy is freed.
+class ConnWriter(Sendable) {
+    __w: ptr;
+
+    def __init__(self, w: ptr) { self.__w = w; }
+
+    def __open(self, what: str) -> ptr {
+        if (mfox_net_writer_closed(self.__w) != 0) panic(what + ": the writer of the connection to " + mfox_net_writer_remote(self.__w) + " is closed");
+        return self.__w;
+    }
+
+    def __send(self, text: str, line: bool) {
+        what := "w.write";
+        if (line) what = "w.print";
+        w := self.__open(what);
+        mfox_net_writer_put(w, text, text.len);
+        if (line) mfox_net_writer_put(w, "\n", 1);
+    }
+
+    // Writes data as they are (buffered, like write).
+    def write_bytes(self, data: readonly byte[]) {
+        w := self.__open("w.write_bytes");
+        for (x in data) mfox_net_writer_put_byte(w, x);
+    }
+
+    // Sends what was written; returns the first error kept.
+    def flush(self) -> Null! {
+        w := self.__open("w.flush");
+        if (mfox_net_writer_flush(w) != 0) return Error(mfox_net_writer_message(w));
+    }
+
+    // The address of the peer.
+    def remote(self) -> str { return mfox_net_writer_remote(self.__w); }
+
+    // Sends what was written, then ends the writing side: the peer reads the end (null), and can
+    // still write to the reader. Returns an error kept and never returned. Writes after it panic;
+    // a second close does nothing.
+    def close(self) -> Null! {
+        if (mfox_net_writer_close(self.__w) != 0) return Error(mfox_net_writer_message(self.__w));
     }
 }
 

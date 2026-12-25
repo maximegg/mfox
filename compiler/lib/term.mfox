@@ -1,0 +1,100 @@
+// mfox standard library: the term module (§13.8). The terminal: is the program in one, its size,
+// clearing it and moving the cursor, colors, and the keys one by one (arrows, Enter…).
+// It wraps C (§14): the C part is in the runtime (runtime/mfox_rt.c).
+
+static extern def mfox_term_is_terminal() -> i32;
+static extern def mfox_term_stdout_terminal() -> i32;
+static extern def mfox_term_size() -> i32;
+static extern def mfox_term_columns() -> i64;
+static extern def mfox_term_rows() -> i64;
+static extern def mfox_term_read_key() -> i32;
+static extern def mfox_term_char() -> i32;
+static extern def mfox_term_message() -> cstr;
+static extern def mfox_io_stream(n: i32) -> ptr;
+static extern def fwrite(bytes: cstr, size: usize, count: usize, stream: ptr) -> usize;
+
+// The colors of colored. Open: a later version may add some (a match on it needs an else).
+open enum Color { Black, Red, Green, Yellow, Blue, Magenta, Cyan, White }
+
+// The keys of read_key. Char: a character, given by KeyPress.character; Other: a key that read_key
+// does not name (F1, Insert, Ctrl or Alt with a letter, an arrow with a modifier…). Open: a
+// later version may name more of them, which Other gives today.
+open enum Key { Char, Up, Down, Left, Right, Enter, Escape, Backspace, Tab, Delete, Home, End, PageUp, PageDown, Other }
+
+// A key read by read_key: character is its character for Key.Char, null for the other keys.
+class KeyPress {
+    key: Key;
+    character: char?;
+
+    def __init__(self, key: Key, character: char?) {
+        self.key = key;
+        self.character = character;
+    }
+}
+
+// true when standard input and standard output are both a terminal (not a pipe or a file);
+// false under mfox test. Never an error.
+def is_terminal() -> bool { return mfox_term_is_terminal() != 0; }
+
+static def check_terminal(what: str) {
+    if (mfox_term_stdout_terminal() == 0) panic(what + ": the output is not a terminal (check term.is_terminal())");
+}
+
+// The size of the terminal of standard output. Panics when the output is not a terminal.
+def size() -> (columns: int, rows: int) {
+    check_terminal("term.size");
+    if (mfox_term_size() != 0) panic("term.size: the output is not a terminal (check term.is_terminal())");
+    return (columns: mfox_term_columns(), rows: mfox_term_rows());
+}
+
+static def put(s: str) { fwrite(s, 1, s.len, mfox_io_stream(1)); }
+
+// Clears the screen and puts the cursor at the top left (column 0, row 0). Panics when the output
+// is not a terminal.
+def clear() {
+    check_terminal("term.clear");
+    put("\u{1b}[2J\u{1b}[H");
+}
+
+// Puts the cursor at column `column` and row `row`, from 0 (the top left). Panics when the output
+// is not a terminal, or for a negative position.
+def move_to(column: int, row: int) {
+    if (column < 0 || row < 0) panic("term.move_to(" + str(column) + ", " + str(row) + "): the position starts at 0");
+    check_terminal("term.move_to");
+    put("\u{1b}[" + str(row + 1) + ";" + str(column + 1) + "H");
+}
+
+static def color_code(c: Color) -> str {
+    match (c) {
+        Color.Black => return "30";
+        Color.Red => return "31";
+        Color.Green => return "32";
+        Color.Yellow => return "33";
+        Color.Blue => return "34";
+        Color.Magenta => return "35";
+        Color.Cyan => return "36";
+        Color.White => return "37";
+    }
+    return "39";
+}
+
+// text in the color, then the color put back: always with its codes, even when the output is not
+// a terminal (check term.is_terminal() first).
+def colored(text: str, color: Color) -> str {
+    return "\u{1b}[" + color_code(color) + "m" + text + "\u{1b}[0m";
+}
+
+// Waits for a key and returns it, without echo and without waiting for Enter. What was written to
+// standard output is sent first. The terminal is in raw mode for this read only, and put back as
+// it was after it, even when the program stops meanwhile (a panic, Ctrl+C, a signal); Ctrl+C still
+// stops the program. An error when the input is not a terminal (the output may be redirected),
+// and at the end of input.
+def read_key() -> KeyPress! {
+    k := mfox_term_read_key();
+    if (k == -1) return Error("term.read_key: the input is not a terminal (check term.is_terminal())");
+    if (k == -3) return Error("term.read_key: the end of input");
+    if (k < 0) return Error("term.read_key: " + str(mfox_term_message()));
+    key := Key.from_int(k) ?? Key.Other;
+    if (key == Key.Char) return KeyPress(key, char(mfox_term_char()));
+    return KeyPress(key, null);
+}

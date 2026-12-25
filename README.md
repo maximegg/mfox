@@ -51,10 +51,12 @@ level 12
 
 - Static typing with inference, classes, interfaces (generic ones too), generics, `sealed` classes
   and exhaustive `match`, enumerations, tuples, lambdas and closures.
+- Default values and named arguments: `def banner(text: str, width: int = 40)`,
+  `random.int_between(low: 1, high: 6)`.
 - Read-only views (`readonly T[]`, `readonly self`) checked deeply through objects.
 - Text is always valid UTF-8; reading a badly encoded file is an error with its line number.
 - Threads with copied captures, channels, and `thread.Shared[T]` with lock-order checking.
-- A standard library: `io`, `os`, `math`, `time`, `random`, `json`, `thread`, `net` (TCP).
+- A standard library: `io`, `os`, `math`, `time`, `random`, `json` (with the conversion of classes to JSON and back), `thread`, `net` (TCP, with servers that push messages to their clients), `testing`, `term` (keys, colors, screen size).
 - Calling C directly with `extern def`.
 - The compiler is written in mfox and compiles itself, bit for bit.
 
@@ -78,7 +80,34 @@ If `~/.local/bin` is not in your `PATH`, add `export PATH="$HOME/.local/bin:$PAT
 mfox run hello.mfox              # compile and run
 mfox build hello.mfox -o hello   # produce an executable
 mfox check hello.mfox            # check without producing anything
+mfox test                        # run the tests of the *_test.mfox files
 mfox doc threads                 # open the documentation on a topic (--lang fr for French)
+```
+
+## Tests
+
+A test is a function `test_…` of a `*_test.mfox` file; `mfox test` runs each one in a process of
+its own and shows each failure at its line. With `score.mfox` holding
+`def score(word: str, bonus: int = 0) -> int { return word.len * 10 + bonus; }`:
+
+```mfox
+// score_test.mfox
+import score;
+import testing;
+
+def test_plain() -> Null! {
+    try testing.equal(score.score("XX"), 20);
+}
+
+def test_bonus() -> Null! {
+    try testing.equal(score.score("XX", bonus: 5), 20);
+}
+```
+
+```
+$ mfox test
+FAIL score_test.mfox:10: test_bonus: expected 20, got 25
+1 passed, 1 failed
 ```
 
 ## Editor support
@@ -102,6 +131,6 @@ keeps its meaning. What is promised, and what is not, is in `mfox doc stability`
 - `doc/`: the documentation shown by `mfox doc`: its sources in English and in French (`source.en.md`, `source.fr.md`), the built pages, and the scripts that build them and check every example
 - `CHANGELOG.md`: the changes of each version
 
-## Licence
+## License
 
-mfox is distributed under the [Apache License 2.0](LICENSE).
+Copyright 2026 maximegg. Licensed under the [Apache License 2.0](LICENSE).

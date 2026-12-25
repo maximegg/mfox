@@ -1,0 +1,51 @@
+error: field 'type' cannot be converted to JSON: below the sealed class Shape, the key "type" holds the name of the class
+ --> tests/t77_json_refused.mfox:8:23
+  |
+8 | class Circle(Shape) { type: str = "c"; }
+  |                       ^^^^ rename the field
+error: field 'on_hit' cannot be converted to JSON: (int) -> int is a function
+  --> tests/t77_json_refused.mfox:10:5
+   |
+10 |     on_hit: (int) -> int = def(x: int) => x;
+   |     ^^^^^^ a json.Serializable class converts int, float, bool, str, byte, char, enumerations, Serializable classes, and T?, T[], {str: V} and named tuples of them (mfox doc std-json)
+error: field 'weapon' cannot be converted to JSON: Weapon is not json.Serializable
+  --> tests/t77_json_refused.mfox:11:5
+   |
+11 |     weapon: Weapon = Weapon();
+   |     ^^^^^^ declare it 'class Weapon(json.Serializable)'
+error: field 'scores' cannot be converted to JSON: the keys of a JSON object are strings, not int
+  --> tests/t77_json_refused.mfox:12:5
+   |
+12 |     scores: {int: str} = {};
+   |     ^^^^^^ use a {str: V}
+error: field 'who' cannot be converted to JSON: Named is an interface
+  --> tests/t77_json_refused.mfox:13:5
+   |
+13 |     who: Named? = null;
+   |     ^^^ for objects of several classes, use a sealed class
+error: field 'raw' cannot be converted to JSON: JObj is one kind of JSON value
+  --> tests/t77_json_refused.mfox:14:5
+   |
+14 |     raw: json.JObj = json.JObj({});
+   |     ^^^ a field of type json.Json holds any JSON value
+error: '__json_encode__' is not a special method of mfox (mfox doc classes)
+  --> tests/t77_json_refused.mfox:23:9
+   |
+23 |     def __json_encode__(readonly self) {}
+   |         ^^^^^^^^^^^^^^^ __x__ names are reserved for the language
+error: in Box[() -> int], field 'v' cannot be converted to JSON: () -> int is a function
+  --> tests/t77_json_refused.mfox:18:5
+   |
+18 |     v: T;
+   |     ^ a json.Serializable class converts int, float, bool, str, byte, char, enumerations, Serializable classes, and T?, T[], {str: V} and named tuples of them (mfox doc std-json)
+error: '__json_class__' is written by the compiler for json: a program does not call it
+  --> tests/t77_json_refused.mfox:28:12
+   |
+28 |     c := p.__json_class__();
+   |            ^^^^^^^^^^^^^^ json.encode(x) and json.decode[T](j) convert an object (mfox doc std-json)
+error: Leaf[int] cannot be converted to JSON
+  --> tests/t77_json_refused.mfox:31:7
+   |
+31 | class Leaf[T](Tree) { v: int = 0; }
+   |       ^^^^ a generic class cannot be converted yet when it is sealed or below a sealed class
+[exit code: 1]

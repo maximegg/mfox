@@ -1,0 +1,6 @@
+error: a parameter of a lambda has no default value
+ --> tests/t83_lambda_default_errors.mfox:3:21
+  |
+3 |     f := def(x: int = 1) => x;
+  |                     ^^^ a lambda is called as a value, by position (mfox doc functions)
+[exit code: 1]

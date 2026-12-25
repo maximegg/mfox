@@ -253,6 +253,12 @@ class IsExpr(Expr) {
 class CallExpr(Expr) {
     callee: Expr;
     args: Expr[];
+    raw_new: bool = false;     // __json_new__() in a generated method: an object, its default values, no __init__
+    // f(1, high: 6) (§8.1): the name of each argument as written, "" for a positional one; empty
+    // when none is named. The checker puts the arguments in the order of the parameters, adds the
+    // default values (`filled`: true for those) and empties it.
+    names: Name[] = [];
+    filled: bool[] = [];
     def __init__(self, callee: Expr, args: Expr[]) {
         self.callee = callee;
         self.args = args;
@@ -491,6 +497,7 @@ class Param {
     type: TypeSyntax? = null;  // null for self, or when it is missing
     is_self: bool = false;
     readonly_self: bool = false;   // "readonly self": the method changes nothing reachable from self (§9.4)
+    default_value: Expr? = null;   // def f(n: int = 1) (§8.1)
     def __init__(self, name: Name) { self.name = name; }
 }
 
@@ -503,6 +510,7 @@ class Function {
     ret: TypeSyntax? = null;   // null: returns Null
     body: Stmt? = null;        // null for extern
     has_self: bool = false;    // instance method
+    generated: bool = false;   // written by the compiler: the JSON conversion of a class (§13.4)
     start: int;
     end: int = 0;
     def __init__(self, name: Name, start: int) {
@@ -883,7 +891,11 @@ static def print_expr(p: Printer, e: Expr?) {
         is CallExpr => {
             p.w("(call ");
             print_expr(p, e.callee);
-            print_list(p, e.args);
+            for (k, arg in e.args) {
+                p.w(" ");
+                if (k < e.names.len && e.names[k].text.len > 0) p.w(e.names[k].text + ": ");
+                print_expr(p, arg);
+            }
             p.w(")");
         }
         is IndexExpr => {
@@ -1076,6 +1088,10 @@ static def print_signature(p: Printer, f: Function, lambda: bool) {
         } else {
             p.w(param.name.text + ": ");
             print_type(p, param.type);
+            if (d := param.default_value) {
+                p.w(" = ");
+                print_expr(p, d);
+            }
         }
     }
     if (f.variadic) {

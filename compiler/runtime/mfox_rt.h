@@ -135,6 +135,15 @@ void *const *mfox_find_itable(const void *object, const void *id);
 _Noreturn void mfox_panic_ignored_error(const char *file, int64_t line, int64_t column, const void *error);
 _Noreturn void mfox_panic_caught_error(const char *file, int64_t line, int64_t column, const void *error);
 void mfox_returning_error(const char *file, int64_t line, int64_t column, const void *error);
+/* mfox test (§16.5) */
+void mfox_test_begin(void);
+void mfox_test_site(const char *file, int64_t line, int64_t column);
+bool mfox_test_start(const char *name, const char *file, int64_t line, int64_t column);
+_Noreturn void mfox_test_end(const void *error);
+int32_t mfox_test_finish(void);
+int64_t mfox_test_run(const char *exe, const char *file, const char *report, const char *mode);
+int32_t mfox_test_interrupted(void);
+_Noreturn void mfox_test_stop(int32_t sig);
 void mfox_main_error(const void *error); /* main -> T!: prints the unhandled error */
 
 /* ---------- str ---------- */

@@ -65,20 +65,20 @@ static def put(stream: ptr, s: str) {
 // print, write and eprint take any Printable, like w.print (§13.3): the compiler gives them
 // str(x) when x is not a str (types.prints_shown).
 
-// Writes s to standard output, without a newline.
-def write(s: str) {
-    put(mfox_io_stream(1), s);
+// Writes value to standard output, without a newline.
+def write(value: str) {
+    put(mfox_io_stream(1), value);
 }
 
-// Writes s then a newline to standard output, in one piece: the lines of two threads never mix (§13.5).
-def print(s: str) {
-    mfox_io_put_line(mfox_io_stream(1), s, s.len);
+// Writes value then a newline to standard output, in one piece: the lines of two threads never mix (§13.5).
+def print(value: str) {
+    mfox_io_put_line(mfox_io_stream(1), value, value.len);
 }
 
-// Writes s then a newline to standard error (after what is pending on standard output), in one piece.
-def eprint(s: str) {
+// Writes value then a newline to standard error (after what is pending on standard output), in one piece.
+def eprint(value: str) {
     fflush(mfox_io_stream(1));
-    mfox_io_put_line(mfox_io_stream(2), s, s.len);
+    mfox_io_put_line(mfox_io_stream(2), value, value.len);
 }
 
 // The text just read by the runtime: a cstr stops at a NUL byte, so it comes in parts, the
@@ -168,14 +168,14 @@ def write_file(path: str, text: str) -> Null! {
     return put_file(path, text, "wb");
 }
 
-// Writes bytes to a file, as they are (created, or replaced if it exists).
-def write_bytes(path: str, b: readonly byte[]) -> Null! {
+// Writes data to a file, as they are (created, or replaced if it exists).
+def write_bytes(path: str, data: readonly byte[]) -> Null! {
     if (e := nul_in_path(path)) return e;
     f := fopen(path, "wb");
     if (f == null) {
         return failure(path);
     }
-    for (x in b) {
+    for (x in data) {
         if (fputc(int(x), f) < 0) {
             e := failure(path);
             fclose(f);
@@ -266,11 +266,11 @@ class Reader {
         return text_read(parts);
     }
 
-    // At most max bytes, as they are (fewer only at the end); null at the end.
-    def read_bytes(self, max: int) -> byte[]?! {
-        if (max < 1) panic("r.read_bytes(" + str(max) + "): max must be at least 1");
+    // At most limit bytes, as they are (fewer only at the end); null at the end.
+    def read_bytes(self, limit: int) -> byte[]?! {
+        if (limit < 1) panic("r.read_bytes(" + str(limit) + "): limit must be at least 1");
         f := self.__open("r.read_bytes");
-        parts := mfox_file_read_bytes(f, max);
+        parts := mfox_file_read_bytes(f, limit);
         if (parts == -1) return null;
         if (parts < 0) return failure(mfox_file_path(f));
         return text_read(parts).bytes();
@@ -303,10 +303,10 @@ class Writer {
         if (line) mfox_file_put(f, "\n", 1);
     }
 
-    // Writes bytes as they are (buffered, like write).
-    def write_bytes(self, b: readonly byte[]) {
+    // Writes data as they are (buffered, like write).
+    def write_bytes(self, data: readonly byte[]) {
         f := self.__open("w.write_bytes");
-        for (x in b) mfox_file_put_byte(f, x);
+        for (x in data) mfox_file_put_byte(f, x);
     }
 
     // Empties the buffer; returns the first write error kept since the opening.

@@ -18,6 +18,7 @@
 #include <time.h>
 #include <sys/random.h>
 #include <signal.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -27,6 +28,8 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <termios.h>
+#include <sys/ioctl.h>
 
 extern char **environ;
 
@@ -39,7 +42,10 @@ extern char **environ;
 
 /* A panic stops the program at once (§11.4): the objects still alive are not released, and the
    handlers of exit (atexit, the leak check of the sanitizers) do not run. */
+static void term_restore(void);
+
 static _Noreturn void stop(void) {
+    term_restore();                 /* a panic during term.read_key: the terminal as it was */
     fflush(NULL);
     _Exit(MFOX_PANIC_CODE);
 }
@@ -52,6 +58,12 @@ typedef struct {
     int64_t line, column;
 } Place;
 static TLS Place started_at;        /* where this thread was started; file NULL in the main thread */
+
+/* mfox test (§16.5): in the process of one test, its name and place; name NULL elsewhere. A panic
+   there is the failure of the test, written as such (test_failure, below). */
+static struct { const char *name, *file; int64_t line; } test_child;
+static bool test_json;              /* mfox test --json: the results as JSON Lines */
+static void test_failure(const char *name, const char *file, int64_t line, const char *what, const char *message, size_t len);
 
 static void panic_begin(void) {
     pthread_mutex_lock(&panic_lock);    /* never unlocked: the program stops */
@@ -68,6 +80,15 @@ static _Noreturn void panic_end(void) {
 
 _Noreturn void mfox_panic(const char *file, int64_t line, int64_t column, const char *message) {
     panic_begin();
+    if (test_child.name) {
+        char text[1024];
+        int n = snprintf(text, sizeof text, "%s", message);
+        if (started_at.file && n >= 0 && (size_t)n < sizeof text)
+            snprintf(text + n, sizeof text - (size_t)n, " (in the thread started at %s:%lld:%lld)", started_at.file,
+                     (long long)started_at.line, (long long)started_at.column);
+        test_failure(test_child.name, file ? file : test_child.file, file ? line : test_child.line, "panic: ", text, strlen(text));
+        stop();
+    }
     if (file) fprintf(stderr, "%s:%lld:%lld: ", file, (long long)line, (long long)column);
     fprintf(stderr, "panic: %s", message);
     panic_end();
@@ -97,6 +118,10 @@ _Noreturn void mfox_panic_float_to_int(const char *file, int64_t line, int64_t c
 
 static _Noreturn void out_of_memory(void) {
     panic_begin();
+    if (test_child.name) {
+        test_failure(test_child.name, test_child.file, test_child.line, "panic: ", "out of memory", 13);
+        stop();
+    }
     fprintf(stderr, "panic: out of memory");
     panic_end();
 }
@@ -1945,12 +1970,14 @@ static TLS char *stack_top;                      /* an address near the top of t
 static TLS uintptr_t stack_limit;                /* the limit of the stack (RLIMIT_STACK) */
 static struct sigaction previous_segv;
 static TLS char overflow_message[512] = "panic: stack overflow\n";   /* written ahead: the handler only writes */
+static int overflow_fd = 2;                      /* standard output in the process of a test (§16.5) */
 
 static void on_segv(int sig, siginfo_t *info, void *context) {
     uintptr_t at = (uintptr_t)info->si_addr, top = (uintptr_t)stack_top;
     if (at < top && top - at <= stack_limit + (UINTMAX_C(1) << 20)) {
+        term_restore();
         fflush(stdout);
-        if (write(2, overflow_message, strlen(overflow_message)) < 0) {}
+        if (write(overflow_fd, overflow_message, strlen(overflow_message)) < 0) {}
         _Exit(MFOX_PANIC_CODE);
     }
     if (previous_segv.sa_flags & SA_SIGINFO) {
@@ -2060,6 +2087,8 @@ const char *mfox_io_error(const char *path) {
     case ENOTEMPTY: reason = "the directory is not empty"; break;
     case EXDEV: reason = "on another file system: it cannot be moved by a rename: copy it, then remove it"; break;
     case ENOSPC: reason = "no space left on device"; break;
+    case EMFILE: reason = "too many open files"; break;
+    case ENFILE: reason = "too many open files in the system"; break;
     default: reason = strerror(e); break;
     }
     /* no length limit: the path can be long */
@@ -3454,7 +3483,7 @@ typedef struct {
     int fd;
     char *remote;               /* "1.2.3.4:5678", "[::1]:5678": the start of its messages */
     Place at;                   /* where net.connect was called: the place of a panic when it is freed */
-    double timeout;             /* seconds for each read and each write; 0: none */
+    _Atomic double timeout;            /* seconds for each read and each write; 0: none */
     int error;                  /* the first error (an errno; ETIMEDOUT for a timeout), 0: none */
     bool reported;              /* that error was returned to the program */
     bool closed, served, eof;
@@ -3463,6 +3492,12 @@ typedef struct {
     char *out;                  /* bytes written, not sent yet */
     size_t out_len, out_cap;
     int64_t lines;              /* lines read so far: the line of an invalid UTF-8 byte */
+    /* c.split() (§13.6): the writer is shared with other threads. The socket then stays open until
+       the Conn and the writer are both freed (refs); closing the Conn only shuts it down (gone),
+       so that the writer never writes to a number that another file has taken. */
+    atomic_int refs;
+    bool split;
+    atomic_bool gone;
 } NetConn;
 
 
@@ -3472,6 +3507,7 @@ static const char *net_reason(int e) {
     case ECONNREFUSED: return "connection refused";
     case ECONNRESET: return "connection reset by the peer";
     case EPIPE: return "the peer closed the connection";
+    case ENOTCONN: return "the connection is closed";
     case EADDRINUSE: return "address already in use";
     case EADDRNOTAVAIL: return "address not available on this machine";
     case EACCES: return "permission denied (a port below 1024 needs special rights)";
@@ -3482,6 +3518,15 @@ static const char *net_reason(int e) {
     case ENOBUFS: case ENOMEM: return "out of memory";
     default: return strerror(e);
     }
+}
+
+/* The reason of a failed getaddrinfo. Without a free descriptor, it cannot read /etc/hosts and says
+   "Name or service not known" (or leaves another errno): the descriptors are looked at first. */
+static const char *net_lookup_reason(int g) {
+    int probe = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    if (probe < 0 && (errno == EMFILE || errno == ENFILE)) return errno == EMFILE ? "too many open files" : "too many open files in the system";
+    if (probe >= 0) close(probe);
+    return g == EAI_SYSTEM ? strerror(errno) : gai_strerror(g);
 }
 
 static const char *net_keep_text(const char *a, const char *b) {
@@ -3528,6 +3573,8 @@ static NetConn *net_conn_new(int fd, char *remote, Place at, bool served) {
     c->remote = remote;
     c->at = at;
     c->served = served;
+    atomic_init(&c->refs, 1);
+    atomic_init(&c->gone, false);
     int one = 1;
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);       /* the buffer is ours */
     return c;
@@ -3720,8 +3767,24 @@ int32_t mfox_net_flush(void *conn) {
 static void net_shut(NetConn *c) {
     if (c->closed) return;
     if (c->out_len > 0) net_send_out(c);
-    close(c->fd);
+    if (c->split) {             /* the writer may still use the socket: shut down, closed with the last of them */
+        atomic_store(&c->gone, true);
+        shutdown(c->fd, SHUT_RDWR);
+    } else {
+        close(c->fd);
+        c->fd = -1;
+    }
     c->closed = true;
+}
+
+/* The Conn or its writer is freed: the last one closes the socket and frees the connection. */
+static void net_release(NetConn *c) {
+    if (atomic_fetch_sub(&c->refs, 1) != 1) return;
+    if (c->fd >= 0) close(c->fd);
+    free(c->remote);
+    free(c->in);
+    free(c->out);
+    free(c);
 }
 
 /* Closes: 0, or -1 for an error never returned (now returned). A second close does nothing. */
@@ -3758,10 +3821,171 @@ void mfox_net_conn_drop(void *conn) {
         snprintf(message, size, "this connection had an error that was never read (read it with close): %s", m);
         mfox_panic(c->at.file, c->at.line, c->at.column, message);
     }
-    free(c->remote);
-    free(c->in);
-    free(c->out);
-    free(c);
+    net_release(c);
+}
+
+/* ---------- c.split() (§13.6): a reader, which stays in the thread of the Conn (the ConnReader
+   reads through the Conn itself), and a writer, Sendable: its copies are the same writer, used
+   from any thread, one write at a time. The writer keeps its own buffer and its own first error;
+   once the Conn is closed (by serve, by close, or freed), its writes fail: "the connection is
+   closed". Its close sends the buffer and shuts the writing side down: the peer reads the end. */
+
+typedef struct {
+    NetConn *c;
+    atomic_int refs;            /* the copies of the ConnWriter */
+    pthread_mutex_t lock;       /* one thread at a time: a message is not cut by another one */
+    char *out;
+    size_t out_len, out_cap;
+    int error;                  /* the first error, 0: none */
+    bool reported, closed;      /* closed: by w.close() */
+} NetWriter;
+
+/* What was written to c is sent first. */
+void *mfox_net_split(void *conn) {
+    NetConn *c = conn;
+    if (c->out_len > 0) net_send_out(c);
+    c->split = true;
+    atomic_fetch_add(&c->refs, 1);
+    NetWriter *w = calloc(1, sizeof *w);
+    if (!w) out_of_memory();
+    w->c = c;
+    atomic_init(&w->refs, 1);
+    pthread_mutex_init(&w->lock, NULL);
+    return w;
+}
+
+/* Sends the buffer (the lock held): false on an error (kept). */
+static bool net_writer_send(NetWriter *w) {
+    NetConn *c = w->c;
+    size_t done = 0;
+    while (done < w->out_len && !w->error) {
+        if (atomic_load(&c->gone)) {
+            w->error = ENOTCONN;
+            break;
+        }
+        int e = net_wait(c->fd, POLLOUT, c->timeout);
+        if (e) {
+            w->error = e;
+            break;
+        }
+        ssize_t n = send(c->fd, w->out + done, w->out_len - done, MSG_NOSIGNAL);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            w->error = atomic_load(&c->gone) ? ENOTCONN : errno;
+            break;
+        }
+        done += (size_t)n;
+    }
+    w->out_len = 0;
+    return !w->error;
+}
+
+void mfox_net_writer_put(void *writer, const char *bytes, int64_t n) {
+    NetWriter *w = writer;
+    pthread_mutex_lock(&w->lock);
+    if (!w->error && n > 0) {
+        if (w->out_len + (size_t)n > w->out_cap) {
+            while (w->out_len + (size_t)n > w->out_cap) w->out_cap = w->out_cap ? w->out_cap * 2 : 8192;
+            char *t = realloc(w->out, w->out_cap);
+            if (!t) out_of_memory();
+            w->out = t;
+        }
+        memcpy(w->out + w->out_len, bytes, (size_t)n);
+        w->out_len += (size_t)n;
+        if (w->out_len >= 65536) net_writer_send(w);
+    }
+    pthread_mutex_unlock(&w->lock);
+}
+
+void mfox_net_writer_put_byte(void *writer, uint8_t b) {
+    char x = (char)b;
+    mfox_net_writer_put(writer, &x, 1);
+}
+
+/* Sends the buffer: 0, or -1 (the error kept, now returned). */
+int32_t mfox_net_writer_flush(void *writer) {
+    NetWriter *w = writer;
+    pthread_mutex_lock(&w->lock);
+    if (w->out_len > 0) net_writer_send(w);
+    int32_t r = 0;
+    if (w->error) {
+        w->reported = true;
+        r = -1;
+    }
+    pthread_mutex_unlock(&w->lock);
+    return r;
+}
+
+/* Sends the buffer, then shuts the writing side down: 0, or -1 for an error never returned. A
+   second close does nothing. */
+int32_t mfox_net_writer_close(void *writer) {
+    NetWriter *w = writer;
+    pthread_mutex_lock(&w->lock);
+    int32_t r = 0;
+    if (!w->closed) {
+        if (w->out_len > 0) net_writer_send(w);
+        if (!atomic_load(&w->c->gone)) shutdown(w->c->fd, SHUT_WR);
+        w->closed = true;
+        if (w->error && !w->reported) {
+            w->reported = true;
+            r = -1;
+        }
+    }
+    pthread_mutex_unlock(&w->lock);
+    return r;
+}
+
+int32_t mfox_net_writer_closed(void *writer) {
+    NetWriter *w = writer;
+    pthread_mutex_lock(&w->lock);
+    int32_t r = w->closed;
+    pthread_mutex_unlock(&w->lock);
+    return r;
+}
+
+const char *mfox_net_writer_remote(void *writer) { return ((NetWriter *)writer)->c->remote; }
+
+/* The message of the error kept: "1.2.3.4:5678: the connection is closed". */
+const char *mfox_net_writer_message(void *writer) {
+    NetWriter *w = writer;
+    pthread_mutex_lock(&w->lock);
+    int e = w->error ? w->error : EIO;
+    pthread_mutex_unlock(&w->lock);
+    return net_keep_text(w->c->remote, net_reason(e));
+}
+
+void mfox_net_writer_share(void *writer) { atomic_fetch_add(&((NetWriter *)writer)->refs, 1); }
+
+/* The last copy of the writer is freed: its buffer is sent; an error never returned is written
+   on stderr for a connection of serve (the server goes on), and panics for one of net.connect. */
+void mfox_net_writer_drop(void *writer) {
+    NetWriter *w = writer;
+    if (!w || atomic_fetch_sub(&w->refs, 1) != 1) return;
+    NetConn *c = w->c;
+    pthread_mutex_lock(&w->lock);
+    if (!w->closed && w->out_len > 0) net_writer_send(w);
+    bool unread = w->error && !w->reported;
+    int e = w->error;
+    pthread_mutex_unlock(&w->lock);
+    if (unread) {
+        if (c->served) {
+            flockfile(stderr);
+            fflush(stdout);
+            fprintf(stderr, "net: %s: %s\n", c->remote, net_reason(e));
+            funlockfile(stderr);
+        } else {
+            const char *m = net_keep_text(c->remote, net_reason(e));
+            size_t size = strlen(m) + 96;
+            char *message = malloc(size);
+            if (!message) out_of_memory();
+            snprintf(message, size, "this writer had an error that was never read (read it with flush or close): %s", m);
+            mfox_panic(c->at.file, c->at.line, c->at.column, message);
+        }
+    }
+    pthread_mutex_destroy(&w->lock);
+    free(w->out);
+    free(w);
+    net_release(c);
 }
 
 /* net.connect: the first address of host that accepts, within 30 s in all; NULL on a failure, whose
@@ -3776,7 +4000,7 @@ void *mfox_net_connect(const char *host, int64_t port, const char *file, int64_t
     hints.ai_socktype = SOCK_STREAM;
     int g = getaddrinfo(host, service, &hints, &list);
     if (g != 0) {
-        net_keep_text(name, g == EAI_SYSTEM ? strerror(errno) : gai_strerror(g));
+        net_keep_text(name, net_lookup_reason(g));
         free(name);
         return NULL;
     }
@@ -3847,28 +4071,31 @@ static void net_close_all(int *fds, int count) {
     }
 }
 
-/* net.listen: every address of host, bound to the same port; NULL on a failure (message: net_text). */
-void *mfox_net_listen(const char *host, int64_t port) {
-    char *name = net_address(host, port);
-    struct addrinfo hints = {0}, *list = NULL;
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_PASSIVE;
-    char service[32];
-    snprintf(service, sizeof service, "%lld", (long long)port);
-    int g = getaddrinfo(host, service, &hints, &list);
-    if (g != 0) {
-        net_keep_text(name, g == EAI_SYSTEM ? strerror(errno) : gai_strerror(g));
-        free(name);
-        return NULL;
-    }
-    int fds[NET_SOCKETS];
+/* net.listen on port 0: the port the system chose for the first address may be taken on a next one
+   (localhost: ::1, then 127.0.0.1). Everything is closed, and the whole listen is tried again with
+   a new port, at most LISTEN_TRIES times (§13.6). A precise port is tried once. */
+#define LISTEN_TRIES 10
+
+/* For the tests only: MFOX_TEST_LISTEN_TAKEN=N makes the last address answer EADDRINUSE in the
+   first N tries of each net.listen on port 0, as if the port chosen were taken there. */
+static int listen_taken_tries(void) {
+    const char *v = getenv("MFOX_TEST_LISTEN_TAKEN");
+    return v ? atoi(v) : 0;
+}
+
+/* One try: every address of list bound to port (0: the port the system chooses for the first
+   address, then the same for the others). The sockets in fds and their count; 0 after a failure,
+   every socket closed, its errno in *error. */
+static int net_listen_try(struct addrinfo *list, int64_t port, bool taken, int fds[NET_SOCKETS], int64_t *real, int *error) {
+    int addresses = 0;
+    for (struct addrinfo *a = list; a && addresses < NET_SOCKETS; a = a->ai_next) addresses++;
     int count = 0;
+    int index = 0;
     int last = EADDRNOTAVAIL;
-    int64_t real = port;
-    for (struct addrinfo *a = list; a && count < NET_SOCKETS; a = a->ai_next) {
-        if (a->ai_family == AF_INET) ((struct sockaddr_in *)a->ai_addr)->sin_port = htons((uint16_t)real);
-        else if (a->ai_family == AF_INET6) ((struct sockaddr_in6 *)a->ai_addr)->sin6_port = htons((uint16_t)real);
+    *real = port;
+    for (struct addrinfo *a = list; a && index < NET_SOCKETS; a = a->ai_next, index++) {
+        if (a->ai_family == AF_INET) ((struct sockaddr_in *)a->ai_addr)->sin_port = htons((uint16_t)*real);
+        else if (a->ai_family == AF_INET6) ((struct sockaddr_in6 *)a->ai_addr)->sin6_port = htons((uint16_t)*real);
         int fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
         if (fd < 0) {
             last = errno;
@@ -3881,8 +4108,15 @@ void *mfox_net_listen(const char *host, int64_t port) {
             int only = list->ai_next != NULL;
             setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &only, sizeof only);
         }
-        if (bind(fd, a->ai_addr, a->ai_addrlen) != 0 || listen(fd, 128) != 0) {
+        bool failed = false;
+        if (taken && index == addresses - 1) {
+            last = EADDRINUSE;          /* the test's port taken on the last address */
+            failed = true;
+        } else if (bind(fd, a->ai_addr, a->ai_addrlen) != 0 || listen(fd, 128) != 0) {
             last = errno;
+            failed = true;
+        }
+        if (failed) {
             close(fd);
             if (last == EADDRINUSE) {        /* the port is taken on one address: taken */
                 net_close_all(fds, count);
@@ -3892,19 +4126,62 @@ void *mfox_net_listen(const char *host, int64_t port) {
             continue;
         }
         net_blocking(fd, false);        /* two threads woken for one connection: one gets EAGAIN */
-        if (real == 0) {                /* port 0: the one chosen for the first address, for all */
+        if (*real == 0) {               /* port 0: the one chosen for the first address, for all */
             struct sockaddr_storage bound;
             socklen_t n = sizeof bound;
             if (getsockname(fd, (struct sockaddr *)&bound, &n) == 0) {
-                if (bound.ss_family == AF_INET) real = ntohs(((struct sockaddr_in *)&bound)->sin_port);
-                else if (bound.ss_family == AF_INET6) real = ntohs(((struct sockaddr_in6 *)&bound)->sin6_port);
+                if (bound.ss_family == AF_INET) *real = ntohs(((struct sockaddr_in *)&bound)->sin_port);
+                else if (bound.ss_family == AF_INET6) *real = ntohs(((struct sockaddr_in6 *)&bound)->sin6_port);
             }
         }
         fds[count++] = fd;
     }
+    *error = last;
+    return count;
+}
+
+/* net.listen: every address of host, bound to the same port; NULL on a failure (message: net_text). */
+void *mfox_net_listen(const char *host, int64_t port) {
+    char *name = net_address(host, port);
+    struct addrinfo hints = {0}, *list = NULL;
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
+    char service[32];
+    snprintf(service, sizeof service, "%lld", (long long)port);
+    int g = getaddrinfo(host, service, &hints, &list);
+    if (g != 0) {
+        net_keep_text(name, net_lookup_reason(g));
+        free(name);
+        return NULL;
+    }
+    int fds[NET_SOCKETS];
+    int count = 0;
+    int last = EADDRNOTAVAIL;
+    int64_t real = port;
+    int taken = port == 0 ? listen_taken_tries() : 0;
+    int tries = 0;
+    do {
+        count = net_listen_try(list, port, tries < taken, fds, &real, &last);
+        tries++;
+    } while (count == 0 && last == EADDRINUSE && port == 0 && tries < LISTEN_TRIES);
     freeaddrinfo(list);
     if (count == 0) {
-        net_keep_text(name, net_reason(last));
+        if (last == EADDRINUSE && port == 0) {
+            char reason[96];
+            snprintf(reason, sizeof reason, "%s (on each of %d tries, each with a new port)", net_reason(last), LISTEN_TRIES);
+            net_keep_text(name, reason);
+        } else {
+            net_keep_text(name, net_reason(last));
+        }
+        free(name);
+        return NULL;
+    }
+    int wake[2];
+    if (pipe(wake) != 0) {              /* no descriptor left for it: an error, as for a socket */
+        int e = errno;
+        net_close_all(fds, count);
+        net_keep_text(name, net_reason(e));
         free(name);
         return NULL;
     }
@@ -3915,7 +4192,8 @@ void *mfox_net_listen(const char *host, int64_t port) {
     memcpy(l->fds, fds, sizeof fds);
     l->count = count;
     l->port = real;
-    if (pipe(l->wake) != 0) out_of_memory();
+    l->wake[0] = wake[0];
+    l->wake[1] = wake[1];
     fcntl(l->wake[0], F_SETFD, FD_CLOEXEC);
     fcntl(l->wake[1], F_SETFD, FD_CLOEXEC);
     pthread_mutex_init(&l->lock, NULL);
@@ -4096,3 +4374,499 @@ void mfox_net_serve(void *listener, void *fn, void *env, CopyEnv copy, ThreadEnt
     pthread_mutex_destroy(&st.lock);
     mfox_net_listener_drop(l);
 }
+
+/* ---------- mfox test (§16.5) ---------- */
+
+/* The main of a test file runs each test in a process of its own (fork): a panic there ends that
+   test only. mfox test gives two arguments: the file where the counts go ("passed failed"), and
+   "text" or "json". A failure is written by the process of the test, a success by the parent (with
+   --json only). */
+static const char *test_report;     /* NULL: the executable was run by hand, it writes the counts */
+static int64_t tests_passed, tests_failed;
+static struct { const char *file; int64_t line; } test_site;   /* the last try or return of the test */
+
+static void json_text(FILE *out, const char *s, size_t n) {
+    fputc('"', out);
+    for (size_t k = 0; k < n; k++) {
+        unsigned char c = (unsigned char)s[k];
+        if (c == '"' || c == '\\') fprintf(out, "\\%c", c);
+        else if (c == '\n') fputs("\\n", out);
+        else if (c == '\t') fputs("\\t", out);
+        else if (c < 0x20) fprintf(out, "\\u%04x", c);
+        else fputc(c, out);
+    }
+    fputc('"', out);
+}
+
+static void test_result(const char *name, const char *file, int64_t line, const char *status) {
+    fputs("{\"kind\":\"test\",\"file\":", stdout);
+    json_text(stdout, file, strlen(file));
+    printf(",\"line\":%lld,\"name\":", (long long)line);
+    json_text(stdout, name, strlen(name));
+    printf(",\"status\":\"%s\",\"message\":", status);
+}
+
+/* "FAIL file:line: test_name: message", or its JSON line. */
+static void test_failure(const char *name, const char *file, int64_t line, const char *what, const char *message, size_t len) {
+    fflush(stdout);
+    if (test_json) {
+        test_result(name, file, line, "failed");
+        size_t w = strlen(what);
+        char *both = malloc(w + len + 1);
+        if (both) {
+            memcpy(both, what, w);
+            memcpy(both + w, message, len);
+            json_text(stdout, both, w + len);
+            free(both);
+        } else {
+            json_text(stdout, message, len);
+        }
+        fputs("}\n", stdout);
+    } else {
+        printf("FAIL %s:%lld: %s: %s", file, (long long)line, name, what);
+        fwrite(message, 1, len, stdout);
+        fputc('\n', stdout);
+    }
+    fflush(stdout);
+}
+
+void mfox_test_begin(void) {
+    if (arg_count >= 3) {
+        test_report = arguments[1];
+        test_json = strcmp(arguments[2], "json") == 0;
+    }
+}
+
+void mfox_test_site(const char *file, int64_t line, int64_t column) {
+    (void)column;
+    test_site.file = file;
+    test_site.line = line;
+}
+
+/* true in the process of the test, which then runs it; false in the parent, once it has ended. */
+bool mfox_test_start(const char *name, const char *file, int64_t line, int64_t column) {
+    (void)column;
+    fflush(NULL);
+    pid_t parent = getpid();
+    pid_t pid = fork();
+    if (pid == 0) {
+        /* The process of the test ends with its parent, even one killed by SIGKILL: no test keeps
+           running once mfox test, or the executable, has stopped. The parent may already be gone. */
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        if (getppid() != parent) _exit(MFOX_PANIC_CODE);
+        test_child.name = name;
+        test_child.file = file;
+        test_child.line = line;
+        overflow_fd = 1;
+        if (test_json)
+            snprintf(overflow_message, sizeof overflow_message,
+                     "{\"kind\":\"test\",\"file\":\"%s\",\"line\":%lld,\"name\":\"%s\",\"status\":\"failed\",\"message\":\"panic: stack overflow\"}\n",
+                     file, (long long)line, name);
+        else
+            snprintf(overflow_message, sizeof overflow_message, "FAIL %s:%lld: %s: panic: stack overflow\n", file, (long long)line, name);
+        return true;
+    }
+    if (pid < 0) {
+        const char *why = strerror(errno);
+        tests_failed++;
+        test_failure(name, file, line, "cannot start its process: ", why, strlen(why));
+        return false;
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+        tests_passed++;
+        if (test_json) {
+            test_result(name, file, line, "passed");
+            fputs("null}\n", stdout);
+            fflush(stdout);
+        }
+        return false;
+    }
+    tests_failed++;
+    if (WIFSIGNALED(status)) {
+        char why[64];
+        snprintf(why, sizeof why, "stopped by signal %d", WTERMSIG(status));
+        test_failure(name, file, line, "", why, strlen(why));
+    } else if (WEXITSTATUS(status) != 1 && WEXITSTATUS(status) != MFOX_PANIC_CODE) {
+        char why[64];
+        snprintf(why, sizeof why, "its process ended with code %d", WEXITSTATUS(status));
+        test_failure(name, file, line, "", why, strlen(why));
+    }
+    return false;
+}
+
+/* The end of the test, in its process: error NULL, it passed; otherwise its failure, at the last
+   try or return of the test. */
+_Noreturn void mfox_test_end(const void *error) {
+    if (error) {
+        const MfoxStr *m = error_message(error);
+        const char *file = test_site.file ? test_site.file : test_child.file;
+        int64_t line = test_site.file ? test_site.line : test_child.line;
+        test_failure(test_child.name, file, line, "", m->bytes, (size_t)m->len);
+        fflush(NULL);
+        _Exit(1);
+    }
+    fflush(NULL);
+    _Exit(0);
+}
+
+/* mfox test itself: runs the executable of a test file, `exe file report mode`, and waits for it.
+   The executable ends with mfox test (PR_SET_PDEATHSIG), and so do its tests: nothing keeps
+   running if mfox test is stopped, even by SIGKILL. On SIGINT or SIGTERM during the run, the
+   executable is killed, and mfox_test_interrupted gives the signal. Returns the exit code of the
+   executable (128 + n if it was stopped by signal n), or -1 if it could not be started
+   (mfox_io_error gives the reason). */
+static volatile sig_atomic_t test_signal;
+static volatile pid_t test_running;
+
+static void on_test_signal(int sig) {
+    test_signal = sig;
+    if (test_running > 0) kill(test_running, SIGKILL);
+}
+
+int64_t mfox_test_run(const char *exe, const char *file, const char *report, const char *mode) {
+    static const int stops[2] = {SIGINT, SIGTERM};
+    struct sigaction handler, previous[2];
+    memset(&handler, 0, sizeof handler);
+    handler.sa_handler = on_test_signal;
+    sigemptyset(&handler.sa_mask);
+    sigset_t block, mask;
+    sigemptyset(&block);
+    for (int k = 0; k < 2; k++) {
+        sigaction(stops[k], NULL, &previous[k]);
+        if (previous[k].sa_handler != SIG_IGN) sigaction(stops[k], &handler, NULL); /* nohup: ignored */
+        sigaddset(&block, stops[k]);
+    }
+    fflush(NULL);
+    sigprocmask(SIG_BLOCK, &block, &mask);   /* the handler sees the pid of the child, or no child */
+    int failure[2];                          /* the errno of a failed execv; closed by a good one */
+    if (pipe(failure) < 0 || fcntl(failure[1], F_SETFD, FD_CLOEXEC) < 0) {
+        io_errno = errno;
+        sigprocmask(SIG_SETMASK, &mask, NULL);
+        for (int k = 0; k < 2; k++) sigaction(stops[k], &previous[k], NULL);
+        return -1;
+    }
+    pid_t parent = getpid();
+    pid_t pid = fork();
+    if (pid == 0) {
+        close(failure[0]);
+        for (int k = 0; k < 2; k++) sigaction(stops[k], &previous[k], NULL);
+        sigprocmask(SIG_SETMASK, &mask, NULL);
+        prctl(PR_SET_PDEATHSIG, SIGKILL);    /* kept by execv */
+        if (getppid() != parent) _exit(127);
+        char *argv[] = {(char *)file, (char *)report, (char *)mode, NULL};
+        execv(exe, argv);
+        int e = errno;
+        if (write(failure[1], &e, sizeof e) < 0) {}
+        _exit(127);
+    }
+    int64_t code = -1;
+    if (pid < 0) {
+        io_errno = errno;
+    } else {
+        test_running = pid;
+        if (test_signal) kill(pid, SIGKILL);
+    }
+    sigprocmask(SIG_SETMASK, &mask, NULL);
+    close(failure[1]);
+    if (pid > 0) {
+        int e = 0;
+        ssize_t n;
+        while ((n = read(failure[0], &e, sizeof e)) < 0 && errno == EINTR) {}
+        int status = 0;
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        test_running = 0;
+        if (WIFEXITED(status)) code = WEXITSTATUS(status);
+        else if (WIFSIGNALED(status)) code = 128 + WTERMSIG(status);
+        if (n == (ssize_t)sizeof e) {
+            io_errno = e;
+            code = -1;
+        }
+    }
+    close(failure[0]);
+    for (int k = 0; k < 2; k++) sigaction(stops[k], &previous[k], NULL);
+    return code;
+}
+
+/* The signal (SIGINT or SIGTERM) that stopped the last run of mfox_test_run, or 0. */
+int32_t mfox_test_interrupted(void) {
+    return test_signal;
+}
+
+/* mfox test stops as an interrupted program does: by the signal itself, which the shell shows as
+   128 + n. */
+_Noreturn void mfox_test_stop(int32_t sig) {
+    fflush(NULL);
+    signal(sig, SIG_DFL);
+    sigset_t s;
+    sigemptyset(&s);
+    sigaddset(&s, sig);
+    sigprocmask(SIG_UNBLOCK, &s, NULL);
+    raise(sig);
+    _exit(128 + sig);
+}
+
+int32_t mfox_test_finish(void) {
+    if (test_report) {
+        FILE *f = fopen(test_report, "w");
+        if (f) {
+            fprintf(f, "%lld %lld\n", (long long)tests_passed, (long long)tests_failed);
+            fclose(f);
+        }
+    } else if (!test_json) {
+        printf("%lld passed, %lld failed\n", (long long)tests_passed, (long long)tests_failed);
+    }
+    fflush(stdout);
+    return tests_failed > 0 ? 1 : 0;
+}
+
+/* ---------- The terminal: the C part of the term module (lib/term.mfox, §13.8) ----------
+   read_key puts the terminal in raw mode for one read only: no echo, no line (ICANON), no flow
+   control (IXON), Enter as '\r' (ICRNL off), but the signals kept (ISIG): Ctrl+C still stops the
+   program. The terminal is put back as it was after the read, and also when the program stops
+   meanwhile: a panic in another thread (stop), a stack overflow, a signal (SIGINT, SIGTERM, SIGHUP,
+   SIGQUIT: put back, then the signal again with its previous action), Ctrl+Z (put back while the
+   program is stopped, raw again when it goes on). One read at a time: the others wait. Only the
+   input must be a terminal: the output may be redirected. */
+
+static struct termios term_saved;              /* the terminal before the read */
+static volatile sig_atomic_t term_raw;         /* 1 while a read holds the raw mode */
+static struct termios term_raw_mode;
+static pthread_mutex_t term_lock = PTHREAD_MUTEX_INITIALIZER;
+static const int term_signals[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGTSTP, SIGCONT};
+#define TERM_SIGNALS ((int)(sizeof term_signals / sizeof term_signals[0]))
+static struct sigaction term_previous[TERM_SIGNALS];
+static TLS int32_t term_char = -1;             /* the character of the last key, -1: none */
+
+/* Async-signal-safe: tcsetattr and sig_atomic_t only. */
+static void term_restore(void) {
+    if (term_raw) {
+        int e = errno;
+        tcsetattr(0, TCSANOW, &term_saved);
+        term_raw = 0;
+        errno = e;
+    }
+}
+
+static int term_index(int sig) {
+    for (int k = 0; k < TERM_SIGNALS; k++)
+        if (term_signals[k] == sig) return k;
+    return -1;
+}
+
+static void on_term_signal(int sig) {
+    int e = errno;
+    if (sig == SIGCONT) {                       /* going on after Ctrl+Z: raw again */
+        if (!term_raw) {
+            tcsetattr(0, TCSANOW, &term_raw_mode);
+            term_raw = 1;
+        }
+        errno = e;
+        return;
+    }
+    term_restore();
+    int k = term_index(sig);
+    if (sig == SIGTSTP) {                       /* stopped as by default, with the terminal put back */
+        signal(SIGTSTP, SIG_DFL);
+        sigset_t m;
+        sigemptyset(&m);
+        sigaddset(&m, SIGTSTP);
+        raise(SIGTSTP);
+        pthread_sigmask(SIG_UNBLOCK, &m, NULL); /* stops here; SIGCONT then makes it raw again */
+        if (!term_raw) {                        /* not stopped (an orphaned process group): raw again */
+            tcsetattr(0, TCSANOW, &term_raw_mode);
+            term_raw = 1;
+        }
+        struct sigaction a;
+        memset(&a, 0, sizeof a);
+        a.sa_handler = on_term_signal;
+        a.sa_flags = SA_RESTART;
+        sigemptyset(&a.sa_mask);
+        sigaction(SIGTSTP, &a, NULL);
+        errno = e;
+        return;
+    }
+    sigaction(sig, &term_previous[k], NULL);    /* then the signal again, as it was handled before */
+    raise(sig);
+    errno = e;
+}
+
+static void term_handlers(bool on) {
+    for (int k = 0; k < TERM_SIGNALS; k++) {
+        if (on) {
+            sigaction(term_signals[k], NULL, &term_previous[k]);
+            if (term_previous[k].sa_handler == SIG_IGN && !(term_previous[k].sa_flags & SA_SIGINFO)) continue;  /* nohup */
+            struct sigaction a;
+            memset(&a, 0, sizeof a);
+            a.sa_handler = on_term_signal;
+            a.sa_flags = SA_RESTART;
+            sigemptyset(&a.sa_mask);
+            sigaction(term_signals[k], &a, NULL);
+        } else {
+            sigaction(term_signals[k], &term_previous[k], NULL);
+        }
+    }
+}
+
+static bool term_at_exit_set;
+static void term_at_exit(void) { term_restore(); }
+
+/* false in the process of a test (§16.5), even when mfox test runs in a terminal. */
+int32_t mfox_term_is_terminal(void) { return !test_child.name && isatty(0) && isatty(1); }
+int32_t mfox_term_stdout_terminal(void) { return isatty(1); }
+
+/* The size of the terminal of standard output: 0 and its columns and rows, or -1. */
+static TLS int64_t term_columns, term_rows;
+int32_t mfox_term_size(void) {
+    struct winsize w;
+    if (!isatty(1) || ioctl(1, TIOCGWINSZ, &w) != 0) return -1;
+    term_columns = w.ws_col;
+    term_rows = w.ws_row;
+    return 0;
+}
+int64_t mfox_term_columns(void) { return term_columns; }
+int64_t mfox_term_rows(void) { return term_rows; }
+
+/* The next byte, waiting at most `ms` milliseconds (-1: no limit): the byte, -1 on a timeout,
+   -2 at the end of input, -3 on an error (errno). */
+static int term_byte(int ms) {
+    for (;;) {
+        if (ms >= 0) {
+            struct pollfd p = {.fd = 0, .events = POLLIN};
+            int r = poll(&p, 1, ms);
+            if (r < 0 && errno == EINTR) continue;
+            if (r < 0) return -3;
+            if (r == 0) return -1;
+        }
+        unsigned char b;
+        ssize_t n = read(0, &b, 1);
+        if (n == 1) return b;
+        if (n == 0) return -2;
+        if (errno != EINTR) return -3;
+    }
+}
+
+/* The keys, in the order of term.Key. */
+enum { K_CHAR, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_ENTER, K_ESCAPE, K_BACKSPACE, K_TAB, K_DELETE, K_HOME,
+       K_END, K_PAGE_UP, K_PAGE_DOWN, K_OTHER };
+
+#define TERM_SEQUENCE_MS 50     /* the rest of an escape sequence comes at once: Escape alone if not */
+
+/* After ESC '[' or ESC 'O': reads up to the final byte; the key it names, or K_OTHER (a key with a
+   modifier, like Ctrl+Up, "1;5A", is not one of term.Key). */
+static int term_sequence(int intro) {
+    char params[16];
+    int n = 0;
+    for (;;) {
+        int b = term_byte(TERM_SEQUENCE_MS);
+        if (b < 0) return K_OTHER;
+        if (b >= 0x40 && b <= 0x7E) {           /* the final byte */
+            params[n] = 0;
+            if (b == '~') {
+                if (strcmp(params, "1") == 0 || strcmp(params, "7") == 0) return K_HOME;
+                if (strcmp(params, "4") == 0 || strcmp(params, "8") == 0) return K_END;
+                if (strcmp(params, "3") == 0) return K_DELETE;
+                if (strcmp(params, "5") == 0) return K_PAGE_UP;
+                if (strcmp(params, "6") == 0) return K_PAGE_DOWN;
+                return K_OTHER;
+            }
+            if (n > 0 && !(intro == '[' && strcmp(params, "1") == 0)) return K_OTHER;
+            switch (b) {
+            case 'A': return K_UP;
+            case 'B': return K_DOWN;
+            case 'C': return K_RIGHT;
+            case 'D': return K_LEFT;
+            case 'H': return K_HOME;
+            case 'F': return K_END;
+            default: return K_OTHER;
+            }
+        }
+        if (n < (int)sizeof params - 1) params[n++] = (char)b;
+    }
+}
+
+/* The rest of a character of UTF-8 after its first byte: the code point, or -1. */
+static int32_t term_utf8(int first) {
+    int more = first >= 0xF0 && first <= 0xF4 ? 3 : first >= 0xE0 ? 2 : first >= 0xC2 ? 1 : -1;
+    if (first >= 0xF5 || more < 0) return -1;
+    int32_t cp = first & (0x3F >> more);
+    for (int i = 0; i < more; i++) {
+        int b = term_byte(TERM_SEQUENCE_MS);
+        if (b < 0 || (b & 0xC0) != 0x80) return -1;
+        cp = (cp << 6) | (b & 0x3F);
+    }
+    static const int32_t least[] = {0, 0x80, 0x800, 0x10000};
+    if (cp < least[more] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return -1;
+    return cp;
+}
+
+static int term_key(void) {
+    term_char = -1;
+    int b = term_byte(-1);
+    if (b < 0) return b - 1;                    /* -3: the end of input, -4: an error */
+    if (b == '\r' || b == '\n') return K_ENTER;
+    if (b == '\t') return K_TAB;
+    if (b == 127 || b == 8) return K_BACKSPACE;
+    if (b == 0x1B) {
+        int c = term_byte(TERM_SEQUENCE_MS);
+        if (c == -1) return K_ESCAPE;
+        if (c < 0) return K_ESCAPE;
+        if (c == '[' || c == 'O') return term_sequence(c);
+        if (c >= 0x80) term_utf8(c);            /* Alt with a letter: the whole character is read */
+        return K_OTHER;
+    }
+    if (b < 0x20) return K_OTHER;               /* Ctrl with a letter */
+    if (b < 0x80) {
+        term_char = b;
+        return K_CHAR;
+    }
+    int32_t cp = term_utf8(b);
+    if (cp < 0) return K_OTHER;
+    term_char = cp;
+    return K_CHAR;
+}
+
+/* What was written to standard output is sent first. The key (term.Key), its character by
+   mfox_term_char; -1: standard input is not a terminal, -3: the end of input, -4: an
+   error (errno, its message by mfox_term_message). */
+static TLS int term_errno;
+int32_t mfox_term_read_key(void) {
+    fflush(stdout);
+    if (!isatty(0)) return -1;
+    pthread_mutex_lock(&term_lock);
+    if (!term_at_exit_set) {
+        term_at_exit_set = true;
+        atexit(term_at_exit);
+    }
+    struct termios t;
+    if (tcgetattr(0, &t) != 0) {
+        term_errno = errno;
+        pthread_mutex_unlock(&term_lock);
+        return -4;
+    }
+    term_saved = t;
+    t.c_lflag &= ~(tcflag_t)(ICANON | ECHO | IEXTEN);
+    t.c_iflag &= ~(tcflag_t)(IXON | ICRNL);
+    t.c_cc[VMIN] = 1;
+    t.c_cc[VTIME] = 0;
+    term_raw_mode = t;
+    sigset_t all, old;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &old);     /* no signal between the raw mode and its handlers */
+    term_handlers(true);
+    tcsetattr(0, TCSANOW, &t);                  /* TCSANOW: the keys typed ahead are kept */
+    term_raw = 1;
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    int k = term_key();
+    if (k == -4) term_errno = errno;
+    pthread_sigmask(SIG_BLOCK, &all, &old);
+    term_restore();
+    term_handlers(false);
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    pthread_mutex_unlock(&term_lock);
+    return k;
+}
+
+int32_t mfox_term_char(void) { return term_char; }
+const char *mfox_term_message(void) { return strerror(term_errno); }

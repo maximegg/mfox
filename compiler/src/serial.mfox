@@ -1,0 +1,363 @@
+// The JSON conversion of a json.Serializable class (§13.4): the text of its hidden methods, which the
+// checker parses and checks as if they were written in the class.
+//
+//     def __json_class__(readonly self) -> (id: str, name: str)            its class, at run time
+//     def __json_encode__(readonly self, e, tag: str?) -> Json             its fields, as an object
+//     static def __json_put__(x: readonly C, e) -> Json                    x seen as a C: checks its class
+//     static def __json_make__(j, d, tagged: bool) -> C!                   a C from its fields
+//     static def __json_decode__(j, d) -> C!                               a C, or for a sealed C one below it
+//
+// The types and classes are named __t1__, __t2__… (JsonGen), the module json __json__: the text
+// does not depend on the names imported by the module of the class. The fields are read and
+// written under their written names; the objects are made by __json_new__() (their default values,
+// without __init__).
+
+import ast;
+import types;
+from ast import Name;
+from types import Type, TypeKind, ClassInfo, JsonGen, Symbol, SymbolKind;
+
+const J: str = "__json__.";
+
+// The text of a str literal.
+static def literal(s: str) -> str {
+    b := StrBuilder();
+    b.add("\"");
+    for (c in s.chars()) {
+        if (c == '"' || c == '\\') b.add("\\");
+        b.add(c);
+    }
+    b.add("\"");
+    return str(b);
+}
+
+// What a JSON value had to be: "Red", "Red or Green", "one of Red, Green or Blue".
+def choice_text(names: readonly str[]) -> str {
+    if (names.len >= 3) return "one of " + names_text(names);
+    return names_text(names);
+}
+
+// "Red, Green or Blue".
+def names_text(names: readonly str[]) -> str {
+    if (names.len == 0) return "nothing";
+    if (names.len == 1) return names[0];
+    return ", ".join(names[..names.len - 1]) + " or " + names[names.len - 1];
+}
+
+// json.Json: a field of this type is kept as it is (a copy).
+def is_json(k: ClassInfo) -> bool {
+    return k.module.in_library && k.module.name == "json" && k.type.name == "Json";
+}
+
+// What identifies a class at run time: its module and its name (Box[a.Joueur] apart from Box[b.Joueur]).
+def class_id(k: ClassInfo) -> str {
+    n := k.type.name;
+    if (k.link_name.len > 0) n = k.link_name;
+    return k.module.name + ":" + n;
+}
+
+// The classes whose objects a field of the sealed class k can hold: its direct subclasses, and
+// for a sealed one, those below it, in the order of `classes`.
+def leaves(k: ClassInfo, classes: ClassInfo[]) -> ClassInfo[] {
+    out: ClassInfo[] = [];
+    for (c in classes) {
+        if (c.parent != k) continue;
+        if (c.decl.sealed) out.extend(leaves(c, classes));
+        else if (c.json != null) out.push(c);      // without: its fields were refused (reported)
+    }
+    return out;
+}
+
+class Writer {
+    g: JsonGen;
+    lines: str[] = [];
+    n: int = 0;
+    indent: int = 1;
+
+    def __init__(self, g: JsonGen) { self.g = g; }
+
+    def line(self, s: str) { self.lines.push("    " * self.indent + s); }
+    def start_block(self, s: str) {
+        self.line(s);
+        self.indent += 1;
+    }
+    def end_block(self, s: str) {
+        self.indent -= 1;
+        self.line(s);
+    }
+
+    def fresh(self, what: str) -> str {
+        self.n += 1;
+        return "__" + what + str(self.n) + "__";
+    }
+
+    // The name of type t in the text: __tN__, given to the checker with its type (and its symbol,
+    // for a class or an enumeration, whose static methods and values are named through it).
+    def type_name(self, t: Type) -> str {
+        g := self.g;
+        if (n := g.by_type.get(t.id)) return n;
+        g.count += 1;
+        n := "__t" + str(g.count) + "__";
+        g.by_type[t.id] = n;
+        g.types[n] = t;
+        if (k := t.cls) {
+            if (t.kind == TypeKind.Class) {
+                s := Symbol(SymbolKind.Class, Name(n, g.place), t);
+                s.cls = k;
+                s.module = k.module;
+                g.symbols[n] = s;
+            }
+        }
+        if (en := t.en) {
+            s := Symbol(SymbolKind.Enum, Name(n, g.place), t);
+            s.en = en;
+            s.module = en.module;
+            g.symbols[n] = s;
+        }
+        return n;
+    }
+
+    // ---------- Writing: the Json of the value x (an expression, read only) of type t
+
+    def put(self, t: Type, x: str) -> str {
+        e := t.elem;
+        match (t.kind) {
+            TypeKind.Int => return J + "JInt(" + x + ")";
+            TypeKind.Float => return J + "JFloat(" + x + ")";
+            TypeKind.Bool => return J + "JBool(" + x + ")";
+            TypeKind.Str => return J + "JStr(" + x + ")";
+            TypeKind.Byte => return J + "JInt(int(" + x + "))";
+            TypeKind.Char => return J + "JStr(str(" + x + "))";
+            TypeKind.Enum => return J + "JStr(str(" + x + "))";
+            TypeKind.Option => {
+                if (e == null) return J + "JNull()";
+                r := self.fresh("j");
+                v := self.fresh("v");
+                self.line(r + ": " + J + "Json = " + J + "JNull();");
+                self.start_block("if (" + v + " := " + x + ") {");
+                self.line(r + " = " + self.put(e, v) + ";");
+                self.end_block("}");
+                return r;
+            }
+            TypeKind.Array => {
+                if (e == null) return J + "JNull()";
+                a := self.fresh("a");
+                k := self.fresh("k");
+                y := self.fresh("y");
+                self.line(a + ": " + J + "Json[] = [];");
+                self.start_block("for (" + k + ", " + y + " in " + x + ") {");
+                self.line("__e__.index(" + k + ");");
+                self.line(a + ".push(" + self.put(e, y) + ");");
+                self.line("__e__.leave();");
+                self.end_block("}");
+                return J + "JArr(" + a + ")";
+            }
+            TypeKind.Dict => {
+                if (e == null) return J + "JNull()";
+                o := self.fresh("o");
+                k := self.fresh("k");
+                y := self.fresh("y");
+                self.line(o + ": {str: " + J + "Json} = {};");
+                self.start_block("for (" + k + ", " + y + " in " + x + ") {");
+                self.line("__e__.key(" + k + ");");
+                self.line(o + "[" + k + "] = " + self.put(e, y) + ";");
+                self.line("__e__.leave();");
+                self.end_block("}");
+                return J + "JObj(" + o + ")";
+            }
+            TypeKind.Tuple => {
+                o := self.fresh("o");
+                self.line(o + ": {str: " + J + "Json} = {};");
+                for (k, name in t.names) {
+                    self.line("__e__.field(" + literal(name) + ");");
+                    self.line(o + "[" + literal(name) + "] = " + self.put(t.params[k], x + "." + name) + ";");
+                    self.line("__e__.leave();");
+                }
+                return J + "JObj(" + o + ")";
+            }
+            TypeKind.Class => {
+                if (k := t.cls) {
+                    if (is_json(k)) return J + "copy_of(" + x + ")";
+                }
+                return self.type_name(t) + ".__json_put__(" + x + ", __e__)";
+            }
+            else => return J + "JNull()";      // refused before (Sema.json_refusal)
+        }
+    }
+
+    // ---------- Reading: the value of type t that the Json j (a variable) describes
+
+    def get(self, t: Type, j: str) -> str {
+        e := t.elem;
+        v := self.fresh("v");
+        match (t.kind) {
+            TypeKind.Int => self.line(v + " := try __d__.an_int(" + j + ");");
+            TypeKind.Float => self.line(v + " := try __d__.a_float(" + j + ");");
+            TypeKind.Bool => self.line(v + " := try __d__.a_bool(" + j + ");");
+            TypeKind.Str => self.line(v + " := try __d__.a_str(" + j + ");");
+            TypeKind.Byte => self.line(v + " := try __d__.a_byte(" + j + ");");
+            TypeKind.Char => self.line(v + " := try __d__.a_char(" + j + ");");
+            TypeKind.Enum => {
+                en := t.en;
+                if (en == null) return v;
+                names: str[] = [];
+                for (n in en.names) names.push(n.text);
+                all := literal(choice_text(names));
+                te := self.type_name(t);
+                s := self.fresh("s");
+                self.line(s + " := try __d__.name(" + j + ", " + all + ");");
+                self.line(v + ": " + te + " = " + te + "." + names[0] + ";");
+                for (k, n in names) {
+                    prefix := "else if";
+                    if (k == 0) prefix = "if";
+                    self.line(prefix + " (" + s + " == " + literal(n) + ") " + v + " = " + te + "." + n + ";");
+                }
+                self.line("else return __d__.not_one_of(" + s + ", " + all + ");");
+            }
+            TypeKind.Option => {
+                if (e == null) return v;
+                self.line(v + ": " + self.type_name(t) + " = null;");
+                self.start_block("if (!(" + j + " is " + J + "JNull)) {");
+                self.line(v + " = " + self.get(e, j) + ";");
+                self.end_block("}");
+            }
+            TypeKind.Array => {
+                if (e == null) return v;
+                k := self.fresh("k");
+                y := self.fresh("y");
+                self.line(v + ": " + self.type_name(t) + " = [];");
+                self.start_block("for (" + k + ", " + y + " in try __d__.array(" + j + ")) {");
+                self.line("__d__.index(" + k + ");");
+                self.line(v + ".push(" + self.get(e, y) + ");");
+                self.line("__d__.leave();");
+                self.end_block("}");
+            }
+            TypeKind.Dict => {
+                if (e == null) return v;
+                k := self.fresh("k");
+                y := self.fresh("y");
+                self.line(v + ": " + self.type_name(t) + " = {};");
+                self.start_block("for (" + k + ", " + y + " in try __d__.object(" + j + ")) {");
+                self.line("__d__.key(" + k + ");");
+                self.line(v + "[" + k + "] = " + self.get(e, y) + ";");
+                self.line("__d__.leave();");
+                self.end_block("}");
+            }
+            TypeKind.Tuple => {
+                o := self.fresh("o");
+                self.line(o + " := try __d__.object(" + j + ");");
+                self.line("try __d__.only(" + o + ", " + self.names_array(t.names) + ", false);");
+                parts: str[] = [];
+                for (k, name in t.names) {
+                    p := self.fresh("p");
+                    self.line(p + ": " + self.type_name(t.params[k]) + ";");
+                    self.read_field(o, name, t.params[k], p, false);
+                    parts.push(name + ": " + p);
+                }
+                self.line(v + ": " + self.type_name(t) + " = (" + ", ".join(parts) + ");");
+            }
+            TypeKind.Class => {
+                k := t.cls;
+                if (k != null && is_json(k)) self.line(v + " := " + J + "copy_of(" + j + ");");
+                else self.line(v + " := try " + self.type_name(t) + ".__json_decode__(" + j + ", __d__);");
+            }
+            else => {}
+        }
+        return v;
+    }
+
+    def names_array(self, names: readonly str[]) -> str {
+        parts: str[] = [];
+        for (n in names) parts.push(literal(n));
+        return "[" + ", ".join(parts) + "]";
+    }
+
+    // target = the value of key `name` of the object o; missing: its default value (it is
+    // already there), or an error.
+    def read_field(self, o: str, name: str, t: Type, target: str, has_default: bool) {
+        y := self.fresh("y");
+        self.start_block("if (" + y + " := " + o + ".get(" + literal(name) + ")) {");
+        self.line("__d__.field(" + literal(name) + ");");
+        self.line(target + " = " + self.get(t, y) + ";");
+        self.line("__d__.leave();");
+        if (has_default) {
+            self.end_block("}");
+        } else {
+            self.end_block("} else {");
+            self.indent += 1;
+            self.line("return __d__.missing(" + literal(name) + ");");
+            self.end_block("}");
+        }
+    }
+}
+
+// The text of the hidden methods of class k, in a class to parse: `below`, for a sealed k, the
+// classes saved below it (leaves).
+def methods_text(k: ClassInfo, g: JsonGen, below: ClassInfo[]) -> str {
+    w := Writer(g);
+    me := w.type_name(k.type);
+    sealed := k.decl.sealed;
+
+    w.line("def __json_class__(readonly self) -> (id: str, name: str) {");
+    w.line("    return (id: " + literal(class_id(k)) + ", name: " + literal(k.type.name) + ");");
+    w.line("}");
+
+    // its result goes through the encoder: the result of a method called on a view is a view (§4.9)
+    w.start_block("def __json_encode__(readonly self, __e__: " + J + "Encoder, __tag__: str?) {");
+    w.line("__o__: {str: " + J + "Json} = {};");
+    w.line("if (__g__ := __tag__) __o__[\"type\"] = " + J + "JStr(__g__);");
+    for (f in k.fields) {
+        n := f.name.text;
+        w.line("__e__.field(" + literal(n) + ");");
+        w.line("__o__[" + literal(n) + "] = " + w.put(f.type, "self." + n) + ";");
+        w.line("__e__.leave();");
+    }
+    w.line("__e__.give(" + J + "JObj(__o__));");
+    w.end_block("}");
+
+    w.start_block("def __json_put__(__x__: readonly " + me + ", __e__: " + J + "Encoder) -> " + J + "Json {");
+    w.line("__c__ := __x__.__json_class__();");
+    w.line("__t__: str? = null;");
+    if (sealed) {
+        for (k2, c in below) {
+            prefix := "else if";
+            if (k2 == 0) prefix = "if";
+            w.line(prefix + " (__c__.id == " + literal(class_id(c)) + ") __t__ = " + literal(c.type.name) + ";");
+        }
+        if (below.len > 0) w.line("else return __e__.not_below(__c__.name, " + literal(k.type.name) + ");");
+        else w.line("return __e__.not_below(__c__.name, " + literal(k.type.name) + ");");
+    } else {
+        w.line("if (__c__.id != " + literal(class_id(k)) + ") return __e__.subclass(__c__.name, " + literal(k.type.name) + ");");
+    }
+    w.line("if (!__e__.enter(__x__)) return " + J + "JNull();");
+    w.line("__x__.__json_encode__(__e__, __t__);");
+    w.line("__e__.exit(__x__);");
+    w.line("return __e__.take();");
+    w.end_block("}");
+
+    if (!sealed) {
+        w.start_block("def __json_make__(__j__: readonly " + J + "Json, __d__: " + J + "Decoder, __tagged__: bool) -> " + me + "! {");
+        w.line("__m__ := try __d__.object(__j__);");
+        names: str[] = [];
+        for (f in k.fields) names.push(f.name.text);
+        w.line("try __d__.only(__m__, " + w.names_array(names) + ", __tagged__);");
+        w.line("__r__ := __json_new__();");
+        for (f in k.fields) w.read_field("__m__", f.name.text, f.type, "__r__." + f.name.text, f.default_value != null);
+        w.line("return __r__;");
+        w.end_block("}");
+    }
+
+    w.start_block("def __json_decode__(__j__: readonly " + J + "Json, __d__: " + J + "Decoder) -> " + me + "! {");
+    if (sealed) {
+        names: str[] = [];
+        for (c in below) names.push(c.type.name);
+        all := literal(choice_text(names));
+        w.line("__n__ := try __d__.tag(__j__, " + all + ");");
+        for (c in below) w.line("if (__n__ == " + literal(c.type.name) + ") return try " + w.type_name(c.type) + ".__json_make__(__j__, __d__, true);");
+        w.line("return __d__.unknown_class(__n__, " + all + ");");
+    } else {
+        w.line("return try " + me + ".__json_make__(__j__, __d__, false);");
+    }
+    w.end_block("}");
+    return "class __json__ {\n" + "\n".join(w.lines) + "\n}\n";
+}

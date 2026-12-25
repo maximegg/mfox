@@ -31,7 +31,9 @@ std-time	Bibliothèque standard	time
 std-random	Bibliothèque standard	random
 std-json	Bibliothèque standard	json
 std-net	Bibliothèque standard	net
+std-term	Bibliothèque standard	term
 tools	Outils	La commande mfox
+testing	Outils	Tests : mfox test
 vscode	Outils	Extension VS Code
 stability	Outils	Ce que la 1.0 promet
 versions	Outils	Versions

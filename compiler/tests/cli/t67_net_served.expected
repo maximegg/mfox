@@ -7,10 +7,10 @@ bad: closed by the server
 last: echo still serving?
 serve returned
 --- stderr
-net: ADDR: timed out
-net: ADDR: the peer closed the connection
-net: ADDR: line 1: invalid UTF-8 at byte 1
 net: ADDR: "x" is not an int
+net: ADDR: line 1: invalid UTF-8 at byte 1
+net: ADDR: the peer closed the connection
+net: ADDR: timed out
 exit code: 101
 the loop gives the error once: ADDR: timed out
 the loop stopped at the delay

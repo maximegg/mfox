@@ -79,6 +79,8 @@
 §13.4	std-json
 §13.5	threads
 §13.6	std-net
+§13.7	testing
+§13.8	std-term
 §14	ref-ffi
 §15	ref-memory
 §15.1	ref-memory
@@ -89,6 +91,7 @@
 §16.2	tools
 §16.3	tools
 §16.4	tools
+§16.5	testing
 §17	stability
 §17.1	stability
 §17.2	stability

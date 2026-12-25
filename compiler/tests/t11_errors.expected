@@ -62,7 +62,7 @@ error: insert is a method: it must be called
   --> tests/t11_errors.mfox:16:10
    |
 16 |     g := t.insert;
-   |          ^^^^^^^^ write 't.insert(i, x)'
+   |          ^^^^^^^^ write 't.insert(index, value)'
 error: remove is a method: it must be called
   --> tests/t11_errors.mfox:17:5
    |
@@ -77,17 +77,17 @@ error: type int[] has no method 'shuffle'
   --> tests/t11_errors.mfox:19:7
    |
 19 |     t.shuffle();
-   |       ^^^^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+   |       ^^^^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
 error: type {int: int} has no method 'pop'
   --> tests/t11_errors.mfox:21:7
    |
 21 |     d.pop();
-   |       ^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+   |       ^^^ members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
 error: type {int: int} has no method 'clear'
   --> tests/t11_errors.mfox:22:7
    |
 22 |     d.clear();
-   |       ^^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+   |       ^^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
 error: 'o' has type int[]? and can be null
   --> tests/t11_errors.mfox:24:5
    |

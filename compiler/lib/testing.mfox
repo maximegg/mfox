@@ -1,0 +1,21 @@
+// The checks of a test (§13.7), for mfox test (§16.5). Each returns an error when the check fails:
+// the test lets it go up with try, and mfox test shows the line of that try with the message.
+//
+//     def test_score() -> Null! {
+//         try testing.equal(score("XX"), 20);
+//         try testing.check(level() > 0, "the level starts above 0");
+//     }
+//
+// A float is not Equatable (NaN equals nothing): try testing.check(math.is_close(x, 0.3), "…").
+
+// null if got == expected; otherwise an Error "expected <expected>, got <got>".
+def equal[T: Equatable + Printable](got: T, expected: T) -> Null! {
+    if (got == expected) return null;
+    return Error(f"expected {expected}, got {got}");
+}
+
+// null if condition is true; otherwise an Error with the message.
+def check(condition: bool, message: str) -> Null! {
+    if (condition) return null;
+    return Error(message);
+}

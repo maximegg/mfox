@@ -1,6 +1,8 @@
 # net (§13.6): when accept lacks open files, the server waits and tries again; it says so
 # on stderr once for each episode, not at each try, then serves again. The server runs with few
 # file descriptors (ulimit -n), the clients in another process; two episodes give two lines.
+# No fixed delay: the clients wait for the server's line on stderr (the episode has begun), then
+# free the connections; the next connection waits in the queue of the system until it is accepted.
 # no stress
 cd "$WORK"
 cat > server.mfox <<'MFOX'
@@ -26,8 +28,18 @@ import net;
 import os;
 import time;
 
-// More connections than the server has files for: it retries about twelve times meanwhile.
-def episode(port: int) -> Null! {
+// Waits until the server has written `n` lines on stderr: polled, up to a minute (a broken
+// server must not hang the test).
+def lines_written(err: str, n: int) -> Null! {
+    for (i := 0; i < 6000; i += 1) {
+        if ((try io.read_file(err)).lines().len >= n) return;
+        time.sleep(0.01);
+    }
+    return Error("the server never wrote line " + str(n) + " on stderr");
+}
+
+// More connections than the server has files for: it waits for files, and says so once.
+def episode(port: int, err: str, n: int) -> Null! {
     held: net.Conn[] = [];
     for (i := 0; i < 12; i += 1) {
         c := try net.connect("127.0.0.1", port);
@@ -35,9 +47,8 @@ def episode(port: int) -> Null! {
         try c.flush();
         held.push(c);
     }
-    time.sleep(0.6);
+    try lines_written(err, n);
     for (c in held) try c.close();
-    time.sleep(0.3);
     last := try net.connect("127.0.0.1", port);
     last.print("ping");
     io.print("after the episode: " + (try last.read_line() ?? "?"));
@@ -46,8 +57,9 @@ def episode(port: int) -> Null! {
 
 def main() -> Null! {
     port := try os.args()[1].to_int();
-    try episode(port);
-    try episode(port);
+    err := os.args()[2];
+    try episode(port, err, 1);
+    try episode(port, err, 2);
     stop := try net.connect("127.0.0.1", port);
     stop.print("stop");
     try stop.close();
@@ -55,8 +67,8 @@ def main() -> Null! {
 MFOX
 "$MFOX" build server.mfox && "$MFOX" build clients.mfox || exit 1
 (ulimit -n 14; exec ./server) > out.txt 2> err.txt &
-for i in $(seq 100); do [ -s port.txt ] && break; sleep 0.1; done
-./clients "$(cat port.txt)"
+for i in $(seq 600); do [ -s port.txt ] && break; sleep 0.1; done    # an event, polled up to a minute
+./clients "$(cat port.txt)" err.txt
 echo "clients: $?"
 wait $!
 echo "server: $?"

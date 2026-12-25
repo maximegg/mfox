@@ -12,7 +12,7 @@ true ok false NotFound (file not found)
 Other (the path holds a NUL byte)
 argv[0]: my-name
 exit code 4
-os.run_as: no argument (argv[0] is the name the program receives)
+os.run_as: no argument (command[0] is the name the program receives)
 os.run_as: the program name holds a NUL byte
 os.run_as: argument 2 holds a NUL byte
 mfox-no-such-program: file not found

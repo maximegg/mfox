@@ -1,61 +1,62 @@
 // mfox standard library: the random module (§13.3). The generator is xoshiro256** (in the
-// runtime, runtime/mfox_rt.c), started by the system at the first draw, or by random.seed(n).
+// runtime, runtime/mfox_rt.c), started by the system at the first draw, or by random.seed(value).
 // Not for security (passwords, tokens): its draws can be guessed from earlier ones.
 //
-// FROZEN: after random.seed(n), every function here gives the same draws from one version of mfox
+// FROZEN: after random.seed(value), every function here gives the same draws from one version of mfox
 // to the next (§13.3): a world generated from a seed must stay the same after an update.
 // So neither the generator (see the runtime) nor the way these functions use its draws may change:
 // not the order of the draws, not their number (float_between draws again when rounding reaches
-// b; shuffle goes from the end, and draws even when j == i), not the formulas. tests/t43_random
+// high; shuffle goes from the end, and draws even when j == i), not the formulas. tests/t43_random
 // prints the draws of a seed and guards this promise: never regenerate it for a change of sequence.
 
 static extern def mfox_random_seed(n: i64);
 static extern def mfox_random_int_between(a: i64, b: i64) -> i64;
 static extern def mfox_random_float() -> float;
 
-// Sets the starting point: the same n gives exactly the same draws, to replay them.
-def seed(n: int) { mfox_random_seed(n); }
+// Sets the starting point: the same value gives exactly the same draws, to replay them.
+def seed(value: int) { mfox_random_seed(value); }
 
-// An int between a and b, both included: a die is random.int_between(1, 6). Every value has the
-// same chance. Panic if a > b.
-def int_between(a: int, b: int) -> int {
-    if (a > b) panic("random.int_between: " + str(a) + " is greater than " + str(b));
-    return mfox_random_int_between(a, b);
+// An int between low and high, both included: a die is random.int_between(1, 6). Every value has
+// the same chance. Panic if low > high.
+def int_between(low: int, high: int) -> int {
+    if (low > high) panic("random.int_between: " + str(low) + " is greater than " + str(high));
+    return mfox_random_int_between(low, high);
 }
 
-// A float between a and b; b itself is never returned (unless a == b). Panic if a > b, or if a
-// bound is NaN or infinite.
-def float_between(a: float, b: float) -> float {
-    if (a != a || b != b) panic("random.float_between: a bound is NaN");
-    if (a - a != 0.0 || b - b != 0.0) panic("random.float_between: a bound is infinite");
-    if (a > b) panic("random.float_between: " + str(a) + " is greater than " + str(b));
-    if (a == b) return a;
+// A float between low and high; high itself is never returned (unless low == high). Panic if
+// low > high, or if a bound is NaN or infinite.
+def float_between(low: float, high: float) -> float {
+    if (low != low || high != high) panic("random.float_between: a bound is NaN");
+    if (low - low != 0.0 || high - high != 0.0) panic("random.float_between: a bound is infinite");
+    if (low > high) panic("random.float_between: " + str(low) + " is greater than " + str(high));
+    if (low == high) return low;
     while (true) {
         u := mfox_random_float();
-        r := a + (b - a) * u;
-        if (b - a - (b - a) != 0.0) r = a * (1.0 - u) + b * u;      // b - a beyond the floats
-        if (r < a) r = a;
-        if (r < b) return r;                                           // rounding may reach b: again
+        r := low + (high - low) * u;
+        if (high - low - (high - low) != 0.0) r = low * (1.0 - u) + high * u;   // high - low beyond the floats
+        if (r < low) r = low;
+        if (r < high) return r;                                        // rounding may reach high: again
     }
 }
 
-// True with the probability p: random.chance(0.25) is true once in four. Panic if p is not
-// between 0 and 1.
-def chance(p: float) -> bool {
-    if (!(p >= 0.0 && p <= 1.0)) panic("random.chance: " + str(p) + " is not a probability (0 to 1)");
-    return mfox_random_float() < p;
+// True with the probability given: random.chance(0.25) is true once in four. Panic if
+// probability is not between 0 and 1.
+def chance(probability: float) -> bool {
+    if (!(probability >= 0.0 && probability <= 1.0))
+        panic("random.chance: " + str(probability) + " is not a probability (0 to 1)");
+    return mfox_random_float() < probability;
 }
 
-// A cell of t, each with the same chance. Panic if t is empty.
-def choice[T](t: readonly T[]) -> T {
-    if (t.len == 0) panic("random.choice: the array is empty");
-    return t[mfox_random_int_between(0, t.len - 1)];
+// A cell of items, each with the same chance. Panic if items is empty.
+def choice[T](items: readonly T[]) -> T {
+    if (items.len == 0) panic("random.choice: the array is empty");
+    return items[mfox_random_int_between(0, items.len - 1)];
 }
 
-// Shuffles t in place (Fisher-Yates): every order has the same chance.
-def shuffle[T](t: T[]) {
-    for (i := t.len - 1; i > 0; i -= 1) {
+// Shuffles items in place (Fisher-Yates): every order has the same chance.
+def shuffle[T](items: T[]) {
+    for (i := items.len - 1; i > 0; i -= 1) {
         j := mfox_random_int_between(0, i);
-        t[i], t[j] = (t[j], t[i]);
+        items[i], items[j] = (items[j], items[i]);
     }
 }

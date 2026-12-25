@@ -1,0 +1,16 @@
+// json.encode panics on an object reached by two paths: JSON cannot keep sharing (§13.4).
+import io;
+import json;
+class Unit(json.Serializable) {
+    name: str = "u";
+    ally: Unit? = null;
+    neighbors: Unit[] = [];
+}
+def main() {
+    a := Unit();
+    b := Unit();
+    a.neighbors = [Unit(), Unit(), Unit()];
+    a.neighbors[0].ally = b;
+    a.neighbors[2].ally = b;
+    io.print(json.write(json.encode(a)));
+}

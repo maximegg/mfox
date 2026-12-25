@@ -1,0 +1,116 @@
+error: parameter 'b' has no default value, but follows 'a', which has one
+ --> tests/t83_named_args_errors.mfox:8:27
+  |
+8 | def bad_order(a: int = 1, b: int) {}
+  |                           ^ the parameters with a default value come last (mfox doc functions)
+error: a default value is a literal, a constant, an enumeration value, null, [] or {}
+ --> tests/t83_named_args_errors.mfox:9:23
+  |
+9 | def bad_form(a: int = LIMIT + 1) {}
+  |                       ^^^^^^^^^ for a value computed at the call, take a T? whose default is null and compute it in the body (mfox doc functions)
+error: the default value of 'b' cannot use the parameter 'a'
+  --> tests/t83_named_args_errors.mfox:10:32
+   |
+10 | def bad_param(a: int, b: int = a) {}
+   |                                ^ a default value is fixed when the function is written; for a value computed at the call, take a T? whose default is null (mfox doc functions)
+error: a default value is a literal, a constant, an enumeration value, null, [] or {}: 'counter' is not a constant
+  --> tests/t83_named_args_errors.mfox:11:25
+   |
+11 | def bad_global(a: int = counter) {}
+   |                         ^^^^^^^ for a value computed at the call, take a T? whose default is null and compute it in the body (mfox doc functions)
+error: default value of 'a': expected an int, but this value has type str
+  --> tests/t83_named_args_errors.mfox:12:23
+   |
+12 | def bad_type(a: int = "x") {}
+   |                       ^^^
+error: a default value is a literal, a constant, an enumeration value, null, [] or {}
+  --> tests/t83_named_args_errors.mfox:13:23
+   |
+13 | def bad_call(a: int = area(1)) {}
+   |                       ^^^^^^^ for a value computed at the call, take a T? whose default is null and compute it in the body (mfox doc functions)
+error: a default value is a literal, a constant, an enumeration value, null, [] or {}
+  --> tests/t83_named_args_errors.mfox:14:26
+   |
+14 | def bad_array(t: int[] = [1]) {}
+   |                          ^^^ for a value computed at the call, take a T? whose default is null and compute it in the body (mfox doc functions)
+error: 'area' redefines Shape.area: it does not give default values
+  --> tests/t83_named_args_errors.mfox:22:44
+   |
+22 |     def area(readonly self, scale: float = 2.0) -> float { return scale; }
+   |                                            ^^^ it takes those of Shape.area: remove ' = …' (mfox doc functions)
+error: 'grow' has no parameter 'step'
+  --> tests/t83_named_args_errors.mfox:27:12
+   |
+27 |     s.grow(step: 1);
+   |            ^^^^ 'step' is its name in Square.grow: a named call follows the names of the variable's type, here Shape (mfox doc functions)
+error: 'grow' has no parameter 'by'
+  --> tests/t83_named_args_errors.mfox:28:12
+   |
+28 |     q.grow(by: 1);
+   |            ^^ 'by' is its name in Shape.grow: a named call follows the names of the variable's type, here Square (mfox doc functions)
+error: 'height' is given twice
+  --> tests/t83_named_args_errors.mfox:32:24
+   |
+32 |     area(1, height: 2, height: 3);
+   |                        ^^^^^^ give it once
+error: 'height' is already given by position (argument 2)
+  --> tests/t83_named_args_errors.mfox:33:16
+   |
+33 |     area(1, 2, height: 3);
+   |                ^^^^^^ give it once, by position or by name
+error: 'height' comes before 'depth' in the parameters of 'area'
+  --> tests/t83_named_args_errors.mfox:34:23
+   |
+34 |     area(1, depth: 2, height: 3);
+   |                       ^^^^^^ write the named arguments in the order of the parameters: width: int, height: int = …, depth: int = … (mfox doc functions)
+error: 'area' has no parameter 'size'
+  --> tests/t83_named_args_errors.mfox:35:13
+   |
+35 |     area(1, size: 2);
+   |             ^^^^ its parameters: width: int, height: int = …, depth: int = …
+error: a positional argument cannot follow a named argument ('height: …')
+  --> tests/t83_named_args_errors.mfox:36:21
+   |
+36 |     area(height: 2, 1);
+   |                     ^ the named arguments come after the others (mfox doc functions)
+error: 'area' is missing argument 'width'
+  --> tests/t83_named_args_errors.mfox:37:5
+   |
+37 |     area(height: 2);
+   |     ^^^^^^^^^^^^^^^ its parameters: width: int, height: int = …, depth: int = …
+error: 'area' expects at most 3 arguments, but receives 4
+  --> tests/t83_named_args_errors.mfox:38:5
+   |
+38 |     area(1, 2, 3, 4);
+   |     ^^^^^^^^^^^^^^^^ its parameters: width: int, height: int = …, depth: int = …
+error: a call through a function value takes no named argument
+  --> tests/t83_named_args_errors.mfox:40:7
+   |
+40 |     f(width: 1, height: 1, depth: 1);
+   |       ^^^^^ the parameters of a function value have no names: pass its arguments by position (mfox doc functions)
+error: 'f' expects 3 arguments, but receives 1
+  --> tests/t83_named_args_errors.mfox:41:5
+   |
+41 |     f(1);
+   |     ^^^^
+error: '"abc".find' takes no named argument
+  --> tests/t83_named_args_errors.mfox:42:16
+   |
+42 |     "abc".find(part: "b");
+   |                ^^^^ the methods of the base types take their arguments by position (mfox doc functions)
+error: 't.push' takes no named argument
+  --> tests/t83_named_args_errors.mfox:44:12
+   |
+44 |     t.push(value: 1);
+   |            ^^^^^ the methods of the base types take their arguments by position (mfox doc functions)
+error: 'int' takes no named argument
+  --> tests/t83_named_args_errors.mfox:45:18
+   |
+45 |     io.print(int(value: 1.5));
+   |                  ^^^^^ pass its arguments by position (mfox doc functions)
+error: a parameter of a nested function has no default value
+  --> tests/t83_named_args_errors.mfox:46:24
+   |
+46 |     def inner(x: int = 1) {}
+   |                        ^ a nested function is called as a value, by position; declare it at file level (mfox doc functions)
+[exit code: 1]

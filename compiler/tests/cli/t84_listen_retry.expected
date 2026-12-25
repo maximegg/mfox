@@ -1,0 +1,14 @@
+--- 3 conflicts, then a new port
+listening: true
+client got: pong to ping
+[exit code: 0]
+--- 5 conflicts for each of 100 listens, at most 32 open files
+listening: true
+client got: pong to ping
+[exit code: 0]
+--- 10 conflicts: the error, 30 times, at most 32 open files
+localhost:0: address already in use (on each of 10 tries, each with a new port)
+[exit code: 0]
+--- a precise port that is taken: an error at once, without a new try
+localhost:PORT: address already in use
+[exit code: 0]

@@ -1,0 +1,32 @@
+// The fields that json.Serializable cannot convert are refused at compile time, with a note
+// (§13.4); so is a field 'type' below a sealed class, a generic instance with such a field, and
+// a call of a method that the compiler writes for json, and a generic class below a sealed one.
+import json;
+class Weapon { name: str = ""; }
+interface Named { def name(readonly self) -> str; }
+sealed class Shape(json.Serializable) {}
+class Circle(Shape) { type: str = "c"; }
+class Player(json.Serializable) {
+    on_hit: (int) -> int = def(x: int) => x;
+    weapon: Weapon = Weapon();
+    scores: {int: str} = {};
+    who: Named? = null;
+    raw: json.JObj = json.JObj({});
+    ok: int = 0;
+}
+class Box[T](json.Serializable) {
+    v: T;
+    def __init__(self, v: T) { self.v = v; }
+}
+class P(json.Serializable) {
+    x: int = 0;
+    def __json_encode__(readonly self) {}
+}
+def main() {
+    b := Box[() -> int](def() => 1);
+    p := P();
+    c := p.__json_class__();
+}
+sealed class Tree(json.Serializable) {}
+class Leaf[T](Tree) { v: int = 0; }
+def more() { l := Leaf[int](); }

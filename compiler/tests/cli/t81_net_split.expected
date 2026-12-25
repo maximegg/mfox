@@ -1,0 +1,37 @@
+exit code: 0
+client got: pushed 1
+client got: pushed 2
+client got: pushed 3
+client: the server ended its side
+server read: bye
+server: the client left
+exit code: 0
+client: closed by the server
+client: closed by the server
+flush: ADDR: the connection is closed
+serve returned
+net: ADDR: the connection is closed
+exit code: 101
+written, never read
+unread.mfox:6:10: panic: this writer had an error that was never read (read it with flush or close): ADDR: the peer closed the connection
+exit code: 101
+misuse.mfox:7:5: panic: c.print: the connection to ADDR was split: write with its ConnWriter
+exit code: 101
+misuse.mfox:7:5: panic: c.read_line: the connection to ADDR was split: read with its ConnReader
+exit code: 101
+misuse.mfox:7:5: panic: for (line in c): the connection to ADDR was split: read with its ConnReader
+exit code: 101
+misuse.mfox:7:5: panic: c.split: the connection to ADDR is already split
+exit code: 101
+misuse.mfox:7:28: panic: w.print: the writer of the connection to ADDR is closed
+error: the thread captures 'r', a ConnReader, which cannot be copied to another thread (mfox doc threads)
+ --> refused.mfox:8:23
+  |
+8 |     t := thread.start(def() { r.read_line() catch null; });
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a net.ConnReader stays in the thread of its Conn: send its ConnWriter (mfox doc std-net)
+error: a net.ConnWriter is not created directly
+  --> refused.mfox:10:10
+   |
+10 |     x := net.ConnWriter(null);
+   |          ^^^^^^^^^^^^^^ split a connection with c.split() (mfox doc std-net)
+exit code: 1

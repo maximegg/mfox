@@ -22,7 +22,7 @@ error: the type str is only used to call str.from_bytes(…) and str.from_chars(
  --> tests/t74_from_chars_errors.mfox:9:10
   |
 9 |     e := str.from_bytes;
-  |          ^^^^^^^^^^^^^^ write 'str.from_bytes(bytes)'
+  |          ^^^^^^^^^^^^^^ write 'str.from_bytes(data)'
 error: type str has no static method 'from_char'
   --> tests/t74_from_chars_errors.mfox:10:18
    |

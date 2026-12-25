@@ -37,7 +37,7 @@ error: type int[] has no method 'shuffle'
   --> tests/t3_errors.mfox:16:7
    |
 16 |     t.shuffle();
-   |       ^^^^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+   |       ^^^^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
 error: 'len' cannot be modified
   --> tests/t3_errors.mfox:17:5
    |
@@ -142,7 +142,7 @@ error: type str has no member 'taille'
   --> tests/t3_errors.mfox:38:12
    |
 38 |     r := s.taille;
-   |            ^^^^^^ a str has .len, s[a..b], .find(x), .contains(x), .starts_with(p), .ends_with(p), .split(sep), .join(parts), .trim(), .replace(old, new), .lines(), .lower(), .upper(), .to_int(), .to_float(), .bytes() and .chars() (mfox doc ref-types)
+   |            ^^^^^^ a str has .len, s[a..b], .find(part), .contains(part), .starts_with(prefix), .ends_with(suffix), .split(separator), separator.join(parts), .trim(), .replace(old, new), .lines(), .lower(), .upper(), .to_int(), .to_float(), .bytes() and .chars() (mfox doc ref-types)
 error: declaration: expected a char, but this value has type int
   --> tests/t3_errors.mfox:39:15
    |

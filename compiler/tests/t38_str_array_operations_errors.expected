@@ -7,17 +7,17 @@ error: there is no method 'has': use contains
  --> tests/t38_str_array_operations_errors.mfox:8:12
   |
 8 |     x := d.has("a");
-  |            ^^^ one name everywhere: d.contains(k), t.contains(x), s.contains(sub) (mfox doc interfaces)
+  |            ^^^ one name everywhere: d.contains(k), t.contains(x), s.contains(part) (mfox doc interfaces)
 error: there is no method 'has': use contains
  --> tests/t38_str_array_operations_errors.mfox:9:12
   |
 9 |     f := d.has;
-  |            ^^^ one name everywhere: d.contains(k), t.contains(x), s.contains(sub) (mfox doc interfaces)
+  |            ^^^ one name everywhere: d.contains(k), t.contains(x), s.contains(part) (mfox doc interfaces)
 error: there is no method 'index': use find
   --> tests/t38_str_array_operations_errors.mfox:11:12
    |
 11 |     i := t.index(2);
-   |            ^^^^^ t.find(x) gives the position or null, like s.find(sub) (mfox doc ref-types)
+   |            ^^^^^ t.find(x) gives the position or null, like s.find(part) (mfox doc ref-types)
 error: t.contains(x) compares two cells with ==, which does not compare two StrBuilder[]
   --> tests/t38_str_array_operations_errors.mfox:13:10
    |
@@ -87,5 +87,5 @@ error: there is no method 'has': use contains
   --> tests/t38_str_array_operations_errors.mfox:29:12
    |
 29 |     q := s.has("a");
-   |            ^^^ one name everywhere: d.contains(k), t.contains(x), s.contains(sub) (mfox doc interfaces)
+   |            ^^^ one name everywhere: d.contains(k), t.contains(x), s.contains(part) (mfox doc interfaces)
 [exit code: 1]

@@ -464,27 +464,31 @@ def tracks_caller(fn: FunctionInfo) -> bool {
     if (!fn.module.in_library || fn.is_extern || fn.lambda_id >= 0) return false;
     c := fn.cls;
     if (c == null) return true;
-    // a method of io.Reader, io.Writer or net.Conn (§11.4, §13.3): only called directly or through
+    // a method of io.Reader, io.Writer, net.Conn or its halves (§11.4, §13.3): only called directly or through
     // their own vtable (they cannot be extended outside lib/); never __x__, which the runtime or an
     // itable calls (§9.8). Their __line, called by for (line in r), gets the place of the loop.
     n := fn.f.name.text;
     if (n.starts_with("__") && n.ends_with("__")) return false;
-    return file_class(c) != 0 || net_class(c) == 1;
+    k := net_class(c);
+    return file_class(c) != 0 || k == 1 || k == 3 || k == 4;
 }
 
-// net.Conn (1) and net.Listener (2) (§13.6): their C part is freed with them; a Conn is
-// written like an io.Writer, a Listener is shared by its copies; otherwise 0.
+// net.Conn (1), net.Listener (2), net.ConnReader (3) and net.ConnWriter (4) (§13.6): their C part
+// is freed with them (the reader's is its Conn's); a Conn and a writer are written like an
+// io.Writer, a Listener and a writer are shared by their copies; otherwise 0.
 def net_class(c: ClassInfo) -> int {
     m := c.module;
     if (!m.in_library || m.name != "net") return 0;
     if (c.name.text == "Conn") return 1;
     if (c.name.text == "Listener") return 2;
+    if (c.name.text == "ConnReader") return 3;
+    if (c.name.text == "ConnWriter") return 4;
     return 0;
 }
 
-// io.Writer and net.Conn: w.write(x) and w.print(x) are given by the compiler (§13.3).
+// io.Writer, net.Conn and net.ConnWriter: w.write(x) and w.print(x) are given by the compiler (§13.3).
 def writes_shown(c: ClassInfo) -> bool {
-    return file_class(c) == 2 || net_class(c) == 1;
+    return file_class(c) == 2 || net_class(c) == 1 || net_class(c) == 4;
 }
 
 // io.print, io.write, io.eprint (§13.3): they take any Printable, like w.print; the compiler
@@ -559,6 +563,12 @@ def is_thread_start(fn: FunctionInfo) -> bool {
     return m.in_library && m.name == "thread" && fn.cls == null && fn.lambda_id < 0 && fn.f.name.text == "start";
 }
 
+// json.address(o) is by decree: the address of the object (§13.4).
+def json_decree(fn: FunctionInfo) -> bool {
+    m := fn.module;
+    return m.in_library && m.name == "json" && fn.cls == null && fn.f.name.text == "address";
+}
+
 def math_decree(fn: FunctionInfo) -> str {
     m := fn.module;
     if (!m.in_library || m.name != "math" || fn.cls != null) return "";
@@ -582,6 +592,7 @@ class FunctionInfo {
     used_as_value: bool = false;   // named function used as a value: code generation adds its #value thunk (§8.2)
     lambda_id: int = -1;           // lambda or nested function (§8.3): its number in the program
     infer_ret: bool = false;
+    is_test: bool = false;         // mfox test: a test_ function of the test file (§16.5)
     anonymous: bool = false;       // a lambda (not a nested function): "the lambda" in messages       // "def(x: int) => e" being checked: the return type is the type of e
     // Interfaces (§9.8): a default method compiled for a class (cls) is a copy of the method of
     // the interface `default_of`, whose body was checked once; `itable_of`: a slot of the vtable that
@@ -607,6 +618,10 @@ class FunctionInfo {
     // A method without "readonly self": the first change of self found in its body ("assigns
     // self.n"), and where; for the note of a view that calls it (§9.4).
     self_change: str = "";
+    // The default value of each parameter (§8.1), as params (self included), null where there is
+    // none; null: no default value. Checked with the function, in its module; an override takes
+    // those of the method it redefines.
+    defaults: Expr?[]? = null;
     self_change_at: int = -1;
     // A generic whose every return gives a cell of a parameter readonly T[] or readonly {K: T}: its
     // result follows the rights of the argument, like an accessor (§4.9). 1, 0, or -1 (not known yet).
@@ -670,12 +685,25 @@ class ClassInfo {
     too_deep: bool = false;        // a generic whose instances nest beyond the limit: reported once
     had_errors: bool = false;      // a generic with errors in its methods: its instances are not checked again
     init_uses: int = -1;           // init_order: the uses of the default values of its fields (§12.4)
+    json: JsonGen? = null;         // a json.Serializable class: what its generated methods name (§13.4)
     def __init__(self, decl: ClassDecl, type: Type, module: Module) {
         self.decl = decl;
         self.name = decl.name;
         self.type = type;
         self.module = module;
     }
+}
+
+// The JSON conversion of a json.Serializable class (§13.4): its hidden methods are written as text by
+// the compiler, which names the types and the classes they need __t1__, __t2__… and the module json
+// __json__; `place`: the name of the class, where an error in them would be shown.
+class JsonGen {
+    place: int;
+    symbols: {str: Symbol} = {};
+    types: {str: Type} = {};
+    by_type: {int: str} = {};      // id of a type -> its name __tN__
+    count: int = 0;
+    def __init__(self, place: int) { self.place = place; }
 }
 
 class EnumInfo {

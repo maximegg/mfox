@@ -1,0 +1,2 @@
+tests/t77_panic_json_cycle.mfox:13:25: panic: json.encode: a cycle: the object at value is again at next.next; JSON cannot hold a cycle
+[exit code: 101]

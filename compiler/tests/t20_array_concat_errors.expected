@@ -2,7 +2,7 @@ error: '+=' on an array is ambiguous (mfox doc ref-types)
  --> tests/t20_array_concat_errors.mfox:7:7
   |
 7 |     t += [3];                          // ambiguous: in place or a new array?
-  |       ^^ write 't.extend(u)' to add in place, or 't = t + u' for a new array
+  |       ^^ write 't.extend(other)' to add in place, or 't = t + other' for a new array
 error: array cell: expected an int, but this value has type str
  --> tests/t20_array_concat_errors.mfox:8:15
   |

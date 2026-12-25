@@ -1,0 +1,10 @@
+7 hidden Inch
+7 shown Inch
+1 x Inch
+[exit code: 0]
+error: 'describe' has no parameter 'size'
+ --> bad.mfox:3:21
+  |
+3 |     shapes.describe(size: 1);
+  |                     ^^^^ its parameters: n: int = …, label: str = …, unit: Unit = …
+[exit code: 1]

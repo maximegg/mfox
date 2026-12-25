@@ -72,7 +72,7 @@ error: a thread.Thread is not created directly
   --> tests/t62_thread_errors.mfox:69:11
    |
 69 |     t4 := Thread[int]();
-   |           ^^^^^^^^^^^ start one with thread.start(f) (mfox doc threads)
+   |           ^^^^^^^^^^^ start one with thread.start(work) (mfox doc threads)
 error: a for over a Channel gives one variable
   --> tests/t62_thread_errors.mfox:71:13
    |

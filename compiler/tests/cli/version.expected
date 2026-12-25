@@ -1,2 +1,3 @@
-form MAJOR.MINOR.PATCH, or -rcN: yes
-changelog: same
+form X.Y.Z, X.Y.Z-dev.N or X.Y.Z-rc.N: yes
+changelog: matches
+documentation: matches

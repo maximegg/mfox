@@ -1,0 +1,48 @@
+// The errors of named arguments and default values (§8.1).
+import io;
+
+const LIMIT: int = 3;
+counter: int = 0;
+
+def area(width: int, height: int = 1, depth: int = 1) -> int { return width * height * depth; }
+def bad_order(a: int = 1, b: int) {}
+def bad_form(a: int = LIMIT + 1) {}
+def bad_param(a: int, b: int = a) {}
+def bad_global(a: int = counter) {}
+def bad_type(a: int = "x") {}
+def bad_call(a: int = area(1)) {}
+def bad_array(t: int[] = [1]) {}
+
+class Shape {
+    def area(readonly self, scale: float = 1.0) -> float { return 0.0; }
+    def grow(self, by: int) {}
+}
+
+class Square(Shape) {
+    def area(readonly self, scale: float = 2.0) -> float { return scale; }
+    def grow(self, step: int) {}
+}
+
+def use(s: Shape, q: Square) {
+    s.grow(step: 1);
+    q.grow(by: 1);
+}
+
+def main() {
+    area(1, height: 2, height: 3);
+    area(1, 2, height: 3);
+    area(1, depth: 2, height: 3);
+    area(1, size: 2);
+    area(height: 2, 1);
+    area(height: 2);
+    area(1, 2, 3, 4);
+    f := area;
+    f(width: 1, height: 1, depth: 1);
+    f(1);
+    "abc".find(part: "b");
+    t: int[] = [];
+    t.push(value: 1);
+    io.print(int(value: 1.5));
+    def inner(x: int = 1) {}
+    bad_order(b: 2);
+}

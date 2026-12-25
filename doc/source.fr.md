@@ -29,13 +29,13 @@ Ayla   100 PV
 Bran   100 PV
 ```
 
-Cette documentation correspond à la **version 1.0.0** du langage. Elle a trois parties :
+Cette documentation correspond à la **version 1.1.0** du langage. Elle a trois parties :
 
 - **Le guide** : apprendre mfox chapitre par chapitre, avec des programmes complets. Commencez par [Installer et lancer](#getting-started).
 - **La référence** : les règles exactes du langage, pour vérifier un détail.
 - **La bibliothèque standard** : chaque module, chaque fonction.
 
-Chaque programme complet de cette documentation (ceux suivis d'une sortie) a été compilé et lancé avec mfox 1.0.0, et sa sortie est celle qui est affichée.
+Chaque programme complet de cette documentation (ceux suivis d'une sortie) a été compilé et lancé avec mfox 1.1.0, et sa sortie est celle qui est affichée.
 
 ## Les idées du langage
 
@@ -56,7 +56,7 @@ Il faut `clang` (version 17 ou plus récente) et `make`. Depuis le dépôt de mf
 cd compiler
 make            # construit le compilateur
 make install    # l'installe dans ~/.local, sans sudo
-mfox --version  # mfox 1.0.0
+mfox --version  # mfox 1.1.0
 ```
 
 `make install` met la commande `mfox` dans `~/.local/bin`, et sa bibliothèque dans `~/.local/lib/mfox`. Si `~/.local/bin` n'est pas dans votre `PATH`, ajoutez la ligne `export PATH="$HOME/.local/bin:$PATH"` à `~/.bashrc`. Pour désinstaller : `make uninstall`, depuis le même dossier.
@@ -390,7 +390,51 @@ Salut Ayla
 - Les paramètres s'écrivent `nom: type` et ne peuvent pas être réaffectés dans le corps.
 - Sans `-> T`, la fonction ne retourne rien (son type de retour est `Null`).
 - Tous les chemins d'une fonction qui retourne une valeur doivent finir par `return` : le compilateur le vérifie.
-- Il n'y a pas (encore) de paramètres par défaut ni de paramètres nommés.
+
+## Valeurs par défaut et arguments nommés
+
+```mfox run
+import io;
+import random;
+
+enum Align { Left, Right }
+
+def banner(text: str, width: int = 12, fill: char = '.', align: Align = Align.Left) -> str {
+    pad := str(fill) * (width - text.len);
+    return if (align == Align.Left) text + pad else pad + text;
+}
+
+def tagged(name: str, tags: str[] = []) -> str[] {
+    tags.push(name);                // [] est un tableau neuf à chaque appel
+    return tags;
+}
+
+def main() {
+    io.print(banner("menu"));
+    io.print(banner("menu", 8));
+    io.print(banner("menu", fill: '-', align: Align.Right));
+    io.print(tagged("a"));
+    io.print(tagged("b"));
+    roll := random.int_between(low: 1, high: 6);
+    io.print(roll >= 1 && roll <= 6);
+}
+```
+
+```out
+menu........
+menu....
+--------menu
+["a"]
+["b"]
+true
+```
+
+- Un paramètre qui a une valeur par défaut s'écrit `nom: type = valeur` ; ces paramètres viennent après les autres.
+- Une valeur par défaut est un littéral, une constante, une valeur d'énumération, `null`, `[]` ou `{}` : ni calcul, ni appel, ni autre paramètre. Pour une valeur calculée à l'appel, on prend un `T?` dont la valeur par défaut est `null`, et on la calcule dans le corps.
+- Elle est évaluée à chaque appel, dans le module de la fonction : `[]` est un tableau neuf à chaque fois, et une constante `static` de ce module convient même là où l'appelant ne la voit pas.
+- Les arguments nommés viennent après les positionnels, dans l'ordre des paramètres, chacun une fois ; un paramètre qui a une valeur par défaut peut être sauté. Un nom inconnu est une erreur, et la note donne les paramètres.
+- Un appel nommé suit les noms du type de la variable : sur un `Shape`, ceux de `Shape.area`, même si l'objet est un `Square`. Une redéfinition garde les valeurs par défaut de la méthode qu'elle redéfinit et ne les réécrit pas ; avec `--strict`, renommer un paramètre dans une redéfinition est signalé.
+- Un appel par une valeur de fonction ne prend ni nom ni valeur par défaut (un type de fonction ne nomme pas ses paramètres) ; une lambda ou une fonction imbriquée n'a pas de valeur par défaut. Les méthodes des types de base (`s.find`, `t.push`…) et les conversions (`int(…)`) prennent leurs arguments par position.
 
 ## Les fonctions sont des valeurs
 
@@ -986,7 +1030,7 @@ error: c is a readonly Compteur: ajouter is not a readonly method (mfox doc ref-
 - Le marqueur s'écrit dans **chaque** redéfinition et dans chaque classe qui implémente l'interface ; l'oublier est une erreur qui donne la ligne à écrire. Une redéfinition peut ajouter `readonly`, jamais l'enlever.
 - Un accesseur `readonly` qui rend une partie de l'objet la rend **avec les droits de l'appelant**, comme une case de tableau : modifiable sur un objet modifiable, une vue sur une vue. Une partie déclarée `readonly`, ou un paramètre en vue, se rend avec `-> readonly T`.
 - `__iter__` n'est pas marqué : un `for` sur la vue d'une classe `Iterable` est refusé ; exposez ses cases par une méthode `def items(readonly self) -> T[]`.
-- Les poignées (`Channel`, `Shared`, `Thread`, `io.Reader`, `io.Writer`, `net.Conn`, `net.Listener`) ne sont jamais des vues : ce qu'elles donnent est partagé.
+- Les poignées (`Channel`, `Shared`, `Thread`, `io.Reader`, `io.Writer`, `net.Conn`, `net.Listener`, `net.ConnReader`, `net.ConnWriter`) ne sont jamais des vues : ce qu'elles donnent est partagé.
 
 ## Les méthodes spéciales
 
@@ -1363,9 +1407,27 @@ Et si une fonction se met un jour à produire une nouvelle erreur, chaque appela
 
 ## Ignorer une erreur
 
-```mfox
-sauvegarder(partie);              // avertissement ; panique si l'appel échoue
-sauvegarder(partie) catch null;   // ignorée volontairement : ni avertissement, ni panique
+```mfox run
+import io;
+
+def sauvegarder(nom: str) -> Null! {
+    if (nom.len == 0) return Error("pas de nom");
+    io.print(f"{nom} sauvegardée");
+}
+
+def main() {
+    sauvegarder("partie");     // avertissement ; panique si l'appel échoue
+    sauvegarder("") catch null;   // ignorée volontairement : ni avertissement, ni panique
+}
+```
+
+```out
+partie sauvegardée
+warning: the result (Null!) is not used: if it is an error, the program will panic (mfox doc errors)
+ --> main.mfox:9:5
+  |
+9 |     sauvegarder("partie");     // avertissement ; panique si l'appel échoue
+  |     ^^^^^^^^^^^^^^^^^^^^^ handle it (try, catch, 'is Error') or ignore it deliberately: '… catch null;'
 ```
 
 Un résultat d'erreur ignoré ne passe jamais en silence : le compilateur avertit (refuse avec `--strict`), et si l'erreur arrive vraiment, le programme panique.
@@ -1396,11 +1458,18 @@ main.mfox:6:10: panic: unexpected error, caught by 'catch panic' (ParseError): "
 
 ## main peut retourner une erreur
 
-```mfox
+```mfox run
+// code: 1
+import io;
+
 def main() -> Null! {
     texte := try io.read_file("config.txt");
     io.print(texte);
 }
+```
+
+```out
+unhandled error (FileError): config.txt: file not found
 ```
 
 Une erreur non traitée dans `main` est affichée, et le programme se termine avec le code 1.
@@ -1561,15 +1630,26 @@ def main() {
 - `import geo.point as p;` choisit le préfixe ; `from geo.point import Point, distance2;` importe des noms sans préfixe.
 - Tout ce qui n'est pas `static` est public. `static` devant une déclaration de premier niveau la garde privée au fichier.
 - Les imports circulaires sont permis. Il n'y a pas d'`import *`.
-- Les modules de la bibliothèque standard (`io`, `os`, `math`, `time`, `random`, `json`, `thread`, `net`) s'importent de la même façon.
+- Les modules de la bibliothèque standard (`io`, `os`, `math`, `time`, `random`, `json`, `thread`, `net`, `testing`, `term`) s'importent de la même façon.
 - Un nom déclaré par le programme **masque** un nom du prélude dans son module : une `class Error` à vous est celle de votre module (`--strict` le signale). Ainsi, un nom ajouté au prélude dans une version suivante ne casse jamais un programme.
 - De même, un module du projet **masque** le module standard du même nom : avec un `json.mfox` dans le projet, `import json;` le prend (`--strict` le signale). Renommez le fichier pour garder le module standard.
 
 ## Les variables globales
 
-```mfox
+```mfox run
+import io;
+
 static parties: int = 0;                 // une globale privée au fichier
 const VERSION: str = "1.2";              // une constante
+
+def main() {
+    parties += 1;
+    io.print(f"version {VERSION}, {parties} partie");
+}
+```
+
+```out
+version 1.2, 1 partie
 ```
 
 - Une `const` est un type de base, une `str` ou une énumération. Pour un tableau ou un objet, on utilise une globale.
@@ -1694,7 +1774,7 @@ lue : b
 
 - Après une ligne mal encodée, la lecture reprend à la ligne suivante. Une **erreur de lecture** (un disque qui lâche) est donnée une fois, puis la boucle s'arrête.
 - `io.read_file` rend une `io.FileError` de sorte `InvalidUtf8`, dont le champ `line` donne la ligne.
-- Les octets ne sont jamais vérifiés : `io.read_bytes`, `io.write_bytes`, `r.read_bytes(max)`, `w.write_bytes(b)`. Pour passer des octets au texte : `str.from_bytes(b)`, qui vérifie.
+- Les octets ne sont jamais vérifiés : `io.read_bytes`, `io.write_bytes`, `r.read_bytes(limit)`, `w.write_bytes(data)`. Pour passer des octets au texte : `str.from_bytes(data)`, qui vérifie.
 - Sur le terminal, la boucle s'écrit `while (ligne := try io.read_line()) { … }`, dans une fonction qui rend `Null!`.
 
 ## Fichiers et dossiers
@@ -1900,7 +1980,7 @@ Une panique dans un fil **arrête tout le programme**, avec l'endroit où le fil
 prog.mfox:3:58: panic: index 5 out of bounds (length 2) (in the thread started at prog.mfox:3:10)
 ```
 
-Chaque fil a son propre générateur `random` : après `random.seed(n)`, le programme reste reproductible.
+Chaque fil a son propre générateur `random` : après `random.seed(value)`, le programme reste reproductible.
 
 @page from-python | Guide | Venir de Python
 
@@ -1919,7 +1999,7 @@ mfox ressemble à Python, mais quelques différences piègent au début.
 | `"a" + str(5)` ou `f"a{5}"` | les mêmes, mais `"a" + 5` est refusé | aucune conversion implicite |
 | `None` partout | `T?` explicite | le compilateur vérifie les `null` |
 | exceptions invisibles | `T!` dans le type | les erreurs possibles se voient et se vérifient |
-| `def f(x=1)` | pas encore | pas de paramètres par défaut |
+| `def f(x=1)`, `f(x=2)` | `def f(x: int = 1)`, `f(x: 2)` | une valeur par défaut est évaluée à chaque appel : `[]` est un tableau neuf à chaque fois |
 | `for c in s:` | `for (c in s.chars())` | caractères ou octets (`s.bytes()`) : toujours explicite |
 | `x += 1` / `i++` (C) | `x += 1` | pas de `++` |
 | `class A(B):` | `class A(B) { … }` | une seule classe parente |
@@ -1998,9 +2078,29 @@ Les suffixes se lisent de gauche à droite : `Joueur?[]` est un tableau dont les
 
 ## Alias de type
 
-```mfox
+```mfox run
+import io;
+
 type Transfo = (int) -> int;
 type Grille = int[][];
+
+def appliquer(f: Transfo, g: Grille) -> Grille {
+    sortie: Grille = [];
+    for (ligne in g) {
+        cases: int[] = [];
+        for (x in ligne) cases.push(f(x));
+        sortie.push(cases);
+    }
+    return sortie;
+}
+
+def main() {
+    io.print(appliquer(def(x) => x * 10, [[1, 2], [3]]));
+}
+```
+
+```out
+[[10, 20], [30]]
 ```
 
 Un alias est un **autre nom** pour le même type, pas un nouveau type : `Transfo` et `(int) -> int` sont interchangeables. Il sert à nommer un type long ou à dire son rôle.
@@ -2161,14 +2261,19 @@ Deux objets qui se référencent l'un l'autre (un parent et son enfant, une lamb
 
 `extern def` déclare une fonction C, que mfox appelle directement :
 
-```mfox
+```mfox run
 extern def puts(s: cstr) -> i32;
 extern def getenv as c_getenv(nom: cstr) -> cstr?;
 
 def main() {
     puts("depuis le C");
     home := c_getenv("HOME") ?? "?";
+    if (home.len == 0) puts("pas de dossier personnel");
 }
+```
+
+```out
+depuis le C
 ```
 
 - Les **types bruts** (`ptr`, `cstr`, `i8` à `i64`, `u8` à `u64`, `usize`, `f32`, `f64`) ne s'écrivent que dans les déclarations `extern`, sauf `ptr`, qui peut aussi être un champ ou une variable (pour garder une ressource C dans un objet).
@@ -2192,9 +2297,9 @@ Ces noms sont disponibles partout, sans import.
 | `ParseError` | erreur de `to_int`, `to_float`, `from_bytes` ; champ `text` |
 | `StrBuilder` | construire une chaîne morceau par morceau ([détails](#std-str)) |
 | `Equatable`, `Hashable`, `Printable`, `Comparable`, `Iterable[T]`, `Iterator[T]`, `Sendable` | interfaces standard ([détails](#interfaces), [Sendable](#threads)) |
-| `array.generate(n, f)` | tableau de `n` cases, la case `k` valant `f(k)` |
-| `str.from_bytes(b)` | chaîne faite d'octets UTF-8 (`str!`) |
-| `str.from_chars(cs)` | chaîne faite de caractères |
+| `array.generate(count, make)` | tableau de `count` cases, la case `k` valant `make(k)` |
+| `str.from_bytes(data)` | chaîne faite d'octets UTF-8 (`str!`) |
+| `str.from_chars(chars)` | chaîne faite de caractères |
 | `float.from_bits(n)` | flottant fait de ses 64 bits |
 
 Les méthodes des types de base sont décrites dans [str et StrBuilder](#std-str) et [Tableaux et dictionnaires](#std-collections).
@@ -2214,13 +2319,13 @@ Une `str` est du texte UTF-8 **immuable**. Les positions et les longueurs sont e
 | `s[a..b]`, `s[a..]`, `s[..b]` | tranche d'octets ; panique hors limites ou au milieu d'un caractère |
 | `a + b` | concaténation |
 | `s * n` | `s` répétée `n` fois |
-| `s.find(sub) -> int?` | position de la première occurrence |
-| `s.contains(sub) -> bool` | `sub` apparaît dans `s` |
-| `s.starts_with(p)`, `s.ends_with(p)` | `bool` |
+| `s.find(part) -> int?` | position de la première occurrence |
+| `s.contains(part) -> bool` | `part` apparaît dans `s` |
+| `s.starts_with(prefix)`, `s.ends_with(suffix)` | `bool` |
 | `s.trim()` | sans les espaces ASCII au début et à la fin |
 | `s.replace(ancien, nouveau)` | toutes les occurrences remplacées |
-| `s.split(sep) -> str[]` | `"a,b,,c".split(",")` donne `["a", "b", "", "c"]` |
-| `sep.join(t)` | `", ".join(["a", "b"])` donne `"a, b"` |
+| `s.split(separator) -> str[]` | `"a,b,,c".split(",")` donne `["a", "b", "", "c"]` |
+| `separator.join(parts)` | `", ".join(["a", "b"])` donne `"a, b"` |
 | `s.lines() -> str[]` | découpe sur `\n` et `\r\n` |
 | `s.lower()`, `s.upper()` | minuscules, majuscules, Unicode |
 | `s.to_int() -> int!`, `s.to_float() -> float!` | conversion ; `ParseError` si le texte ne convient pas |
@@ -2235,14 +2340,25 @@ Une `str` est du texte UTF-8 **immuable**. Les positions et les longueurs sont e
 
 ## StrBuilder
 
-```mfox
-b := StrBuilder();                     // ou StrBuilder.with_capacity(256)
-b.add("x = ");
-b.add(42);                             // tout ce que str(x) accepte
-b.add_line("");                        // add, puis un saut de ligne
-n := b.len;                            // en octets
-texte := str(b);                       // la chaîne construite ; b reste utilisable
-b.clear();                             // vide, en gardant la mémoire
+```mfox run
+import io;
+
+def main() {
+    b := StrBuilder();                     // ou StrBuilder.with_capacity(256)
+    b.add("x = ");
+    b.add(42);                             // tout ce que str(x) accepte
+    b.add_line("");                        // add, puis un saut de ligne
+    n := b.len;                            // en octets
+    texte := str(b);                       // la chaîne construite ; b reste utilisable
+    b.clear();                             // vide, en gardant la mémoire
+    io.write(texte);
+    io.print(f"{n} octets, puis {b.len}");
+}
+```
+
+```out
+x = 42
+7 octets, puis 0
 ```
 
 - Un `StrBuilder` est `Printable` : on le passe tel quel à `f"{b}"`, `autre.add(b)` ou `w.print(b)`.
@@ -2261,17 +2377,17 @@ b.clear();                             // vide, en gardant la mémoire
 | `t[a..b]`, `t[a..]`, `t[..b]` | tranche (une copie) |
 | `t.push(x)` | ajoute à la fin |
 | `t.pop() -> T` | retire et rend la dernière case ; panique si vide |
-| `t.insert(i, x)` | insère à la position `i` (de 0 à `len`) |
+| `t.insert(index, value)` | insère à la position `index` (de 0 à `len`) |
 | `t.remove(i) -> T` | retire la case `i` en gardant l'ordre |
 | `t.clear()` | vide le tableau |
-| `t.extend(u)` | ajoute les cases de `u` |
+| `t.extend(other)` | ajoute les cases de `other` |
 | `t.sort(moins)` | tri stable ; `moins(a, b)` dit si `a` passe avant `b` |
 | `t.sort()` | tri croissant, si `T` est `Comparable` |
 | `t.reverse()` | inverse l'ordre, sur place |
 | `t.contains(x) -> bool`, `t.find(x) -> int?` | recherche, avec le `==` des cases |
 | `t + u` | un nouveau tableau |
 | `[x] * n` | `n` copies de `x` |
-| `array.generate(n, f)` | la case `k` vaut `f(k)` |
+| `array.generate(count, make)` | la case `k` vaut `make(k)` |
 | `==`, `!=` | comparaison du contenu |
 
 ## Dictionnaires : {K: V}
@@ -2300,28 +2416,28 @@ Un littéral vide a besoin d'un type : `d: {str: int} = {};`.
 
 | Fonction | Rôle |
 |---|---|
-| `io.print(x)` | écrit `x` (tout ce que `str(x)` accepte, sauf un `T?` ou un `T!`) puis un saut de ligne sur la sortie standard |
-| `io.write(x)` | écrit `x` sans saut de ligne |
-| `io.eprint(x)` | écrit `x` sur la sortie d'erreur |
+| `io.print(value)` | écrit `value` (tout ce que `str(x)` accepte, sauf un `T?` ou un `T!`) puis un saut de ligne sur la sortie standard |
+| `io.write(value)` | écrit `value` sans saut de ligne |
+| `io.eprint(value)` | écrit `value` sur la sortie d'erreur |
 | `io.read_line() -> str?!` | une ligne de l'entrée standard, `null` à la fin ; une erreur si elle n'est pas de l'UTF-8 valide |
-| `io.read_file(chemin) -> str!` | tout le fichier, vérifié |
-| `io.read_bytes(chemin) -> byte[]!` | tous les octets, sans vérification |
-| `io.write_file(chemin, texte) -> Null!` | crée ou remplace le fichier |
-| `io.write_bytes(chemin, octets) -> Null!` | crée ou remplace, avec des octets |
-| `io.append_file(chemin, texte) -> Null!` | ajoute à la fin (crée si besoin) |
+| `io.read_file(path) -> str!` | tout le fichier, vérifié |
+| `io.read_bytes(path) -> byte[]!` | tous les octets, sans vérification |
+| `io.write_file(path, text) -> Null!` | crée ou remplace le fichier |
+| `io.write_bytes(path, data) -> Null!` | crée ou remplace, avec des octets |
+| `io.append_file(path, text) -> Null!` | ajoute à la fin (crée si besoin) |
 
 ## Fichiers ouverts : io.Reader et io.Writer
 
 | Fonction ou méthode | Rôle |
 |---|---|
-| `io.open_read(chemin) -> io.Reader!` | ouvre en lecture (un dossier est refusé) |
-| `io.open_write(chemin) -> io.Writer!` | crée ou vide le fichier |
-| `io.open_append(chemin) -> io.Writer!` | écrit à la fin (crée si besoin) |
+| `io.open_read(path) -> io.Reader!` | ouvre en lecture (un dossier est refusé) |
+| `io.open_write(path) -> io.Writer!` | crée ou vide le fichier |
+| `io.open_append(path) -> io.Writer!` | écrit à la fin (crée si besoin) |
 | `for (ligne in r)` | chaque ligne, sans son saut de ligne, comme un `str!` : une ligne mal encodée donne son erreur puis la boucle continue ; une erreur de lecture la donne une fois puis s'arrête |
 | `r.read_line() -> str?!` | une ligne, `null` à la fin |
 | `r.read_all() -> str!` | tout le reste |
-| `r.read_bytes(max) -> byte[]?!` | au plus `max` octets ; `null` à la fin |
-| `w.write_bytes(octets)` | écrit des octets tels quels |
+| `r.read_bytes(limit) -> byte[]?!` | au plus `limit` octets ; `null` à la fin |
+| `w.write_bytes(data)` | écrit des octets tels quels |
 | `w.write(x)`, `w.print(x)` | écrit `x` (tout ce que `str(x)` accepte), sans ou avec saut de ligne |
 | `w.flush() -> Null!` | vide le tampon ; rend la première erreur d'écriture |
 | `r.close()`, `w.close() -> Null!` | ferme ; rend la première erreur |
@@ -2346,19 +2462,19 @@ Un littéral vide a besoin d'un type : `d: {str: int} = {};`.
 
 | Fonction | Rôle |
 |---|---|
-| `os.exists(chemin) -> bool` | le fichier ou le dossier existe |
-| `os.is_dir(chemin)`, `os.is_file(chemin)` | `bool` |
-| `os.list_dir(chemin) -> str[]!` | les noms, triés (sans `.` ni `..`) |
-| `os.make_dir(chemin) -> Null!` | crée le dossier et ses parents ; rien si déjà là |
-| `os.remove(chemin) -> Null!` | supprime un fichier ou un dossier vide (`NotEmpty` sinon) |
-| `os.rename(de, vers) -> Null!` | renomme ou déplace ; **remplace** la destination |
+| `os.exists(path) -> bool` | le fichier ou le dossier existe |
+| `os.is_dir(path)`, `os.is_file(path)` | `bool` |
+| `os.list_dir(path) -> str[]!` | les noms, triés (sans `.` ni `..`) |
+| `os.make_dir(path) -> Null!` | crée le dossier et ses parents ; rien si déjà là |
+| `os.remove(path) -> Null!` | supprime un fichier ou un dossier vide (`NotEmpty` sinon) |
+| `os.rename(from, to) -> Null!` | renomme ou déplace ; **remplace** la destination |
 | `os.args() -> str[]` | arguments du programme (`[0]` : son nom) ; un octet invalide devient `'\u{fffd}'` |
-| `os.get_env(nom) -> str?` | variable d'environnement ; un octet invalide devient `'\u{fffd}'` |
-| `os.real_path(chemin) -> str!` | chemin absolu, sans `.`, `..` ni liens ; `FileError` s'il n'existe pas |
+| `os.get_env(name) -> str?` | variable d'environnement ; un octet invalide devient `'\u{fffd}'` |
+| `os.real_path(path) -> str!` | chemin absolu, sans `.`, `..` ni liens ; `FileError` s'il n'existe pas |
 | `os.temp_dir() -> str` | dossier temporaire |
 | `os.make_temp_dir() -> str!` | crée un dossier temporaire privé |
-| `os.run(argv) -> int!` | lance `argv[0]` (sans shell) et rend son code de sortie |
-| `os.run_as(programme, argv) -> int!` | idem, `argv[0]` devient le nom vu par le programme |
+| `os.run(command) -> int!` | lance `command[0]` (sans shell) et rend son code de sortie |
+| `os.run_as(program, command) -> int!` | idem, `command[0]` devient le nom vu par le programme |
 
 - **Enregistrer un fichier sans risque** : écrire `config.tmp`, puis `os.rename("config.tmp", "config")`. Si le programme s'arrête au milieu, l'ancien fichier reste intact.
 - `os.rename` vers un autre disque échoue (il ne copie pas).
@@ -2421,13 +2537,23 @@ true
 |---|---|
 | `time.now() -> float` | secondes depuis le 1er janvier 1970 |
 | `time.elapsed() -> float` | secondes depuis le démarrage du programme (horloge monotone) |
-| `time.sleep(secondes)` | attend ; 0 ou moins rend la main tout de suite |
+| `time.sleep(seconds)` | attend ; 0 ou moins rend la main tout de suite |
 
-```mfox
-debut := time.elapsed();
-travail();
-io.print(f"{time.elapsed() - debut:.3} s");
-time.sleep(0.5);
+```mfox check
+import io;
+import time;
+
+def travail() {
+    total := 0;
+    for (k := 0; k < 1000; k += 1) total += k;
+}
+
+def main() {
+    debut := time.elapsed();
+    travail();
+    io.print(f"{time.elapsed() - debut:.3} s");
+    time.sleep(0.5);
+}
 ```
 
 Les dates (calendrier, fuseaux horaires) viendront plus tard.
@@ -2440,12 +2566,12 @@ Les dates (calendrier, fuseaux horaires) viendront plus tard.
 
 | Fonction | Rôle |
 |---|---|
-| `random.int_between(a, b) -> int` | entier de `a` à `b`, **les deux compris** |
-| `random.float_between(a, b) -> float` | nombre de `a` à `b` (`b` jamais atteint) |
-| `random.chance(p) -> bool` | vrai avec la probabilité `p` (entre 0 et 1) |
-| `random.choice(t)` | un élément au hasard ; panique si `t` est vide |
-| `random.shuffle(t)` | mélange sur place |
-| `random.seed(n)` | rejoue exactement le même tirage |
+| `random.int_between(low, high) -> int` | entier de `low` à `high`, **les deux compris** |
+| `random.float_between(low, high) -> float` | nombre de `low` à `high` (`high` jamais atteint) |
+| `random.chance(probability) -> bool` | vrai avec cette probabilité (entre 0 et 1) |
+| `random.choice(items)` | un élément au hasard ; panique si `items` est vide |
+| `random.shuffle(items)` | mélange sur place |
+| `random.seed(value)` | rejoue exactement le même tirage |
 
 ```mfox run
 import io;
@@ -2467,7 +2593,7 @@ true
 true
 ```
 
-- **Promesse** : après `random.seed(n)`, les tirages sont les mêmes d'une version de mfox à l'autre. Un monde de jeu généré à partir d'une graine reste identique.
+- **Promesse** : après `random.seed(value)`, les tirages sont les mêmes d'une version de mfox à l'autre. Un monde de jeu généré à partir d'une graine reste identique.
 - Des bornes inversées ou une probabilité hors de [0, 1] paniquent : ce sont des bugs.
 - ⚠️ Ce générateur n'est **pas** fait pour la sécurité (mots de passe, jetons).
 
@@ -2475,7 +2601,7 @@ true
 
 # json
 
-`import json;` Lit un texte JSON en un arbre de valeurs, et l'écrit.
+`import json;` Lit un texte JSON en un arbre de valeurs, et l'écrit ; convertit les objets d'une classe `json.Serializable` en JSON et retour.
 
 ```mfox run
 import io;
@@ -2545,9 +2671,9 @@ refusé : duplicate key "a" (line 1, column 10)
 
 | Fonction | Rôle |
 |---|---|
-| `json.parse(texte) -> Json!` | une valeur, avec des blancs autour ; un BOM en tête est sauté |
-| `json.write(v) -> str` | forme compacte |
-| `json.pretty(v) -> str` | forme indentée de 2 espaces, clés dans leur ordre |
+| `json.parse(text) -> Json!` | une valeur, avec des blancs autour ; un BOM en tête est sauté |
+| `json.write(value) -> str` | forme compacte |
+| `json.pretty(value) -> str` | forme indentée de 2 espaces, clés dans leur ordre |
 
 `json.parse` refuse, avec une `json.JsonError` (sous-classe de `ParseError`, champs `line` et `column`, colonnes en caractères à partir de 1) :
 
@@ -2559,21 +2685,99 @@ refusé : duplicate key "a" (line 1, column 10)
 
 ⚠️ Un entier trop grand pour un `int` (`18446744073709551615`) devient un `JFloat`, donc arrondi.
 
+## Objets et JSON : json.Serializable
+
+Une classe qui implémente `json.Serializable` se convertit en JSON et revient, sans code à écrire : le compilateur écrit la conversion à partir des champs.
+
+```mfox run
+import io;
+import json;
+
+enum Camp { Rouge, Bleu }
+
+sealed class Objet(json.Serializable) {}
+class Epee(Objet) { degats: int = 3; }
+class Potion(Objet) { soin: int = 10; }
+
+class Heros(json.Serializable) {
+    nom: str;
+    niveau: int = 1;
+    camp: Camp = Camp.Rouge;
+    sac: Objet[] = [];
+    def __init__(self, nom: str) { self.nom = nom; }
+}
+
+def main() -> Null! {
+    h := Heros("Zoé");
+    h.sac = [Epee(), Potion()];
+    texte := json.pretty(json.encode(h));
+    io.print(texte);
+
+    lu := try json.decode[Heros](try json.parse(texte));
+    io.print(f"{lu.nom}, niveau {lu.niveau}, {lu.sac.len} objets");
+
+    r := json.decode[Heros](try json.parse("{\"nom\": \"Max\", \"niveau\": \"haut\"}"));
+    if (r is json.DecodeError) io.print(f"refusé en {r.path} : {r.message}");
+}
+```
+
+```out
+{
+  "nom": "Zoé",
+  "niveau": 1,
+  "camp": "Rouge",
+  "sac": [
+    {
+      "type": "Epee",
+      "degats": 3
+    },
+    {
+      "type": "Potion",
+      "soin": 10
+    }
+  ]
+}
+Zoé, niveau 1, 2 objets
+refusé en niveau : niveau: expected an int, found a string
+```
+
+| Fonction | Rôle |
+|---|---|
+| `json.encode(value) -> Json` | un objet, une clé par champ |
+| `json.decode[T](value) -> T!` | l'objet que `value` décrit ; erreur : `json.DecodeError` |
+
+- **Les champs** : tous, `_x` et `__x` compris, sous leur nom écrit. Sont convertis : `int`, `float`, `bool`, `str` ; `byte` en nombre ; `char` en chaîne d'un caractère ; une énumération par le **nom** de sa valeur ; `T?` (`null`) ; `T[]` ; `{str: V}` ; un tuple nommé (un objet) ; une autre classe `Serializable` ; un `json.Json`, **tel quel** (des données libres dans une sauvegarde). Une classe générique est vérifiée pour chacune de ses instances.
+- **Refusés à la compilation**, avec une note : une fonction, une interface, une classe qui n'est pas `Serializable`, `{int: V}` (les clés JSON sont des chaînes), une sous-classe de `json.Json` comme `JObj` (prendre `json.Json`).
+- **La lecture** n'appelle pas `__init__` : l'objet reçoit les valeurs par défaut de ses champs, puis celles du JSON. Un champ absent prend sa valeur par défaut ; s'il n'en a pas, c'est une erreur. Une clé que la classe n'a pas est une erreur. La `DecodeError` dit où, dans son champ `path` et au début de son message : `sac[1].soin: expected an int, found a string`.
+- **Classes scellées** : dans un champ dont le type est une classe scellée, l'objet reçoit la clé `"type"`, le nom de sa classe, qui choisit la classe à la lecture. Pour une classe non scellée, la valeur doit être exactement de cette classe : une sous-classe panique, avec le conseil de rendre la classe `sealed`.
+- **Un objet n'est écrit qu'une fois** : JSON n'a pas de références. Un cycle, ou le même objet atteint par deux chemins, panique : `json.encode: the same object is at unites[0].allie and unites[2].allie; JSON cannot keep sharing`. Pour partager un objet, on enregistre un identifiant (un nom, un numéro) et on refait le lien après la lecture.
+
 ## Les aides de lecture
 
 Elles rendent `null` quand la valeur n'est pas du genre demandé, ce qui permet de les enchaîner avec `?.` et de finir par `??` :
 
 | Méthode | Donne une valeur pour |
 |---|---|
-| `v.get(cle) -> Json?` | un `JObj` qui a cette clé |
-| `v.at(i) -> Json?` | un `JArr`, `i` dans les limites |
+| `v.get(key) -> Json?` | un `JObj` qui a cette clé |
+| `v.at(index) -> Json?` | un `JArr`, `index` dans les limites |
 | `v.as_str() -> str?` | un `JStr` |
 | `v.as_int() -> int?` | un `JInt` seulement : `8080.0` donne `null` (pas de troncature cachée) |
 | `v.as_float() -> float?` | un `JFloat` ou un `JInt` |
 | `v.as_bool() -> bool?` | un `JBool` |
 
-```mfox
-port := cfg.get("serveur")?.get("port")?.as_int() ?? 8080;
+```mfox run
+import io;
+import json;
+
+def main() -> Null! {
+    cfg := try json.parse("{\"serveur\": {\"hote\": \"localhost\"}}");
+    port := cfg.get("serveur")?.get("port")?.as_int() ?? 8080;
+    io.print(port);
+}
+```
+
+```out
+8080
 ```
 
 @page std-net | Bibliothèque standard | net
@@ -2627,8 +2831,8 @@ serveur arrêté
 
 | Fonction | Rôle |
 |---|---|
-| `net.connect(hote, port) -> net.Conn!` | se connecte à un nom ou une adresse IPv4 ou IPv6 : la première de ses adresses qui accepte, en 30 secondes au plus |
-| `net.listen(hote, port) -> net.Listener!` | écoute sur `hote` et `port` |
+| `net.connect(host, port) -> net.Conn!` | se connecte à un nom ou une adresse IPv4 ou IPv6 : la première de ses adresses qui accepte, en 30 secondes au plus |
+| `net.listen(host, port) -> net.Listener!` | écoute sur `host` et `port` |
 | `l.port() -> int` | le port écouté (celui choisi par le système pour le port `0`) |
 | `l.serve(def(c: net.Conn) { … })` | lance la lambda pour chaque connexion, chacune dans son fil ; rend la main quand le serveur est fermé et que toutes ses connexions sont finies |
 | `l.close()` | arrête le serveur : une nouvelle connexion est refusée tout de suite, celles qui sont ouvertes continuent |
@@ -2641,7 +2845,7 @@ L'hôte de `listen` s'écrit toujours en entier, pour qu'un serveur ne soit jama
 | `"0.0.0.0"` | tout le réseau, en IPv4 |
 | `"::"` | tout le réseau |
 
-La lambda de `serve` suit les règles de `thread.start` : chaque capture est `Sendable` et copiée **pour chaque connexion**, et une variable globale est refusée. Un `net.Listener` est `Sendable` : sa copie est le même serveur, ce qui permet de le fermer depuis un autre fil. Un `net.Conn` ne l'est pas : il reste dans son fil.
+La lambda de `serve` suit les règles de `thread.start` : chaque capture est `Sendable` et copiée **pour chaque connexion**, et une variable globale est refusée. Un `net.Listener` est `Sendable` : sa copie est le même serveur, ce qui permet de le fermer depuis un autre fil. Un `net.Conn` ne l'est pas : il reste dans son fil (pour y écrire depuis un autre fil : `c.split()`, plus bas).
 
 ## Lire et écrire
 
@@ -2652,17 +2856,75 @@ Un `net.Conn` se lit comme un `io.Reader` et s'écrit comme un `io.Writer` :
 | `for (ligne in c)` | ses lignes, jusqu'à ce que l'autre côté ferme, comme des `str!` (voir [Fichiers](#files)) |
 | `c.read_line() -> str?!` | une ligne, sans son `\n` (ni `\r\n`) ; `null` quand l'autre côté a fermé |
 | `c.read_all() -> str!` | tout le reste, jusqu'à la fermeture |
-| `c.read_bytes(max) -> byte[]?!` | au plus `max` octets, dès qu'il en arrive ; `null` à la fin |
+| `c.read_bytes(limit) -> byte[]?!` | au plus `limit` octets, dès qu'il en arrive ; `null` à la fin |
 | `c.write(x)`, `c.print(x)` | écrit `x` (avec un `\n` pour `print`) dans le tampon |
-| `c.write_bytes(octets)` | écrit des octets tels quels (un `readonly byte[]`) |
+| `c.write_bytes(data)` | écrit des octets tels quels (un `readonly byte[]`) |
 | `c.flush() -> Null!` | envoie le tampon |
-| `c.set_timeout(secondes)` | chaque lecture et chaque écriture attend au plus ce délai, puis échoue avec `timed out` ; `0` (le défaut) : aucune limite |
+| `c.set_timeout(seconds)` | chaque lecture et chaque écriture attend au plus ce délai, puis échoue avec `timed out` ; `0` (le défaut) : aucune limite |
 | `c.remote() -> str` | l'adresse de l'autre côté : `"1.2.3.4:5678"`, `"[::1]:5678"` |
 | `c.close() -> Null!` | envoie le tampon, ferme, et rend l'erreur gardée ; un deuxième `close` ne fait rien |
 
 - Le tampon d'écriture est envoyé **avant chaque lecture** : une question écrite puis une réponse lue marchent sans `flush`.
 - Le texte est en `str`, le binaire en `byte[]` : une `str` est toujours de l'UTF-8 valide, et une ligne mal encodée donne une erreur pour cette ligne (`1.2.3.4:5678: line 12: invalid UTF-8 at byte 5`), sans toucher à la connexion.
 - ⚠️ Il n'y a pas de délai par défaut. Un serveur devrait toujours appeler `c.set_timeout(…)` : sans lui, un client qui ne dit rien garde son fil pour toujours.
+
+## Envoyer à un client
+
+Le fil d'une connexion attend sur `for (ligne in c)` : seul, il ne peut pas envoyer un message que le client n'a pas demandé. `c.split()` coupe la connexion en deux : un `net.ConnReader`, qui reste dans le fil, et un `net.ConnWriter`, qui est `Sendable` et peut aller dans un autre fil (par un canal, ou dans un `Shared`). Ici, un autre fil envoie des nouvelles à un client qui n'écrit rien :
+
+```mfox run
+import io;
+import net;
+import thread;
+
+def client(server: net.Listener) -> Null! {
+    c := try net.connect("localhost", server.port());
+    for (line in c) io.print("client got: " + (try line));   // il n'écrit rien
+    try c.close();
+    server.close();
+}
+
+def main() {
+    server := net.listen("localhost", 0) catch panic;
+    writers := thread.Channel[net.ConnWriter](1);
+    pusher := thread.start(def() -> Null! {         // un autre fil écrit au client
+        if (w := writers.receive()) {
+            for (n in [1, 2, 3]) {
+                w.print(f"news {n}");
+                try w.flush();
+            }
+            try w.close();                          // le client lit la fin
+        }
+    });
+    t := thread.start(def() -> Null! { try client(server); });
+    server.serve(def(c: net.Conn) -> Null! {
+        c.set_timeout(10.0);
+        reader, writer := c.split();
+        writers.send(writer);                       // l'écrivain part dans un autre fil
+        for (line in reader) io.print("server read: " + (try line));   // le lecteur reste ici
+    });
+    pusher.join() catch panic;
+    t.join() catch panic;
+}
+```
+
+```out
+client got: news 1
+client got: news 2
+client got: news 3
+```
+
+| Méthode | Rôle |
+|---|---|
+| `c.split() -> (reader: net.ConnReader, writer: net.ConnWriter)` | envoie ce qui a été écrit sur `c`, puis donne ses deux moitiés ; `c` ne se lit et ne s'écrit ensuite que par elles (sinon une panique : `c.print: the connection to 1.2.3.4:5678 was split: write with its ConnWriter`) |
+| `r.read_line()`, `r.read_all()`, `r.read_bytes(limit)`, `for (ligne in r)`, `r.remote()` | comme sur le `net.Conn` |
+| `w.write(x)`, `w.print(x)`, `w.write_bytes(data)`, `w.flush() -> Null!`, `w.remote()` | comme sur le `net.Conn`, avec son propre tampon ; ses copies sont le même écrivain, et une écriture passe à la fois : un message n'est jamais coupé par celui d'un autre fil |
+| `w.close() -> Null!` | envoie le tampon et ferme le côté écriture seulement : le client lit la fin, et peut encore écrire au lecteur |
+
+- Le `net.Conn` reste le propriétaire de la connexion : `c.close()`, ou la fin de la lambda de `serve`, ferme les deux moitiés. `c.set_timeout(…)` vaut pour les deux.
+- Une fois la connexion fermée, les écritures de l'écrivain échouent : `w.flush()` rend `1.2.3.4:5678: the connection is closed`. Un serveur qui garde des écrivains retire celui dont le `flush` échoue.
+- Une erreur de l'écrivain jamais lue est écrite sur stderr pour une connexion de `serve` (`net: 1.2.3.4:5678: the connection is closed`), et panique pour une de `net.connect`, quand sa dernière copie est libérée.
+- Un `net.ConnReader` n'est pas `Sendable`, et aucune des deux moitiés ne se crée directement.
 
 ## Les erreurs
 
@@ -2688,6 +2950,83 @@ Les erreurs de `connect` et de `listen` sont des `Error` ordinaires : `localhost
 
 Prévu plus tard : UDP, les signaux (arrêter un serveur avec Ctrl+C proprement), des sortes d'erreur réseau à tester avec `is`, des limites pour un serveur (nombre de connexions).
 
+@page std-term | Bibliothèque standard | term
+
+# term
+
+Le terminal : le programme y est-il, sa taille, l'effacer et déplacer le curseur, les couleurs, et les touches une par une (flèches, Entrée…), pour des menus et de petits jeux. Un menu :
+
+```mfox check
+import io;
+import term;
+
+// Haut et Bas déplacent la sélection, Entrée choisit, Échap ou q quitte.
+def show(items: str[], at: int) {
+    term.clear();
+    io.print("Choose a drink (arrows, Enter; q to quit)");
+    for (i, item in items) {
+        if (i == at) io.print(term.colored("> " + item, term.Color.Green));
+        else io.print("  " + item);
+    }
+}
+
+def main() -> Null! {
+    if (!term.is_terminal()) {
+        io.eprint("menu: run it in a terminal");
+        return;
+    }
+    items := ["coffee", "tea", "water"];
+    at := 0;
+    while (true) {
+        show(items, at);
+        k := try term.read_key();
+        match (k.key) {
+            term.Key.Up => at = (at + items.len - 1) % items.len;
+            term.Key.Down => at = (at + 1) % items.len;
+            term.Key.Enter => {
+                io.print("you chose " + items[at]);
+                return;
+            }
+            term.Key.Escape => return;
+            else => {
+                if (k.character == 'q') return;
+            }
+        }
+    }
+}
+```
+
+| Fonction | Rôle |
+|---|---|
+| `term.is_terminal() -> bool` | `true` seulement quand l'entrée et la sortie sont toutes deux un terminal (pas un fichier, pas un tube) ; jamais d'erreur. `false` sous `mfox test` |
+| `term.size() -> (columns: int, rows: int)` | la taille du terminal |
+| `term.clear()` | efface l'écran et met le curseur en haut à gauche |
+| `term.move_to(column, row)` | met le curseur à cet endroit ; `(0, 0)` est le coin en haut à gauche, la dernière colonne est `columns - 1` |
+| `term.colored(text, color) -> str` | `text` dans la couleur, puis la couleur remise |
+| `term.read_key() -> term.KeyPress!` | attend une touche, sans écho et sans attendre Entrée |
+
+- **Hors d'un terminal.** `size()`, `clear()` et `move_to()` paniquent quand la sortie n'est pas un terminal : `term.clear: the output is not a terminal (check term.is_terminal())`. `read_key()` rend une erreur quand l'entrée n'est pas un terminal, et marche quand seule la sortie est redirigée. `colored()` donne toujours le texte avec ses codes : vérifiez `is_terminal()` avant de l'utiliser, pour qu'un fichier ou un tube reçoive du texte simple :
+
+  ```mfox run
+import io;
+import term;
+
+def main() {
+    if (term.is_terminal()) io.print(term.colored("in a terminal", term.Color.Green));
+    else io.print("not in a terminal: plain text");
+}
+  ```
+
+  ```out
+not in a terminal: plain text
+  ```
+
+- **Couleurs** : `term.Color` vaut `Black`, `Red`, `Green`, `Yellow`, `Blue`, `Magenta`, `Cyan`, `White`. C'est une énumération **ouverte** : un `match` sur elle demande un `else`.
+- **Touches** : un `term.KeyPress` a une `key` (un `term.Key`) et un `character` (un `char?`) : le caractère pour `Key.Char` (`'a'`, `'é'`), `null` pour les autres touches. `term.Key` vaut `Char`, `Up`, `Down`, `Left`, `Right`, `Enter`, `Escape`, `Backspace`, `Tab`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, et `Other` pour une touche que `read_key` ne nomme pas (F1, Inser, Ctrl ou Alt avec une lettre, une flèche avec Ctrl…). Elle est ouverte aussi : une version future pourra nommer des touches que `Other` donne aujourd'hui.
+- **Le terminal n'est jamais laissé cassé.** `read_key` met le terminal en mode brut le temps d'une lecture seulement, puis le remet comme il était. Il est remis aussi quand le programme s'arrête pendant la lecture : une panique (dans n'importe quel fil), Ctrl+C, `kill`. Ctrl+Z le remet pendant que le programme est arrêté. Ctrl+C arrête toujours le programme pendant une lecture.
+- Ce qui a été écrit sur la sortie est envoyé avant que `read_key` attende : une invite écrite avec `io.write` est affichée.
+- À la fin de l'entrée (le terminal fermé), `read_key` rend une erreur.
+
 @page tools | Outils | La commande mfox
 
 # La commande mfox
@@ -2697,6 +3036,7 @@ Prévu plus tard : UDP, les signaux (arrêter un serveur avec Ctrl+C proprement)
 | `mfox run f.mfox` | compile et lance (`-- a b` passe des arguments au programme) |
 | `mfox build f.mfox` | produit un exécutable (`-o nom` pour le nommer) |
 | `mfox check f.mfox` | vérifie sans rien produire |
+| `mfox test [dossier ou fichier]` | lance les tests des fichiers `_test.mfox` (voir [Tests](#testing)) |
 | `mfox doc [sujet]` | ouvre cette documentation : `mfox doc json`, `mfox doc threads`, `mfox doc catch panic` (recherche) ; `--list` donne les pages, `--url` affiche l'adresse ; `--lang fr` pour la version française |
 | `mfox --version` | la version |
 
@@ -2706,7 +3046,7 @@ Prévu plus tard : UDP, les signaux (arrêter un serveur avec Ctrl+C proprement)
 | `--root <dossier>` | racine du projet pour les imports |
 | `--emit-ll` | garde le code LLVM produit |
 | `--errors` (avec `check`) | la liste des erreurs possibles de chaque fonction |
-| `--json` (avec `check`) | diagnostics et listes d'erreurs en JSON Lines, pour les outils |
+| `--json` (avec `check` ou `test`) | diagnostics, listes d'erreurs et résultats des tests en JSON Lines, pour les outils |
 | `--allow-ignored-errors` | prototypage seulement : les erreurs ignorées ne paniquent plus |
 
 ## Variables d'environnement
@@ -2724,6 +3064,73 @@ Prévu plus tard : UDP, les signaux (arrêter un serveur avec Ctrl+C proprement)
 | ce que rend `main` | fin normale (0 sans valeur de retour) |
 | 1 | `main` a retourné une erreur non traitée |
 | 101 | panique |
+
+@page testing | Outils | Tests : mfox test
+
+# Tests : mfox test
+
+`mfox test` lance les tests d'un projet et montre chaque échec avec sa ligne. Un test vit dans un fichier dont le nom finit par `_test.mfox`, à côté du code qu'il teste :
+
+```mfox run
+// fichier: score.mfox
+def score(word: str) -> int { return word.len * 10; }
+def level() -> int { return 0; }
+```
+
+```mfox test
+// score_test.mfox
+import score;
+import testing;
+
+def test_two_letters() -> Null! {
+    try testing.equal(score.score("XX"), 20);
+}
+
+def test_level() -> Null! {
+    try testing.check(score.level() > 0, "the level starts above 0");
+}
+```
+
+```console
+$ mfox test
+FAIL score_test.mfox:10: test_level: the level starts above 0
+1 passed, 1 failed
+```
+
+## Écrire un test
+
+- Un test est une fonction `test_…` d'un fichier `_test.mfox`, sans paramètre, qui ne rend rien ou rend `Null!`. Les autres fonctions du fichier sont des aides. Un fichier de test n'a pas de `main`.
+- Un échec est une **erreur rendue par le test**. Le module `testing` donne deux vérifications, qui rendent une erreur quand elles échouent ; le test la laisse remonter avec `try` :
+
+  | Fonction | Échoue avec |
+  |---|---|
+  | `testing.equal(got, expected) -> Null!` | `expected 20, got 10` |
+  | `testing.check(condition, message) -> Null!` | le message |
+
+  `equal` prend deux valeurs du même type, comparables par `==` et affichables (`int`, `str`, énumérations, tableaux…). Un `float` n'est pas `Equatable` (NaN n'est égal à rien) : écrire `try testing.check(math.is_close(x, 0.3), "…")`.
+- La ligne montrée est celle du `try` du test qui a laissé remonter l'erreur, ou du `return` qui l'a rendue : `return Error("…")` marche aussi, de même que `try` sur toute fonction qui rend un `T!`.
+- Chaque test tourne dans **un processus à lui** : une panique n'arrête que ce test, et elle est montrée à l'endroit de la panique (`FAIL score.mfox:2: test_x: panic: index 5 out of bounds (length 2)`). Les tests ne partagent pas leur état : ce qu'un test change, le suivant ne le voit pas.
+- Arrêter `mfox test` (Ctrl-C, `kill`, un éditeur ou une CI qui l'annule) arrête aussi le test en cours : aucun processus de test ne reste.
+
+## Lancer les tests
+
+| Commande | Lance |
+|---|---|
+| `mfox test` | chaque fichier `_test.mfox` du dossier courant et de ses sous-dossiers (sauf les cachés) |
+| `mfox test game` | ceux du dossier `game` |
+| `mfox test score_test.mfox` | un seul fichier |
+
+Les imports d'un fichier de test sont cherchés à partir de son dossier, comme avec `mfox run` ; `--root <dossier>` choisit une autre racine. `--strict` change les avertissements en erreurs.
+
+La sortie donne une ligne `FAIL fichier:ligne: test_nom: message` par échec, puis les comptes. Code de sortie : **0** si tous les tests passent, **1** si l'un échoue, **2** si un fichier ne compile pas ou si la ligne de commande est fausse.
+
+Avec `--json`, chaque test donne une ligne JSON, et les erreurs de compilation sont données comme avec `mfox check --json` :
+
+```
+{"kind":"test","file":"score_test.mfox","line":10,"name":"test_level","status":"failed","message":"the level starts above 0"}
+```
+
+`status` vaut `"passed"` ou `"failed"` ; `line` est celle de l'échec, ou du test s'il a passé ; `message` vaut `null` s'il a passé.
 
 @page vscode | Outils | Extension VS Code
 
@@ -2746,12 +3153,15 @@ Le réglage `mfox.compiler.path` indique le compilateur (par défaut, `mfox` dan
 
 À partir de la 1.0, mfox suit une règle : **un programme qui compile avec une version 1.x compile avec toutes les versions 1.x suivantes, et garde le même sens.** Les changements se font par **ajouts**. Un changement qui casserait du code attend une version 2.0, annoncée.
 
+À partir de la 1.1, la promesse couvre aussi les noms des paramètres de la bibliothèque et la commande `mfox test` : ils sont marqués *à partir de la 1.1* ci-dessous.
+
 ## Ce qui est promis
 
 - **Votre code.** Un programme accepté par la 1.0 compile avec toute version 1.x et fait la même chose. Deux exceptions, chacune annoncée dans le journal des versions : un **trou de sûreté** corrigé (du code que le langage refuse, mais que le compilateur acceptait par erreur), et les **nouveaux avertissements** (un programme compilé avec `--strict` peut cesser de compiler : `--strict` n'est pas couvert par la promesse).
-- **Le comportement que le langage fixe** : le texte de `str(x)` pour les nombres et les conteneurs, l'ordre d'insertion des dictionnaires, les tirages de `random` après `random.seed(n)`, le code de sortie **101** d'une panique et sa forme `fichier:ligne:colonne: panic: …`, et les règles de l'UTF-8 (une `str` est toujours de l'UTF-8 valide, un texte lu mal encodé est une erreur avec sa ligne, une tranche qui coupe un caractère panique).
-- **La bibliothèque standard** : ses noms et ses signatures sont figés ; une version peut en **ajouter**. Un nom de votre programme masque un nom du prélude, et un module de votre projet masque le module standard du même nom : un nom ou un module ajouté à la bibliothèque ne heurte donc jamais votre code. Les interfaces standard (`Printable`, `Iterable`…) ne gagnent que des noms en `__x__` : elles ne heurtent jamais vos méthodes. Une `open enum` comme `io.FileProblem` peut gagner des valeurs : un `match` sur elle a toujours un `else`.
-- **La ligne de commande** : `build`, `run`, `check`, `doc` et leurs options (voir [La commande mfox](#tools)). Des commandes et des options peuvent s'ajouter.
+- **Le comportement que le langage fixe** : le texte de `str(x)` pour les nombres et les conteneurs, l'ordre d'insertion des dictionnaires, les tirages de `random` après `random.seed(value)`, le code de sortie **101** d'une panique et sa forme `fichier:ligne:colonne: panic: …`, et les règles de l'UTF-8 (une `str` est toujours de l'UTF-8 valide, un texte lu mal encodé est une erreur avec sa ligne, une tranche qui coupe un caractère panique).
+- **La bibliothèque standard** : ses noms et ses signatures sont figés ; une version peut en **ajouter**. *À partir de la 1.1*, les noms de ses paramètres sont figés aussi, puisqu'un appel nommé les utilise (`random.int_between(low: 1, high: 6)`). Un nom de votre programme masque un nom du prélude, et un module de votre projet masque le module standard du même nom : un nom ou un module ajouté à la bibliothèque ne heurte donc jamais votre code. Les interfaces standard (`Printable`, `Iterable`…) ne gagnent que des noms en `__x__` : elles ne heurtent jamais vos méthodes. Une `open enum` comme `io.FileProblem` peut gagner des valeurs : un `match` sur elle a toujours un `else`.
+- **La ligne de commande** : `build`, `run`, `check`, `doc`, *à partir de la 1.1* `test`, et leurs options (voir [La commande mfox](#tools)). Des commandes et des options peuvent s'ajouter.
+- **La sortie de `mfox test`** (*à partir de la 1.1*), sur laquelle comptent les scripts et les CI : une ligne `FAIL fichier:ligne: nom: message` par échec, puis `N passed, M failed` ; avec `--json`, une ligne par test avec les clés `kind` (`"test"`), `file`, `line`, `name`, `status` (`"passed"` ou `"failed"`) et `message` (`null` s'il a réussi), comme dans [Tests](#testing) ; les codes de sortie **0** (tous les tests passent), **1** (un test échoue) et **2** (un fichier ne compile pas, ou la ligne de commande est fausse). Les lignes `--json` ne font que s'enrichir, comme celles de `check --json`.
 - **Le format de `check --json`** : ses sortes, ses clés, leurs types et leur sens. Il ne fait que s'enrichir : un outil ignore ce qu'il ne connaît pas. La clé `"doc"` donne la page de cette documentation, avec des identifiants stables.
 - **Les erreurs restent des erreurs.** Du code refusé peut devenir accepté plus tard, jamais l'inverse.
 
@@ -2775,10 +3185,11 @@ Le réglage `mfox.compiler.path` indique le compilateur (par défaut, `mfox` dan
 
 # Versions
 
-mfox suit la numérotation `MAJEUR.MINEUR.CORRECTIF` : **mineur** pour des fonctionnalités nouvelles, **correctif** pour des corrections seulement, **majeur** pour un changement qui pourrait casser du code. `-rcN` marque une version candidate. Le code écrit pour la `1.0` compile encore avec toutes les versions `1.x` suivantes (voir [Ce que la 1.0 promet](#stability)). Le détail de chaque version est dans le fichier `CHANGELOG.md` du dépôt.
+mfox suit la numérotation `MAJEUR.MINEUR.CORRECTIF` : **mineur** pour des fonctionnalités nouvelles, **correctif** pour des corrections seulement, **majeur** pour un changement qui pourrait casser du code. `-rc.N` marque une version candidate. Le code écrit pour la `1.0` compile encore avec toutes les versions `1.x` suivantes (voir [Ce que la 1.0 promet](#stability)). Le détail de chaque version est dans le fichier `CHANGELOG.md` du dépôt.
 
 | Version | Principaux ajouts |
 |---|---|
+| **1.1.0** | valeurs par défaut et arguments nommés, `mfox test` et le module `testing`, conversion JSON des objets (`json.Serializable`), `c.split()` sur une connexion, le module `term` |
 | **1.0.0** | **première version stable** |
 
-Prévu plus tard (à décider) : une connexion séparée en lecteur et écrivain, pour les serveurs qui poussent des messages, des générateurs (`yield`), des paramètres par défaut, des dates, UDP, un gestionnaire de paquets.
+Prévu plus tard (à décider) : `mfox fmt`, des générateurs (`yield`), des dates, UDP, un gestionnaire de paquets.

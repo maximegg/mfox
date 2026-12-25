@@ -2150,7 +2150,7 @@ class Gen {
         return r;
     }
 
-    // array.generate(n, f): n cells, cell k being f(k), from 0 upwards (§4.2). Owned.
+    // array.generate(count, make): count cells, cell k being make(k), from 0 upwards (§4.2). Owned.
     def generate(self, e: CallExpr) -> str {
         at := own_type(e, self.ty);
         elem := elem_of(at, self.ty);
@@ -3512,6 +3512,15 @@ class Gen {
         return fn.ret;
     }
 
+    // In a test (mfox test, §16.5), each try and each return tells the runtime its place: when the
+    // test returns an error, its failure is shown at the last one, the try that let the error go up
+    // or the return that gave it.
+    def test_site(self, at: int) {
+        if (f := self.fn) {
+            if (f.is_test) self.ins("call void @mfox_test_site(" + self.place(at) + ")");
+        }
+    }
+
     // try x: the value of x; if x holds an error, it is returned to the caller, after releasing the
     // values in flight and the local variables (§11.2).
     def try_expr(self, x: Expr) -> str {
@@ -3527,6 +3536,7 @@ class Gen {
         // the error being returned is known to the runtime during the releases: a Thread freed
         // there whose error was never read names it in its panic (§13.5)
         self.ins("call void @mfox_returning_error(" + self.place(x.start) + ", ptr " + err + ")");
+        self.test_site(x.start);
         for (k := self.in_flight.len; k > 0; k -= 1) self.release_t(self.in_flight[k - 1].t, self.in_flight[k - 1].v);
         self.release_since(0);
         self.ins("call void @mfox_returning_error(ptr null, i64 0, i64 0, ptr null)");
@@ -3827,6 +3837,15 @@ class Gen {
 
     def call(self, e: CallExpr) -> str {
         c := e.callee;
+        if (e.raw_new) {                // __json_new__() in a generated method: no __init__ (§13.4)
+            if (k := type_of(e, self.ty).cls) {
+                o := self.tmp();
+                self.ins(o + " = call ptr @mfox_alloc(i64 ptrtoint (ptr getelementptr (" + class_name(k, "type") + ", ptr null, i32 1) to i64), ptr "
+                         + class_name(k, "class") + ")");
+                self.ins("call void " + class_name(k, "defaults") + "(ptr " + o + ")");
+                return o;        // owned
+            }
+        }
         if (c is MemberExpr && c.safe) return self.safe(e, c);
         fn := fn_of(e);
         kc := kind_of(c);
@@ -3838,6 +3857,15 @@ class Gen {
         }
         if (fn != null && fn.indirect) return self.value_call(e, c);
         if (fn != null && types.math_decree(fn) != "") return self.math_call(e, types.math_decree(fn));
+        if (fn != null && types.json_decree(fn)) {      // json.address(o): the address of the object (§13.4)
+            x := e.args[0];
+            a := self.borrow(x);
+            object := self.part(type_of(x, self.ty), a.v, 0);
+            r := self.tmp();
+            self.ins(r + " = ptrtoint ptr " + object + " to i64");
+            self.give_back(a);
+            return r;
+        }
         if (fn != null && types.is_thread_start(fn)) return self.thread_start(e, fn);
         if (kc == Kind.Member && c is MemberExpr) return self.method(e, c);
         s := sym_of(c);
@@ -4959,6 +4987,7 @@ class Gen {
                 self.truncate_live(mark);
             }
             is ReturnStmt => {
+                self.test_site(i.start);
                 if (value := i.value) {
                     v := self.expr(value);        // owned: goes to the caller
                     self.release_since(0);
@@ -5792,6 +5821,10 @@ class Gen {
             core := self.core_of("%o", k);
             self.ins("call void @mfox_net_listener_share(ptr " + core + ")");
             self.ins("ret ptr " + self.thread_object(k, core));
+        } else if (types.net_class(k) == 4) {         // a net.ConnWriter: the same writer (§13.6)
+            core := self.core_of("%o", k);
+            self.ins("call void @mfox_net_writer_share(ptr " + core + ")");
+            self.ins("ret ptr " + self.thread_object(k, core));
         } else {
             seen := self.tmp();
             hit := self.tmp();
@@ -5845,11 +5878,13 @@ class Gen {
             else if (types.thread_class(k) == 3) functions.push("  call void @mfox_shared_drop(ptr %core)\n");
             else functions.push("  call void @mfox_thread_drop(ptr %core)\n");
         }
-        if (types.net_class(k) != 0) {          // net.Conn, net.Listener: the C part (§13.6)
+        nk := types.net_class(k);
+        if (nk != 0 && nk != 3) {               // net.Conn, net.Listener, net.ConnWriter: the C part (§13.6)
             functions.push("  %core.p = getelementptr inbounds " + type + ", ptr %o, i32 0, i32 2\n");
             functions.push("  %core = load ptr, ptr %core.p\n");
-            if (types.net_class(k) == 1) functions.push("  call void @mfox_net_conn_drop(ptr %core)\n");
-            else functions.push("  call void @mfox_net_listener_drop(ptr %core)\n");
+            if (nk == 1) functions.push("  call void @mfox_net_conn_drop(ptr %core)\n");
+            else if (nk == 2) functions.push("  call void @mfox_net_listener_drop(ptr %core)\n");
+            else functions.push("  call void @mfox_net_writer_drop(ptr %core)\n");
         }
         if (types.file_class(k) != 0) {         // io.Reader, io.Writer: closed first (§13.3)
             for (j, field in k.fields) {
@@ -6018,6 +6053,11 @@ const PRELUDE_DECLS: str = "declare void @mfox_panic(ptr, i64, i64, ptr) noretur
     + "declare void @mfox_panic_ignored_error(ptr, i64, i64, ptr) noreturn cold\n"
     + "declare void @mfox_panic_caught_error(ptr, i64, i64, ptr) noreturn cold\n"
     + "declare void @mfox_returning_error(ptr, i64, i64, ptr)\n"
+    + "declare void @mfox_test_site(ptr, i64, i64)\n"
+    + "declare void @mfox_test_begin()\n"
+    + "declare zeroext i1 @mfox_test_start(ptr, ptr, i64, i64)\n"
+    + "declare void @mfox_test_end(ptr)\n"
+    + "declare i32 @mfox_test_finish()\n"
     + "declare void @mfox_main_error(ptr)\n"
     + "declare ptr @mfox_str_from_cstr_or_null(ptr)\n"
     + "declare void @mfox_set_args(i32, ptr)\n"
@@ -6054,6 +6094,8 @@ const PRELUDE_DECLS: str = "declare void @mfox_panic(ptr, i64, i64, ptr) noretur
     + "declare void @mfox_net_conn_drop(ptr)\n"
     + "declare void @mfox_net_listener_drop(ptr)\n"
     + "declare void @mfox_net_listener_share(ptr)\n"
+    + "declare void @mfox_net_writer_drop(ptr)\n"
+    + "declare void @mfox_net_writer_share(ptr)\n"
     + "declare void @mfox_net_serve(ptr, ptr, ptr, ptr, ptr, ptr, i64, i64)\n"
     + "declare ptr @mfox_net_accept(ptr)\n"
     + "declare void @mfox_net_served(ptr, ptr)\n"
@@ -6122,6 +6164,31 @@ def generate_ll(prog: Program, version: str) -> str {
             }
             else => functions.push("  call void " + name + "()\n  ret i32 0\n}\n");
         }
+    }
+
+    // mfox test (§16.5): main runs each test in a process of its own; the parent counts.
+    if (prog.tests.len > 0) {
+        g.enter_module(main_module);
+        b: str[] = [];
+        b.push("define i32 @main(i32 %argc, ptr %argv) {\nentry:\n  call void @mfox_set_args(i32 %argc, ptr %argv)\n  call void @.globals()\n");
+        b.push("  call void @mfox_test_begin()\n  br label %test.0\n");
+        for (k, t in prog.tests) {
+            n := str(k);
+            label := g.cstring_const(t.f.name.text);
+            b.push("test." + n + ":\n  %child." + n + " = call i1 @mfox_test_start(ptr " + label + ", " + g.place(t.f.name.offset)
+                   + ")\n  br i1 %child." + n + ", label %run." + n + ", label %test." + str(k + 1) + "\n");
+            b.push("run." + n + ":\n");
+            r := t.ret;
+            if (r.kind == TypeKind.Result) {
+                lr := ll_type(r);
+                b.push("  %r." + n + " = call " + lr + " " + function_name(t) + "()\n  %e." + n + " = extractvalue " + lr + " %r." + n + ", 0\n"
+                       + "  call void @mfox_test_end(ptr %e." + n + ")\n  unreachable\n");
+            } else {
+                b.push("  call void " + function_name(t) + "()\n  call void @mfox_test_end(ptr null)\n  unreachable\n");
+            }
+        }
+        b.push("test." + str(prog.tests.len) + ":\n  %code = call i32 @mfox_test_finish()\n  ret i32 %code\n}\n");
+        functions.push("".join(b));
     }
 
     for (s in prog.globals) {

@@ -1,5 +1,7 @@
 // mfox standard library: the json module (§13.4). A JSON text (RFC 8259) is read into a
 // tree of Json values, examined with match … is or with the reading helpers, and written back.
+// The objects of a json.Serializable class convert to Json and back (json.encode, json.decode),
+// through methods that the compiler writes for the class (src/serial.mfox).
 //
 //     cfg := try json.parse(io.read_file("config.json"));
 //     port := cfg.get("server")?.get("port")?.as_int() ?? 8080;
@@ -38,8 +40,8 @@ sealed class Json(Printable, Equatable, Sendable) {
 
     // The value of `key`, for an object.
     def get(readonly self, key: str) -> Json? { return null; }
-    // The cell i (from 0), for an array.
-    def at(readonly self, i: int) -> Json? { return null; }
+    // The cell at index (from 0), for an array.
+    def at(readonly self, index: int) -> Json? { return null; }
     def as_str(readonly self) -> str? { return null; }
     // For a JInt only: a JFloat, even 8080.0, gives null.
     def as_int(readonly self) -> int? { return null; }
@@ -80,9 +82,9 @@ class JStr(Json) {
 class JArr(Json) {
     items: Json[];
     def __init__(self, items: Json[]) { self.items = items; }
-    def at(readonly self, i: int) -> Json? {
-        if (i < 0 || i >= self.items.len) return null;
-        return self.items[i];
+    def at(readonly self, index: int) -> Json? {
+        if (index < 0 || index >= self.items.len) return null;
+        return self.items[index];
     }
 }
 
@@ -104,18 +106,281 @@ def parse(text: str) -> Json! {
     return v;
 }
 
-// The compact text of v: no blanks.
-def write(v: readonly Json) -> str {
+// The compact text of value: no blanks.
+def write(value: readonly Json) -> str {
     b := StrBuilder();
-    put(b, v, 0, false);
+    put(b, value, 0, false);
     return str(b);
 }
 
-// The text of v indented by 2 spaces, one value per line; an empty array or object stays [] or {}.
-def pretty(v: readonly Json) -> str {
+// The text of value indented by 2 spaces, one value per line; an empty array or object stays [] or {}.
+def pretty(value: readonly Json) -> str {
     b := StrBuilder();
-    put(b, v, 0, true);
+    put(b, value, 0, true);
     return str(b);
+}
+
+// ---------- Objects and JSON (json.Serializable)
+
+// A class whose objects json.encode writes as JSON objects, and json.decode reads back. The compiler
+// writes the conversion of each such class, from its fields (all of them, under their written
+// names): int, float, bool, str, byte (a number), char (a one-character string), an enumeration
+// (the name of its value), T?, T[], {str: V}, a named tuple (an object), another Serializable class,
+// a Json (as it is).
+// A field of a sealed class gets the key "type": the name of the class of its value.
+// FROZEN (§11.1): a later version adds no method to it.
+interface Serializable {}
+
+// A JSON value that json.decode cannot turn into the type asked for. `path` says where:
+// "players[2].score", or "value" for the value itself; the message starts with it.
+// FROZEN (§11.1): a program may inherit from it, so its fields and methods never change; a later
+// version only adds __x__ names.
+class DecodeError(Error) {
+    path: str;
+    def __init__(self, message: str, path: str) {
+        super.__init__(message);
+        self.path = path;
+    }
+}
+
+// The JSON value of value: an object, with a key for each field. Panics if value holds an object twice (a
+// cycle, or an object reached by two paths: JSON cannot keep sharing), if a field holds an object
+// of a subclass of its class that is not sealed, or on NaN or an infinity (as json.write).
+def encode[T: Serializable](value: readonly T) -> Json {
+    e := Encoder();
+    j := T.__json_put__(value, e);
+    if (p := e.problem) panic("json.encode: " + p);
+    return j;
+}
+
+// The value of type T that value describes, as json.encode writes it. A field missing from it takes its
+// default value; without one, it is an error, as is a key that T does not have, or a value of the
+// wrong kind: a DecodeError.
+def decode[T: Serializable](value: readonly Json) -> T! {
+    d := Decoder();
+    return try T.__json_decode__(value, d);
+}
+
+// The address of an object, which tells it apart while json.encode walks the values (by decree:
+// the compiler gives the address itself).
+static def address(o: readonly Serializable) -> int { return 0; }
+
+// A copy of j, for a field of type Json, kept as it is by json.encode and json.decode.
+static def copy_of(j: readonly Json) -> Json {
+    match (j) {
+        is JNull => return JNull();
+        is JBool => return JBool(j.value);
+        is JInt => return JInt(j.value);
+        is JFloat => return JFloat(j.value);
+        is JStr => return JStr(j.value);
+        is JArr => {
+            items: Json[] = [];
+            for (x in j.items) items.push(copy_of(x));
+            return JArr(items);
+        }
+        is JObj => {
+            fields: {str: Json} = {};
+            for (k, x in j.fields) fields[k] = copy_of(x);
+            return JObj(fields);
+        }
+    }
+}
+
+// The path of the value being converted: "players[2].score", "value" for the value itself.
+static def path_of(parts: readonly str[]) -> str {
+    if (parts.len == 0) return "value";
+    return "".join(parts);
+}
+
+static def field_part(parts: readonly str[], name: str) -> str {
+    if (parts.len == 0) return name;
+    return "." + name;
+}
+
+// What a JSON value is, for the messages: "an int", "a string"…
+static def kind_of(j: readonly Json) -> str {
+    match (j) {
+        is JNull => return "null";
+        is JBool => return "a bool";
+        is JInt => return "an int";
+        is JFloat => return "a float";
+        is JStr => return "a string";
+        is JArr => return "an array";
+        is JObj => return "an object";
+    }
+}
+
+// The state of json.encode, for the methods that the compiler writes: the path, the objects met.
+static class Encoder {
+    parts: str[] = [];
+    open: {int: str} = {};      // the objects being written: address -> path (a cycle)
+    seen: {int: str} = {};      // the objects already written: address -> path (an object shared)
+    problem: str? = null;       // the first one: json.encode panics with it
+    result: Json = JNull();     // the object written by the last __json_encode__
+
+    def give(self, j: Json) { self.result = j; }
+    def take(self) -> Json {
+        j := self.result;
+        self.result = JNull();
+        return j;
+    }
+
+    def field(self, name: str) { self.parts.push(field_part(self.parts, name)); }
+    def index(self, k: int) { self.parts.push("[" + str(k) + "]"); }
+    def key(self, k: str) { self.parts.push("[" + quoted(k) + "]"); }
+    def leave(self) { self.parts.pop(); }
+
+    // The start of object o: false if it cannot be written, because it is being written (a cycle)
+    // or was already (an object shared), or after a problem.
+    def enter(self, o: readonly Serializable) -> bool {
+        if (self.problem != null) return false;
+        a := address(o);
+        here := path_of(self.parts);
+        if (p := self.open.get(a)) {
+            self.problem = "a cycle: the object at " + p + " is again at " + here + "; JSON cannot hold a cycle";
+            return false;
+        }
+        if (p := self.seen.get(a)) {
+            self.problem = "the same object is at " + p + " and " + here + "; JSON cannot keep sharing";
+            return false;
+        }
+        self.open[a] = here;
+        self.seen[a] = here;
+        return true;
+    }
+
+    def exit(self, o: readonly Serializable) { self.open.remove(address(o)); }
+
+    // An object of a subclass of `expected`, which is not sealed.
+    def subclass(self, found: str, expected: str) -> Json {
+        if (self.problem == null)
+            self.problem = path_of(self.parts) + " holds a " + found + ", a subclass of " + expected
+                           + ": make " + expected + " sealed to save its subclasses";
+        return JNull();
+    }
+
+    // An object below the sealed class `expected`, but not through sealed classes only.
+    def not_below(self, found: str, expected: str) -> Json {
+        if (self.problem == null)
+            self.problem = path_of(self.parts) + " holds a " + found + ": below the sealed class " + expected
+                           + ", only its direct subclasses are saved (and theirs, for a sealed one)";
+        return JNull();
+    }
+}
+
+// The state of json.decode, for the methods that the compiler writes: the path, and the reading of
+// each kind of value.
+static class Decoder {
+    parts: str[] = [];
+
+    def field(self, name: str) { self.parts.push(field_part(self.parts, name)); }
+    def index(self, k: int) { self.parts.push("[" + str(k) + "]"); }
+    def key(self, k: str) { self.parts.push("[" + quoted(k) + "]"); }
+    def leave(self) { self.parts.pop(); }
+
+    def fail(readonly self, message: str) -> DecodeError {
+        p := path_of(self.parts);
+        return DecodeError(p + ": " + message, p);
+    }
+
+    def expected(readonly self, j: readonly Json, what: str) -> DecodeError {
+        return self.fail("expected " + what + ", found " + kind_of(j));
+    }
+
+    def an_int(readonly self, j: readonly Json) -> int! {
+        if (j is JInt) return j.value;
+        return self.expected(j, "an int");
+    }
+
+    def a_float(readonly self, j: readonly Json) -> float! {
+        if (j is JFloat) return j.value;
+        if (j is JInt) return float(j.value);
+        return self.expected(j, "a number");
+    }
+
+    def a_bool(readonly self, j: readonly Json) -> bool! {
+        if (j is JBool) return j.value;
+        return self.expected(j, "a bool");
+    }
+
+    def a_str(readonly self, j: readonly Json) -> str! {
+        if (j is JStr) return j.value;
+        return self.expected(j, "a string");
+    }
+
+    def a_byte(readonly self, j: readonly Json) -> byte! {
+        if (j is JInt) {
+            if (j.value >= 0 && j.value <= 255) return byte(j.value);
+            return self.fail("expected a byte (0 to 255), found " + str(j.value));
+        }
+        return self.expected(j, "a byte (0 to 255)");
+    }
+
+    def a_char(readonly self, j: readonly Json) -> char! {
+        if (j is JStr) {
+            c := j.value.chars();
+            if (c.len == 1) return c[0];
+            return self.fail("expected a one-character string, found " + quoted(j.value));
+        }
+        return self.expected(j, "a one-character string");
+    }
+
+    // The name of a value of an enumeration; `names`: "Red or Green", "one of Red, Green or Blue".
+    def name(readonly self, j: readonly Json, names: str) -> str! {
+        if (j is JStr) return j.value;
+        return self.expected(j, names);
+    }
+
+    def not_one_of(readonly self, found: str, names: str) -> DecodeError {
+        return self.fail("expected " + names + ", found " + quoted(found));
+    }
+
+    def array(readonly self, j: readonly Json) -> readonly Json[]! {
+        if (j is JArr) return j.items;
+        return self.expected(j, "an array");
+    }
+
+    def object(readonly self, j: readonly Json) -> readonly {str: Json}! {
+        if (j is JObj) return j.fields;
+        return self.expected(j, "an object");
+    }
+
+    // No key but those of `names` ("type" too, for a class below a sealed one).
+    def only(self, o: readonly {str: Json}, names: readonly str[], tagged: bool) -> Null! {
+        for (k in o) {
+            if (names.contains(k) || (tagged && k == "type")) continue;
+            self.field(k);
+            return self.fail("unknown field (expected " + names_text(names) + ")");
+        }
+    }
+
+    def missing(self, name: str) -> DecodeError {
+        self.field(name);
+        return self.fail("missing field");
+    }
+
+    // The class of an object below a sealed class: its key "type"; `names`: "Circle or Square".
+    def tag(self, j: readonly Json, names: str) -> str! {
+        o := try self.object(j);
+        t := o.get("type");
+        if (t == null) return self.fail("missing \"type\" (" + names + ")");
+        self.field("type");
+        n := try self.name(t, names);
+        self.leave();
+        return n;
+    }
+
+    def unknown_class(self, found: str, names: str) -> DecodeError {
+        self.field("type");
+        return self.not_one_of(found, names);
+    }
+}
+
+// "a, b or c"; "no field" for none.
+static def names_text(names: readonly str[]) -> str {
+    if (names.len == 0) return "no field";
+    if (names.len == 1) return names[0];
+    return ", ".join(names[..names.len - 1]) + " or " + names[names.len - 1];
 }
 
 // ---------- Reading
@@ -154,7 +419,7 @@ static class Parser {
     // What is at the current place, for a message.
     def found(self) -> str {
         if (self.i >= self.n) return "the end of the text";
-        d := decode(self.s, self.i);
+        d := code_point_at(self.s, self.i);
         if (d.cp < 0) return "invalid UTF-8";
         if (d.cp < 0x20 || d.cp == 0x7F) return "the control character " + code(d.cp);
         return "'" + str(char(d.cp)) + "'";
@@ -324,7 +589,7 @@ static class Parser {
                 self.i += 1;
                 continue;
             }
-            d := decode(self.s, self.i);
+            d := code_point_at(self.s, self.i);
             if (d.cp < 0) return self.fail(self.i, "invalid UTF-8 in a string");
             self.i += d.len;
         }
@@ -382,7 +647,7 @@ static class Parser {
 
 // The character that starts at byte `at` of s, and its length in bytes; cp is -1 when the bytes
 // are not valid UTF-8 (too long a form, a surrogate, beyond U+10FFFF, a missing byte).
-static def decode(s: str, at: int) -> (cp: int, len: int) {
+static def code_point_at(s: str, at: int) -> (cp: int, len: int) {
     b0 := int(s[at]);
     if (b0 < 0x80) return (cp: b0, len: 1);
     n := 0;
@@ -502,7 +767,7 @@ static def put_str(b: StrBuilder, s: str) {
     while (i < s.len) {
         c := int(s[i]);
         if (c >= 0x80) {
-            d := decode(s, i);
+            d := code_point_at(s, i);
             if (d.cp < 0) panic("json.write: invalid UTF-8 at byte " + str(i) + " of a string");
             i += d.len;
             continue;

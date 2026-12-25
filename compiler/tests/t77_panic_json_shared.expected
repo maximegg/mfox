@@ -1,0 +1,2 @@
+tests/t77_panic_json_shared.mfox:15:25: panic: json.encode: the same object is at neighbors[0].ally and neighbors[2].ally; JSON cannot keep sharing
+[exit code: 101]

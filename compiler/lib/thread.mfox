@@ -56,12 +56,12 @@ class Shared[T: Sendable](Sendable) {
         self.__core = mfox_thread_compiled();
     }
 
-    // f(value) under the lock; gives a copy of what f returns (s.with(def(v: T) => …) -> R).
-    def with(self, f: (T) -> Null) { panic("thread: compiled by the compiler"); }
+    // action(value) under the lock; gives a copy of what action returns (s.with(def(v: T) => …) -> R).
+    def with(self, action: (T) -> Null) { panic("thread: compiled by the compiler"); }
 }
 
-// Runs f in a new thread, on a copy of what it captures (each value Sendable). f is a lambda or a
-// function named directly.
-def start[T](f: () -> T) -> Thread[T] { panic("thread: compiled by the compiler"); }
+// Runs work in a new thread, on a copy of what it captures (each value Sendable). work is a lambda
+// or a function named directly.
+def start[T](work: () -> T) -> Thread[T] { panic("thread: compiled by the compiler"); }
 
 static extern def mfox_thread_compiled() -> ptr;

@@ -1,0 +1,14 @@
+// json.encode panics on a cycle, with the two paths of the object (§13.4).
+import io;
+import json;
+class Unit(json.Serializable) {
+    name: str = "u";
+    next: Unit? = null;
+}
+def main() {
+    a := Unit();
+    b := Unit();
+    a.next = b;
+    b.next = a;
+    io.print(json.write(json.encode(a)));
+}

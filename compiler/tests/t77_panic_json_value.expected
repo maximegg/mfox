@@ -1,0 +1,2 @@
+tests/t77_panic_json_value.mfox:9:25: panic: json.encode: value holds a BigNum: below the sealed class Node, only its direct subclasses are saved (and theirs, for a sealed one)
+[exit code: 101]

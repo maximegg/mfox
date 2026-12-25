@@ -1,0 +1,2 @@
+tests/t77_panic_json_subclass.mfox:10:25: panic: json.encode: a holds a Dog, a subclass of Animal: make Animal sealed to save its subclasses
+[exit code: 101]

@@ -10,9 +10,10 @@ from diag import Source;
 from lexer import TokenKind;
 from modules import Module;
 from types import Type, Types, TypeKind, FunctionInfo, FieldInfo, ClassInfo, EnumInfo, Symbol, SymbolKind, Const;
-from types import ErrorSources, Obligation;
+from types import ErrorSources, Obligation, JsonGen;
 import fallible;
 import init_order;
+import serial;
 from ast import Name, TypeSyntax, NamedType, ArrayType, OptionType, ResultType, FunctionType, DictType, TupleType, TupleExpr, DestructStmt, ReadonlyType;
 from ast import LambdaExpr, FunctionStmt;
 from ast import Expr, ErrorExpr, IntExpr, FloatExpr, StringExpr, CharExpr, TrueExpr, FalseExpr, NullExpr, SelfExpr, SuperExpr;
@@ -41,21 +42,21 @@ static def changes_array(m: str) -> bool {
 
 static def array_method_usage(m: str) -> str {
     if (m == "push") return "t.push(x)";
-    if (m == "insert") return "t.insert(i, x)";
+    if (m == "insert") return "t.insert(index, value)";
     if (m == "remove") return "t.remove(i)";
-    if (m == "extend") return "t.extend(u)";
+    if (m == "extend") return "t.extend(other)";
     if (m == "sort") return "t.sort() or t.sort(less)";
     if (m == "contains" || m == "find") return "t." + m + "(x)";
     return "t." + m + "()";
 }
 
-const NOTE_MEMBERS: str = "members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (§4.2); .to_bits() for a float; .checked_add(b) and the others for an int";
+const NOTE_MEMBERS: str = "members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (§4.2); .to_bits() for a float; .checked_add(b) and the others for an int";
 const NOTE_READONLY_ARRAY_MEMBERS: str = "a readonly array is only read: .len, t[i], t[a..b], .contains(x), .find(x), and .copy() for a copy that can change (§4.9)";
 const NOTE_READONLY_DICT_MEMBERS: str = "a readonly dictionary is only read: .len, d[k], .get(k), .contains(k), .keys(), and .copy() for a copy that can change (§4.9)";
 const NOTE_INT_MEMBERS: str = "an int has .checked_add(b), .checked_sub(b), .checked_mul(b), .checked_div(b), .checked_neg() and .checked_abs(), which give null instead of a panic (§4.1)";
 const NOTE_FLOAT_MEMBERS: str = "a float has .to_bits(), its 64 IEEE bits (§4.6)";
 const NOTE_BUILDER_MEMBERS: str = "a StrBuilder has .len, .add(x), .add_line(x) and .clear(); str(b) gives its text (§4.2)";
-const NOTE_STR_MEMBERS: str = "a str has .len, s[a..b], .find(x), .contains(x), .starts_with(p), .ends_with(p), .split(sep), .join(parts), .trim(), .replace(old, new), .lines(), .lower(), .upper(), .to_int(), .to_float(), .bytes() and .chars() (§4.2)";
+const NOTE_STR_MEMBERS: str = "a str has .len, s[a..b], .find(part), .contains(part), .starts_with(prefix), .ends_with(suffix), .split(separator), separator.join(parts), .trim(), .replace(old, new), .lines(), .lower(), .upper(), .to_int(), .to_float(), .bytes() and .chars() (§4.2)";
 
 static def token_text(k: TokenKind) -> str { return lexer.TEXTS[int(k)]; }
 
@@ -349,6 +350,51 @@ static def without_neutral(t: Type) -> bool {
         || t.kind == TypeKind.Interface || t.kind == TypeKind.Param;
 }
 
+// "'a'", "'a' and 'b'", "'a', 'b' and 'c'".
+static def and_list(parts: str[]) -> str {
+    if (parts.len == 1) return parts[0];
+    return ", ".join(parts[0..parts.len - 1]) + " and " + parts[parts.len - 1];
+}
+
+// The parameters of fn from `offset` on, as declared: "low: int, high: int", " = …" after those that
+// have a default value (§8.1).
+static def parameters_text(fn: FunctionInfo, offset: int) -> str {
+    parts: str[] = [];
+    for (k := offset; k < fn.params.len && k < fn.f.params.len; k += 1) {
+        p := fn.f.params[k];
+        if (p.is_self) continue;
+        text := p.name.text + ": " + fn.params[k].name;
+        if (ds := fn.defaults) {
+            if (ds[k] != null) text = text + " = …";
+        }
+        parts.push(text);
+    }
+    if (parts.len == 0) return "()";
+    return ", ".join(parts);
+}
+
+// The default values of a generic's call replaced by those of its instance fn (§8.1).
+static def refill_defaults(e: CallExpr, fn: FunctionInfo, offset: int) {
+    ds := fn.defaults;
+    if (ds == null) return;
+    for (k, f in e.filled) {
+        if (!f) continue;
+        if (d := ds[k + offset]) e.args[k] = d;
+    }
+}
+
+// The forms of a default value (§8.1): a literal, a name (a constant or an enumeration value, checked
+// next), null, [] or {}.
+static def default_form(v: Expr) -> bool {
+    if (v is IntExpr || v is FloatExpr || v is StringExpr || v is CharExpr || v is TrueExpr || v is FalseExpr || v is NullExpr) return true;
+    if (v is UnaryExpr) return v.op == TokenKind.Minus && (v.operand is IntExpr || v.operand is FloatExpr);
+    if (v is ArrayExpr) return v.elems.len == 0;
+    if (v is DictExpr) return v.keys.len == 0;
+    if (v is NameExpr) return true;
+    if (v is MemberExpr) return !v.safe && (v.object is NameExpr || v.object is MemberExpr);
+    return false;
+}
+
 // "1 parameter", "2 parameters".
 static def count_of(n: int, word: str) -> str {
     if (n == 1) return "1 " + word;
@@ -537,10 +583,10 @@ def iterable_elem(t: Type) -> Type? {
 }
 
 // An array, a dictionary or a tuple: Printable when its elements are (§4.6).
-// An io.Reader or a net.Conn: for (line in r) reads its lines, each a str! (§13.3, §13.6).
+// An io.Reader, a net.Conn or a net.ConnReader: for (line in r) reads its lines, each a str! (§13.3, §13.6).
 static def is_reader(t: Type) -> bool {
     if (t.kind != TypeKind.Class) return false;
-    if (c := t.cls) return types.file_class(c) == 1 || types.net_class(c) == 1;
+    if (c := t.cls) return types.file_class(c) == 1 || types.net_class(c) == 1 || types.net_class(c) == 3;
     return false;
 }
 
@@ -1059,7 +1105,7 @@ static def moved_member(m: Module, name: str) -> (message: str, called: str, imp
 }
 
 static def renamed_method(c: ClassInfo, name: str) -> str? {
-    if (c.module.in_library && c.module.name == "net" && c.name.text == "Conn" && name == "read") return "c.read_bytes(max)";
+    if (c.module.in_library && c.module.name == "net" && c.name.text == "Conn" && name == "read") return "c.read_bytes(limit)";
     return null;
 }
 
@@ -1067,8 +1113,8 @@ static def str_method_info(m: Name, ty: Types) -> StrMethod? {
     i := ty.int_t;
     st := ty.str_t;
     n := m.text;
-    if (n == "find") return StrMethod("find", "s.find(sub)", [st], ty.option(i));
-    if (n == "contains") return StrMethod("contains", "s.contains(sub)", [st], ty.bool_t);
+    if (n == "find") return StrMethod("find", "s.find(part)", [st], ty.option(i));
+    if (n == "contains") return StrMethod("contains", "s.contains(part)", [st], ty.bool_t);
     if (n == "replace") return StrMethod("replace", "s.replace(old, new)", [st, st], st);
     if (n == "starts_with") return StrMethod("starts_with", "s.starts_with(prefix)", [st], ty.bool_t);
     if (n == "ends_with") return StrMethod("ends_with", "s.ends_with(suffix)", [st], ty.bool_t);
@@ -1487,9 +1533,14 @@ class Sema {
     all_classes: ClassInfo[] = [];
     var_decls: Decl[] = [];        // constants and global variables
     var_syms: Symbol[] = [];
+    // JSON conversion (§13.4)
+    gen: JsonGen? = null;          // in a method written by the compiler: its names __t1__…, __json__
+    written: int = 0;              // the length of the file: the generated methods come after it
+    json_sealed: ClassInfo[] = []; // the sealed Serializable classes: their methods, once all classes are known
 
     def __init__(self, module: Module, prelude: Module?, ty: Types, shared: Shared) {
         self.src = module.src;
+        self.written = module.src.text.len;
         self.module = module;
         self.prelude = prelude;
         self.ty = ty;
@@ -1506,13 +1557,20 @@ class Sema {
     // ---------- Messages
 
     def err(self, start: int, end: int, note: str?, message: str) {
+        if (g := self.gen) {
+            // in a method written by the compiler: shown at the class (a fault of the compiler)
+            if (start >= self.written) {
+                diag.error(self.src, g.place, 1, note, "in the JSON conversion of this class: " + message);
+                return;
+            }
+        }
         length := 1;
         if (end > start) length = end - start;
         diag.error(self.src, start, length, note, message);
     }
 
     def warn(self, start: int, end: int, note: str?, message: str) {
-        if (self.in_instance) return;
+        if (self.in_instance || self.gen != null) return;
         length := 1;
         if (end > start) length = end - start;
         diag.warning(self.src, start, length, note, message);
@@ -1539,6 +1597,9 @@ class Sema {
     // ---------- Symbols
 
     def lookup_global(self, n: Name) -> Symbol? {
+        if (j := self.gen) {
+            if (s := j.symbols.get(n.text)) return s;
+        }
         if (g := self.by_name.get(n.text)) return g;
         if (p := self.prelude) {
             if (s := p.by_name.get(n.text)) {
@@ -1566,7 +1627,7 @@ class Sema {
     // X in module m ("m.X" or "from m import X"): a public name declared by m (§12.3).
     def module_member(self, m: Module, n: Name, start: int, end: int) -> Symbol? {
         if (s := m.by_name.get(n.text)) {
-            if (s.is_static) {
+            if (s.is_static && self.gen == null) {      // a generated method reaches the hidden part of json
                 self.err(start, end, "static makes a name private to its file (§12.3)",
                          q(n) + " is static in module " + m.name);
                 return null;
@@ -1612,6 +1673,7 @@ class Sema {
 
     // _name and __name are only allowed for class members (§3.3, §12.3).
     def check_free_name(self, n: Name) {
+        if (self.gen != null) return;      // the locals __e__… of a generated method
         if (n.text == "_") {
             self.err_name(n, "'_' alone only ignores a value: in a destructuring 'a, _ := f();' or a loop 'for (_, v in d)'",
                           "'_' cannot be the name of a variable (§4.8)");
@@ -1744,7 +1806,7 @@ class Sema {
     // `owner`: the class that declares m (null: a function, always accessible).
     def check_access(self, m: Name, owner: ClassInfo?) {
         c := self.cls;
-        if (owner == null) return;
+        if (owner == null || self.gen != null) return;      // a generated method reads every field
         if (is_private(m) && (c == null || c != owner)) {
             self.err_name(m, null, q(m) + " is private: it is only accessible in " + owner.type.name + " (§9.6)");
         } else if (is_protected(m) && !(c != null && is_subclass(c, owner))) {
@@ -1920,6 +1982,9 @@ class Sema {
         ty := self.ty;
         count := t.segments.len;
         if (count == 1 && t.keyword == TokenKind.Ident) {
+            if (g := self.gen) {
+                if (x := g.types.get(t.segments[0].text)) return x;      // __t1__ in a generated method
+            }
             if (b := self.bindings.get(t.segments[0].text)) {      // a type parameter (§4.5)
                 if (t.args.len > 0) {
                     self.err(t.start, t.end, null, q(t.segments[0]) + " is a type parameter: it takes no type arguments (§4.5)");
@@ -3088,8 +3153,7 @@ class Sema {
     }
 
     // Argument of an extern function: automatic conversions at the boundary (§14).
-    def extern_argument(self, arg: Expr, p: Type, k: int, fn: FunctionInfo) {
-        ctx := "argument " + str(k + 1) + " of " + q(fn.f.name);
+    def extern_argument(self, arg: Expr, p: Type, ctx: str) {
         t := self.value(arg);
         if (t.kind == TypeKind.Error) return;
         if (types.option_is_pointer(p)) {
@@ -3110,6 +3174,7 @@ class Sema {
 
     // The arguments of a call; `offset_params` = 1 for an instance method (self is already there).
     def arguments(self, e: CallExpr, fn: FunctionInfo, offset_params: int) {
+        if (!self.bind_call(e, fn, offset_params)) return;
         expected_list := fn.params.len - offset_params;
         count := e.args.len;
         if (count < expected_list || (count > expected_list && !fn.variadic)) {
@@ -3122,6 +3187,7 @@ class Sema {
         }
         for (k := 0; k < count; k += 1) {
             arg := e.args[k];
+            if (k < e.filled.len && e.filled[k]) continue;        // a default value, checked with fn (§8.1)
             if (k < expected_list) {
                 p := fn.params[k + offset_params];
                 // ch.send(x) copies x: a readonly view is accepted, the receiver gets a value that can change (§4.9)
@@ -3129,7 +3195,7 @@ class Sema {
                     if (types.thread_class(c) == 1 && fn.f.name.text == "send") p = self.ty.ro(p);
                 }
                 if (fn.is_extern) {
-                    self.extern_argument(arg, p, k, fn);
+                    self.extern_argument(arg, p, "argument " + str(k + 1) + " of " + q(fn.f.name));
                 } else if (self.is_serve(fn)) {
                     // l.serve(f): f returns Null or Null!, and follows the rules of thread.start (§13.6)
                     if (arg is LambdaExpr) self.mark_crossing(arg, "l.serve");
@@ -3164,7 +3230,211 @@ class Sema {
     }
 
     def skip_arguments(self, e: CallExpr) {
-        for (arg in e.args) self.expr(arg);
+        e.names = [];          // an error is already reported
+        for (k, arg in e.args) {
+            if (k >= e.filled.len || !e.filled[k]) self.expr(arg);
+        }
+    }
+
+    // The arguments of a call of fn (§8.1), `offset` = 1 for an instance method: the named ones put
+    // at the place of their parameter, then the default values of the parameters left out (marked in
+    // e.filled). false after an error, reported, the arguments checked.
+    def bind_call(self, e: CallExpr, fn: FunctionInfo, offset: int) -> bool {
+        names := e.names;
+        defaults := fn.defaults;
+        if (names.len == 0 && defaults == null) return true;
+        e.names = [];
+        if (names.len > 0 && fn.indirect) {
+            for (n in names) {
+                if (n.text.len > 0) {
+                    self.err_name(n, "the parameters of a function value have no names: pass its arguments by position (§8.2)",
+                                  "a call through a function value takes no named argument");
+                    break;
+                }
+            }
+            self.skip_arguments(e);
+            return false;
+        }
+        ps := fn.f.params;
+        count := fn.params.len - offset;
+        slots: Expr?[] = [];
+        for (j := 0; j < count; j += 1) slots.push(null);
+        extra: Expr[] = [];
+        positional := 0;
+        named: Name? = null;
+        last := -1;
+        ok := true;
+        for (k, arg in e.args) {
+            n: Name? = null;
+            if (k < names.len && names[k].text.len > 0) n = names[k];
+            if (n == null) {
+                if (x := named) {
+                    self.err(arg.start, arg.end, "the named arguments come after the others (§8.1)",
+                             "a positional argument cannot follow a named argument ('" + x.text + ": …')");
+                    ok = false;
+                } else if (k < count) {
+                    slots[k] = arg;
+                    positional += 1;
+                } else {
+                    extra.push(arg);
+                }
+                continue;
+            }
+            named = n;
+            j := -1;
+            for (r := offset; r < ps.len && j < 0; r += 1) {
+                if (ps[r].name.text == n.text) j = r - offset;
+            }
+            if (j < 0) {
+                self.err_name(n, self.unknown_parameter_note(fn, n), q(fn.f.name) + " has no parameter " + q(n));
+                ok = false;
+            } else if (j < positional) {
+                self.err_name(n, "give it once, by position or by name", q(n) + " is already given by position (argument " + str(j + 1) + ")");
+                ok = false;
+            } else if (slots[j] != null) {
+                self.err_name(n, "give it once", q(n) + " is given twice");
+                ok = false;
+            } else if (j < last) {
+                self.err_name(n, "write the named arguments in the order of the parameters: " + parameters_text(fn, offset) + " (§8.1)",
+                              q(n) + " comes before " + q(ps[last + offset].name) + " in the parameters of " + q(fn.f.name));
+                ok = false;
+            } else {
+                slots[j] = arg;
+                last = j;
+            }
+        }
+        out: Expr[] = [];
+        filled: bool[] = [];
+        missing: str[] = [];
+        for (j := 0; j < count; j += 1) {
+            if (a := slots[j]) {
+                out.push(a);
+                filled.push(false);
+                continue;
+            }
+            d: Expr? = null;
+            if (ds := defaults) d = ds[j + offset];
+            if (x := d) {
+                out.push(x);
+                filled.push(true);
+            } else {
+                missing.push("'" + ps[j + offset].name.text + "'");
+            }
+        }
+        if (ok && missing.len > 0) {
+            what := "argument ";
+            if (missing.len > 1) what = "arguments ";
+            self.err(e.start, e.end, "its parameters: " + parameters_text(fn, offset), q(fn.f.name) + " is missing " + what + and_list(missing));
+            ok = false;
+        }
+        if (ok && extra.len > 0 && !fn.variadic) {
+            at_most := "";
+            if (defaults != null) at_most = "at most ";
+            self.err(e.start, e.end, "its parameters: " + parameters_text(fn, offset),
+                     q(fn.f.name) + " expects " + at_most + count_of(count, "argument") + ", but receives " + str(positional + extra.len));
+            ok = false;
+        }
+        if (!ok) {
+            for (arg in e.args) self.expr(arg);
+            return false;
+        }
+        for (x in extra) {
+            out.push(x);
+            filled.push(false);
+        }
+        e.args = out;
+        e.filled = filled;
+        return true;
+    }
+
+    // The note of "'f' has no parameter 'y'": the method that has it among those f redefines or that
+    // redefine it (a named call follows the names of the variable's type), otherwise its parameters.
+    def unknown_parameter_note(self, fn: FunctionInfo, n: Name) -> str {
+        if (k := fn.cls) {
+            others: FunctionInfo[] = [];
+            p := k.parent;
+            while (c := p) {
+                if (m := types.method_named(c, fn.f.name.text)) others.push(m);
+                p = c.parent;
+            }
+            for (i in k.all_ifaces) {
+                if (m := types.method_named(i, fn.f.name.text)) others.push(m);
+            }
+            for (c in self.all_classes + self.owner(k.module).all_classes) {
+                if (c != k && is_subclass(c, k)) {
+                    if (m := types.method_named(c, fn.f.name.text)) others.push(m);
+                }
+            }
+            for (m in others) {
+                if (m.cls == k) continue;
+                for (mp in m.f.params) {
+                    if (mp.name.text == n.text) {
+                        return q(n) + " is its name in " + owner_name(m) + "." + fn.f.name.text + ": a named call follows the names of the variable's type, here "
+                               + k.type.name + " (§8.1)";
+                    }
+                }
+            }
+        }
+        if (parameters_text(fn, 0) == "()" || fn.params.len == 1 && fn.has_self) return q(fn.f.name) + " takes no argument";
+        return "its parameters: " + parameters_text(fn, 0);
+    }
+
+    // A default value (§8.1), v for parameter `name` of type t of f: a literal, a constant, an
+    // enumeration value, null, [] or {}, checked here, in the module of the function.
+    def check_default(self, f: Function, fn: FunctionInfo, v: Expr, t: Type, name: Name, quiet: bool) {
+        if (quiet) {
+            if (!default_form(v)) return;
+            at := self.expected_value(v, t);
+            if (accepts(t, at)) self.check_compatible(t, at, v, "default value of " + q(name));
+            return;
+        }
+        if (v is NameExpr) {
+            for (p in f.params) {
+                if (p.name.text == v.name.text && !p.is_self) {
+                    self.err(v.start, v.end, "a default value is fixed when the function is written; for a value computed at the call, take a T? whose default is null (§8.1)",
+                             "the default value of " + q(name) + " cannot use the parameter " + q(v.name));
+                    return;
+                }
+            }
+        }
+        note := "for a value computed at the call, take a T? whose default is null and compute it in the body (§8.1)";
+        if (!default_form(v)) {
+            self.err(v.start, v.end, note, "a default value is a literal, a constant, an enumeration value, null, [] or {}");
+            return;
+        }
+        if (fn.is_extern) {
+            self.extern_argument(v, t, "default value of " + q(name));
+            return;
+        }
+        at := self.expected_value(v, t);
+        if (at.kind == TypeKind.Error) return;
+        if ((v is NameExpr || v is MemberExpr) && v.constant == null) {
+            self.err(v.start, v.end, note, "a default value is a literal, a constant, an enumeration value, null, [] or {}: "
+                     + q(Name(self.src.text[v.start..v.end], 0)) + " is not a constant");
+            return;
+        }
+        self.check_compatible(t, at, v, "default value of " + q(name));
+    }
+
+    // An override (§9.5) or an implementation (§9.8) takes the default values of the method it
+    // redefines, without writing them again; with --strict, a renamed parameter is reported.
+    def inherit_defaults(self, fn: FunctionInfo, from: FunctionInfo) {
+        name := owner_name(from) + "." + from.f.name.text;
+        for (j, p in fn.f.params) {
+            if (p.is_self) continue;
+            if (d := p.default_value) {
+                self.err(d.start, d.end, "it takes those of " + name + ": remove ' = …' (§8.1)",
+                         q(fn.f.name) + " redefines " + name + ": it does not give default values");
+            }
+            if (diag.strict && !self.module.in_library && j < from.f.params.len) {
+                o := from.f.params[j].name;
+                if (o.text != p.name.text) {
+                    self.warn(p.name.offset, p.name.offset + p.name.text.len, "keep the name of " + name + " (§8.1)",
+                              q(fn.f.name) + " renames parameter " + q(o) + " to " + q(p.name) + ": a named call would depend on the variable's type");
+                }
+            }
+        }
+        fn.defaults = from.defaults;
     }
 
     // A name followed by a dot that denotes an imported module (io in "io.print").
@@ -3391,7 +3661,7 @@ class Sema {
             self.skip_arguments(e);
             return self.ty.error;
         }
-        sm := StrMethod("from_bytes", "str.from_bytes(bytes)", [self.ty.readonly_array(self.ty.byte_t)], self.ty.result(self.ty.str_t));
+        sm := StrMethod("from_bytes", "str.from_bytes(data)", [self.ty.readonly_array(self.ty.byte_t)], self.ty.result(self.ty.str_t));
         self.str_arguments(e, sm);
         return sm.ret;
     }
@@ -3409,7 +3679,7 @@ class Sema {
         return sm.ret;
     }
 
-    // t.push(x), t.pop() -> T, t.insert(i, x), t.remove(i) -> T, t.clear() (§4.2).
+    // t.push(x), t.pop() -> T, t.insert(index, value), t.remove(i) -> T, t.clear() (§4.2).
     // journal() is a readonly str[]: push would change it (§4.9).
     def readonly_change(self, e: Expr, t: Type, what: str) {
         x := e;
@@ -3619,11 +3889,11 @@ class Sema {
         return ret;
     }
 
-    // array.generate(n, f) -> T[]: n cells, cell k being f(k) (§4.2).
+    // array.generate(count, make) -> T[]: count cells, cell k being make(k) (§4.2).
     def generate(self, e: CallExpr, m: Name) -> Type {
         ty := self.ty;
         if (m.text != "generate") {
-            self.err_name(m, "write 'array.generate(n, f)'", "'array' only provides generate(n, f) (§4.2)");
+            self.err_name(m, "write 'array.generate(count, make)'", "'array' only provides generate(count, make) (§4.2)");
             self.skip_arguments(e);
             return ty.error;
         }
@@ -3664,6 +3934,12 @@ class Sema {
     def method_call(self, e: CallExpr, c: MemberExpr, expected: Type?) -> Type {
         o := c.object;
         m := c.name;
+        if (m.text.starts_with("__json_") && self.gen == null && !(self.module.in_library && self.module.name == "json")) {
+            self.err_name(m, "json.encode(x) and json.decode[T](j) convert an object (§13.4)",
+                          q(m) + " is written by the compiler for json: a program does not call it");
+            self.skip_arguments(e);
+            return self.ty.error;
+        }
         if (o is SuperExpr) return self.super_call(e, c);
         if (is_str_type(o)) return self.str_static_call(e, m);
         if (is_float_type(o)) return self.float_static_call(e, m);
@@ -3688,6 +3964,9 @@ class Sema {
             return self.ty.option(en.type);
         }
         if (o is NameExpr && !o.resolved && o.name.text == "array" && self.lookup(o.name) == null) return self.generate(e, m);
+        if (o is NameExpr && !o.resolved && self.module.in_library && self.module.name == "json" && self.lookup(o.name) == null) {
+            if (b := self.bindings.get(o.name.text)) return self.json_static_call(e, c, o, b);
+        }
         if (named := self.named_class(o)) {
             static_cls := named;
             if (static_cls.is_interface) return self.default_call(e, c, static_cls);
@@ -4136,11 +4415,11 @@ class Sema {
     // t.slice(a, b) is gone: the slices t[a..b] replace it (§7.6).
     def removed_slice(self, m: Name, t: Type) -> bool {
         if (m.text == "has" && (t.kind == TypeKind.Dict || t.kind == TypeKind.Array || t.kind == TypeKind.Str)) {
-            self.err_name(m, "one name everywhere: d.contains(k), t.contains(x), s.contains(sub) (§4.5)", "there is no method 'has': use contains");
+            self.err_name(m, "one name everywhere: d.contains(k), t.contains(x), s.contains(part) (§4.5)", "there is no method 'has': use contains");
             return true;
         }
         if (m.text == "index" && t.kind == TypeKind.Array) {
-            self.err_name(m, "t.find(x) gives the position or null, like s.find(sub) (§4.2)", "there is no method 'index': use find");
+            self.err_name(m, "t.find(x) gives the position or null, like s.find(part) (§4.2)", "there is no method 'index': use find");
             return true;
         }
         if (m.text != "slice" || (t.kind != TypeKind.Array && t.kind != TypeKind.Str)) return false;
@@ -4193,6 +4472,7 @@ class Sema {
     // math.max(a, b), math.min(a, b): two int, two float or two values of a Comparable type;
     // math.abs(x): an int or a float; math.floor, ceil, round: a float, to an int (§13.2).
     def math_call(self, e: CallExpr, fn: FunctionInfo) -> Type {
+        if (!self.bind_call(e, fn, 0)) return self.ty.error;
         n := types.math_decree(fn);
         usage := "math." + n + "(x)";
         if (n == "max" || n == "min") usage = "math." + n + "(a, b)";
@@ -4415,6 +4695,21 @@ class Sema {
     }
 
     def call(self, e: CallExpr) -> Type {
+        t := self.call_of(e);
+        // named arguments that no function of mfox took: a method of a base type, a conversion… (§8.1)
+        for (n in e.names) {
+            if (n.text.len == 0) continue;
+            c := e.callee;
+            note := "pass its arguments by position (§8.1)";
+            if (c is MemberExpr && !c.resolved) note = "the methods of the base types take their arguments by position (§8.1)";
+            self.err_name(n, note, "'" + self.src.text[c.start..c.end] + "' takes no named argument");
+            break;
+        }
+        e.names = [];
+        return t;
+    }
+
+    def call_of(self, e: CallExpr) -> Type {
         expected := self.call_expected;
         self.call_expected = null;
         c := e.callee;
@@ -4456,6 +4751,13 @@ class Sema {
             }
             e.fn = null;
             return self.ty.null_t;
+        }
+        if (!c.resolved && cn.text == "__json_new__" && self.gen != null) {
+            if (k := self.cls) {        // in a generated method: an object, its default values, no __init__ (§13.4)
+                e.raw_new = true;
+                e.fn = null;
+                return k.type;
+            }
         }
         if (builder_name(c) && self.lookup(cn) == null) {
             // StrBuilder(): an empty buffer (§4.2); its capacity: StrBuilder.with_capacity(n).
@@ -4517,10 +4819,11 @@ class Sema {
             self.err(c.start, c.end, note, "an io." + k.type.name + " is not created directly");
         }
         if (types.thread_class(k) == 2 && !self.module.in_library)
-            self.err(c.start, c.end, "start one with thread.start(f) (§13.5)", "a thread.Thread is not created directly");
+            self.err(c.start, c.end, "start one with thread.start(work) (§13.5)", "a thread.Thread is not created directly");
         if (types.net_class(k) != 0 && !self.module.in_library) {
             note := "connect with net.connect(host, port), or receive one in l.serve(def(c: net.Conn) { … }) (§13.6)";
             if (types.net_class(k) == 2) note = "listen with net.listen(host, port) (§13.6)";
+            if (types.net_class(k) >= 3) note = "split a connection with c.split() (§13.6)";
             self.err(c.start, c.end, note, "a net." + k.type.name + " is not created directly");
         }
         x := s;
@@ -4638,6 +4941,8 @@ class Sema {
         lowered: Expr = im;
         if (whole is CallExpr) {
             c := CallExpr(im, whole.args);
+            c.names = whole.names;         // x?.m(y: 1): checked with the call (§8.1)
+            whole.names = [];
             c.start = whole.start;
             c.end = whole.end;
             lowered = c;
@@ -4659,8 +4964,8 @@ class Sema {
     def member(self, e: MemberExpr) -> Type {
         o := e.object;
         if (is_str_type(o)) {
-            note := "write 'str.from_bytes(bytes)' or 'str.from_chars(chars)'";
-            if (e.name.text == "from_bytes") note = "write 'str.from_bytes(bytes)'";
+            note := "write 'str.from_bytes(data)' or 'str.from_chars(chars)'";
+            if (e.name.text == "from_bytes") note = "write 'str.from_bytes(data)'";
             else if (e.name.text == "from_chars") note = "write 'str.from_chars(chars)'";
             self.err(e.start, e.end, note, "the type str is only used to call str.from_bytes(…) and str.from_chars(…)");
             return self.ty.error;
@@ -5848,7 +6153,7 @@ class Sema {
             else tv = self.value(v);
             if (i.op == TokenKind.PlusEq && t.kind == TypeKind.Array) {
                 // Python adds in place, other languages build a new array: refused, to choose explicitly.
-                self.err(i.op_offset, i.op_offset + 2, "write 't.extend(u)' to add in place, or 't = t + u' for a new array",
+                self.err(i.op_offset, i.op_offset + 2, "write 't.extend(other)' to add in place, or 't = t + other' for a new array",
                          "'+=' on an array is ambiguous (§4.2)");
             } else if (t.kind != TypeKind.Error) {
                 self.operation(operator_of(i.op), i.op_offset, t, tv);
@@ -7104,6 +7409,10 @@ class Sema {
         params: Type[] = [];
         bad := false;
         for (p in f.params) {
+            if (d := p.default_value) {
+                self.err(d.start, d.end, "a nested function is called as a value, by position; declare it at file level (§8.3)",
+                         "a parameter of a nested function has no default value");
+            }
             t := self.resolve_type(p.type, false);
             pt := p.type;
             if (t.kind == TypeKind.NullType && pt != null) {
@@ -7249,6 +7558,30 @@ class Sema {
         }
         fn.params = params;
         if (f.ret != null) fn.ret = self.resolve_type(f.ret, ext);
+        // Default values (§8.1): after the parameters that have none.
+        seen: Name? = null;
+        for (k, p in f.params) {
+            v := p.default_value;
+            if (v == null) {
+                if (s := seen) {
+                    self.err_name(p.name, "the parameters with a default value come last (§8.1)",
+                                  "parameter " + q(p.name) + " has no default value, but follows " + q(s) + ", which has one");
+                    seen = null;
+                }
+                continue;
+            }
+            if (seen == null) seen = p.name;
+            if (fn.defaults == null) {
+                ds: Expr?[] = [];
+                for (x in f.params) ds.push(null);
+                fn.defaults = ds;
+            }
+            // an instance of a generic: its declaration is already checked (§4.5)
+            quiet := self.instancing || cls?.generic != null;
+            self.check_default(f, fn, v, params[k], p.name, quiet);
+            if (ds := fn.defaults) ds[k] = v;        // even refused: the calls are checked without it
+
+        }
         if (!ext && is_public_function(f, is_static, cls)) {
             for (k, p in f.params) {
                 pt := p.type;
@@ -7294,6 +7627,8 @@ class Sema {
         }
         self.fn = fn;
         self.cls = fn.cls;
+        self.gen = null;
+        if (f.generated) self.gen = fn.cls?.json;
         self.in_init = fn.cls != null && f.name.text == "__init__";
         self.n_locals = 0;
         self.locals.clear();
@@ -7319,6 +7654,7 @@ class Sema {
         }
         terminated := self.stmt(f.body);
         self.close_scope();
+        self.gen = null;
         without_value := fn.ret.kind == TypeKind.NullType || is_null_result(fn.ret);
         b := f.body;
         if (!terminated && !without_value && fn.ret.kind != TypeKind.Error && b != null) {
@@ -7865,6 +8201,7 @@ class Sema {
         fn.has_self = true;
         fn.is_static = k.is_static;
         fn.default_of = dm;
+        fn.defaults = dm.defaults;         // its default values, checked with dm (§8.1)
         params := [if (types.readonly_method(dm)) self.ty.ro(k.type) else k.type];
         for (j := 1; j < dm.params.len; j += 1) params.push(self.subst_self(dm.params[j], k.type));
         fn.params = params;
@@ -8070,6 +8407,8 @@ class Sema {
                     where := impl.f.name;
                     if (impl.cls != k) where = k.name;
                     self.err_name(where, null, name + " is readonly in " + owner_name(m) + ": write " + self.full_marked(impl.f, m, k.type) + " (§9.4)");
+                } else if (impl.cls == k && impl.default_of == null) {
+                    self.inherit_defaults(impl, m);
                 }
             }
             if (missing.len > 0) {
@@ -8303,6 +8642,8 @@ class Sema {
                 if (types.thread_class(c) == 2) return "a Thread stays in the thread that started it: send what it returned (§13.5)";
                 if (types.net_class(c) == 1)
                     return "a net.Conn stays in its thread: serve gives each connection a thread of its own (§13.6)";
+                if (types.net_class(c) == 3)
+                    return "a net.ConnReader stays in the thread of its Conn: send its ConnWriter (§13.6)";
                 if (c.module.in_library) return "a " + c.module.name + "." + c.name.text + " stays in the thread that made it (§13.5)";
             }
             n := self.ty.unviewed(t).name;
@@ -8412,6 +8753,9 @@ class Sema {
     def with_call(self, e: CallExpr, c: MemberExpr, k: ClassInfo) -> Type {
         ty := self.ty;
         e.fn = null;
+        if (m := types.method_named(k, "with")) {
+            if (!self.bind_call(e, m, 1)) return ty.error;        // s.with(action: …) (§8.1)
+        }
         if (k.type_args.len != 1) {
             self.skip_arguments(e);
             return ty.error;
@@ -8943,6 +9287,7 @@ class Sema {
                 if (x := expected) self.unify(ret, x, params, binds);
             }
             for (k, arg in e.args) {
+                if (k < e.filled.len && e.filled[k]) continue;       // a default value: that of the instance (§8.1)
                 if (deferred_arg(arg) != (pass == 1)) continue;
                 if (k >= ps.len) {
                     self.expr(arg);
@@ -9085,6 +9430,7 @@ class Sema {
             }
             for (k, a in ta) binds[k] = a;
         }
+        if (!self.bind_call(e, g, 0)) return self.ty.error;
         if (types.is_thread_start(g) && e.args.len == 1) {
             l := e.args[0];
             if (l is LambdaExpr) self.mark_crossing(l, "thread.start");
@@ -9106,6 +9452,7 @@ class Sema {
         }
         inst := self.function_instance(g, args, c.start, c.end);
         if (inst == null) return self.ty.error;
+        refill_defaults(e, inst, 0);
         x := s.copy();
         x.fn = inst;
         c.sym = x;
@@ -9214,6 +9561,7 @@ class Sema {
         ps: Type[] = [];
         if (init := g.init) {
             for (j := 1; j < init.params.len; j += 1) ps.push(init.params[j]);
+            if (!self.bind_call(e, init, 1)) return self.ty.error;
         }
         self.infer_arguments(e, name, ps, g.type, params, binds, expected);
         args := self.bound_args(binds, g.decl.type_params, name, c.start, c.end, expected);
@@ -9221,6 +9569,7 @@ class Sema {
         if (!self.check_bounds(name, g.decl.type_params, params, args, c.start, c.end)) return self.ty.error;
         k := self.class_instance(g, args, c.start, c.end);
         if (k == null) return self.ty.error;
+        if (init := k.init) refill_defaults(e, init, 1);
         x := s.copy();
         x.cls = k;
         x.type = k.type;
@@ -9291,6 +9640,11 @@ class Sema {
             fields.push(FieldInfo(c.name, t, c.default_value, fields.len, k));
         }
         k.fields = fields;
+        saved_gen := self.gen;
+        self.gen = null;
+        if (!k.abstract && !is_generic_class(k)) {
+            if (ser := self.serializable(k)) self.json_methods(k, ser);
+        }
 
         // Methods and vtable: an override takes the place of the parent's method (A.5).
         vtable: FunctionInfo[] = [];
@@ -9298,9 +9652,11 @@ class Sema {
         methods: FunctionInfo[] = [];
         init: FunctionInfo? = null;
         for (f in d.methods) {
+            if (f.generated) self.gen = k.json;
             fn := self.signature(f, false, k.is_static, k);
+            self.gen = null;
             self.functions.push(fn);
-            if (!self.check_special(f.name)) continue;
+            if (!f.generated && !self.check_special(f.name)) continue;
             n := f.name;
             conflict := false;
             for (r := 0; r < methods.len && !conflict; r += 1) {
@@ -9327,6 +9683,7 @@ class Sema {
             }
             inherited: FunctionInfo? = null;
             if (parent != null) inherited = find_method(parent, n);
+            if (inherited != null && f.generated && !fn.has_self) inherited = null;      // __json_put__…: each class its own
             if (inherited != null) {
                 if (!inherited.has_self || !fn.has_self) {
                     kind := "static";
@@ -9341,6 +9698,7 @@ class Sema {
                         self.err_name(n, null, n.text + " is readonly in " + owner_name(inherited) + ": write " + self.full_marked(f, inherited, k.type) + " (§9.4)");
                     fn.index_vtable = inherited.index_vtable;
                     vtable[fn.index_vtable] = fn;
+                    self.inherit_defaults(fn, inherited);
                 }
             } else if (fn.has_self) {
                 fn.index_vtable = vtable.len;
@@ -9364,8 +9722,175 @@ class Sema {
         }
         self.bindings = saved_bindings;
         self.cur_depth = saved_depth;
+        self.gen = saved_gen;
         k.state = 2;
         self.classes.push(k);
+    }
+
+    // ---------- JSON conversion (§13.4)
+
+    // T.__json_put__(v, e), T.__json_decode__(j, d) in json.encode and json.decode: in an instance,
+    // the static method of the class written for T; in the generic, the types it will have.
+    def json_static_call(self, e: CallExpr, c: MemberExpr, o: ast.NameExpr, b: Type) -> Type {
+        k := b.cls;
+        if (b.kind == TypeKind.Class && k != null && k.json != null) {
+            fn := find_method(k, c.name);
+            if (fn != null && !fn.has_self) {
+                s := Symbol(SymbolKind.Class, o.name, k.type);
+                s.cls = k;
+                s.module = k.module;
+                o.sym = s;
+                self.arguments(e, fn, 0);
+                e.fn = fn;
+                return fn.ret;
+            }
+        }
+        // the generic itself, an instance inside a generic, or a class whose conversion was refused
+        // (already reported): never compiled
+        self.skip_arguments(e);
+        if (c.name.text == "__json_decode__") return self.ty.result(b);
+        if (j := self.module.by_name.get("Json")?.cls) return j.type;
+        return self.ty.error;
+    }
+
+    // json.Serializable, if class k implements it (through its interfaces or its parent).
+    def serializable(self, k: ClassInfo) -> ClassInfo? {
+        c: ClassInfo? = k;
+        while (c != null) {
+            for (i in c.interfaces) {
+                for (x in [i] + i.all_ifaces) {
+                    if (x.module.in_library && x.module.name == "json" && x.type.name == "Serializable") return x;
+                }
+            }
+            c = c.parent;
+        }
+        return null;
+    }
+
+    // Why a field of type t cannot be converted (its message, its note), or null.
+    def json_refusal(self, t: Type, ser: ClassInfo) -> (why: str, note: str?)? {
+        e := t.elem;
+        match (t.kind) {
+            TypeKind.Int, TypeKind.Float, TypeKind.Bool, TypeKind.Str, TypeKind.Byte, TypeKind.Char => return null;
+            TypeKind.Error => return null;
+            TypeKind.Enum => {
+                en := t.en;
+                if (en != null && en.names.len == 0) return (why: t.name + " has no value", note: null);
+                return null;
+            }
+            TypeKind.Option, TypeKind.Array => {
+                if (e == null) return null;
+                return self.json_refusal(e, ser);
+            }
+            TypeKind.Dict => {
+                key := t.key;
+                if (key != null && key.kind != TypeKind.Str)
+                    return (why: "the keys of a JSON object are strings, not " + key.name, note: "use a {str: V}");
+                if (e == null) return null;
+                return self.json_refusal(e, ser);
+            }
+            TypeKind.Tuple => {
+                for (k, n in t.names) {
+                    if (n.len == 0) return (why: "its tuple has no field names", note: "name its fields, as in (x: int, y: int)");
+                    if (r := self.json_refusal(t.params[k], ser)) return r;
+                }
+                return null;
+            }
+            TypeKind.Class => {
+                k := t.cls;
+                if (k == null) return null;
+                if (serial.is_json(k)) return null;      // kept as it is
+                if (k.module == ser.module && k.parent != null && serial.is_json(k.parent ?? k))
+                    return (why: k.type.name + " is one kind of JSON value", note: "a field of type json.Json holds any JSON value");
+                if (!self.declares(k, ser, 0))
+                    return (why: k.type.name + " is not json.Serializable", note: "declare it 'class " + k.type.name + "(json.Serializable)'");
+                if (k.decl.sealed && k.generic != null)
+                    return (why: k.type.name + " is a generic sealed class", note: "a generic sealed class cannot be converted yet");
+                return null;
+            }
+            TypeKind.Interface => return (why: t.name + " is an interface", note: "for objects of several classes, use a sealed class");
+            TypeKind.Function => return (why: t.name + " is a function", note: null);
+            else => return (why: t.name + " has no JSON form", note: null);
+        }
+    }
+
+    // The hidden methods of the Serializable class k (§13.4): its fields are checked, then the
+    // methods are written as text, parsed and added to its declaration.
+    def json_methods(self, k: ClassInfo, ser: ClassInfo) {
+        bad := false;
+        general := "a json.Serializable class converts int, float, bool, str, byte, char, enumerations, Serializable classes, "
+                   + "and T?, T[], {str: V} and named tuples of them (§13.4)";
+        within := "";
+        if (k.generic != null) within = "in " + k.type.name + ", ";
+        sealed_parent := "";
+        if (p := k.parent) {
+            if (p.decl.sealed) sealed_parent = p.type.name;
+        }
+        for (f in k.fields) {
+            message := "";
+            note: str? = null;
+            if (r := self.json_refusal(f.type, ser)) {
+                message = within + "field " + q(f.name) + " cannot be converted to JSON: " + r.why;
+                note = r.note ?? general;
+            } else if (sealed_parent.len > 0 && f.name.text == "type") {
+                message = within + "field 'type' cannot be converted to JSON: below the sealed class " + sealed_parent
+                          + ", the key \"type\" holds the name of the class";
+                note = "rename the field";
+            } else {
+                continue;
+            }
+            bad = true;
+            if (f.cls == k) self.err_name(f.name, note, message);
+            else self.err_name(k.name, note, message.replace("field " + q(f.name), "field " + q(f.name) + " of " + f.cls.type.name));
+        }
+        if (k.generic != null && (k.decl.sealed || sealed_parent.len > 0)) {
+            self.err_name(k.name, "a generic class cannot be converted yet when it is sealed or below a sealed class",
+                          k.type.name + " cannot be converted to JSON");
+            bad = true;
+        }
+        if (bad) return;
+        g := JsonGen(k.name.offset);
+        js := Symbol(SymbolKind.Module, Name("__json__", k.name.offset), self.ty.error);
+        js.module = ser.module;
+        g.symbols["__json__"] = js;
+        k.json = g;
+        for (f in self.json_parse(serial.methods_text(k, g, []))) k.decl.methods.push(f);
+        if (k.decl.sealed) self.json_sealed.push(k);
+    }
+
+    // The methods of the class in `text`, written by the compiler: added after the end of the
+    // source of the module, so that their places are past the text of the file.
+    def json_parse(self, text: str) -> ast.Function[] {
+        base := self.src.text.len + 1;
+        tokens := lexer.lex(Source(self.src.name, text));
+        for (t in tokens) t.offset += base;
+        self.src.text = self.src.text + "\n" + text;        // the source of the module now ends with it
+        decls := parser.parse(self.src, tokens);
+        out: ast.Function[] = [];
+        for (d in decls) {
+            if (d is ast.ClassDecl) {
+                for (f in d.methods) {
+                    f.generated = true;
+                    out.push(f);
+                }
+            }
+        }
+        return out;
+    }
+
+    // Once all the classes of the module are known: the methods of the sealed classes, which name
+    // the classes below them (§13.4).
+    def json_late(self) {
+        for (k in self.json_sealed) {
+            g := k.json;
+            if (g == null) continue;
+            text := serial.methods_text(k, g, serial.leaves(k, self.classes));
+            for (f in self.json_parse(text)) {
+                for (m in k.methods) {
+                    if (m.f.name.text == f.name.text) m.f.body = f.body;
+                }
+            }
+        }
     }
 
     // Default values of the fields: checked outside any method (no self).
@@ -9726,6 +10251,43 @@ class Sema {
 // main one last.
 // `require_main`: build and run need a main function. Returns true if the program is correct.
 // What the code generation needs: the checked program, in the order of the stage 0.
+// mfox test (§16.5): the test file has no main; its tests are its functions test_…, without
+// parameter, that return nothing or Null!, run in their order.
+static def check_tests(s: Sema, prog: Program, main_fn: FunctionInfo?) {
+    if (m := main_fn) {
+        s.err_name(m.f.name, "mfox test runs the test_ functions of the file, each in a process of its own (§16.5)",
+                   "a test file has no main");
+    }
+    for (fn in s.functions) {
+        if (fn.is_extern || fn.cls != null || !fn.f.name.text.starts_with("test_")) continue;
+        f := fn.f;
+        if (f.type_params.len > 0) {
+            s.err_name(f.name, null, "a test is not generic (§16.5)");
+            continue;
+        }
+        if (f.params.len > 0) {
+            s.err(f.params[0].name.offset, f.params[f.params.len - 1].name.offset + 1, "mfox test calls each test without arguments (§16.5)",
+                  "a test takes no parameter");
+            continue;
+        }
+        r := fn.ret;
+        re := r.elem;
+        if (r.kind == TypeKind.Result && re != null) r = re;
+        if (r.kind != TypeKind.NullType) {
+            if (rs := f.ret) {
+                s.err(rs.start, rs.end, "a failure is an error that the test returns: 'try testing.equal(got, expected);' (§16.5)",
+                      "a test returns nothing or Null!");
+            }
+            continue;
+        }
+        fn.is_test = true;
+        prog.tests.push(fn);
+    }
+    if (prog.tests.len == 0 && main_fn == null) {
+        s.err(0, 0, "a test is a function 'def test_name()' or 'def test_name() -> Null!' (§16.5)", "no test in this file");
+    }
+}
+
 class Program {
     types: Types;
     modules: Module[] = [];        // the prelude, then each module after those it imports; the main one last
@@ -9737,6 +10299,7 @@ class Program {
     init_order: Symbol[] = [];     // the dynamic globals, in the order of their values (init_order.mfox, §12.4)
     lambdas: LambdaExpr[] = [];    // lambdas and nested functions
     main: FunctionInfo? = null;    // null if missing
+    tests: FunctionInfo[] = [];    // mfox test: the test_ functions of the main module, in their order (§16.5)
     fallible: FunctionInfo[] = []; // the functions of the program (not of the library) that return a T!, for check --errors (§11.6)
     ignore_errors: bool;           // --allow-ignored-errors (§11.5)
     ok: bool = false;              // checked without error
@@ -9746,7 +10309,7 @@ class Program {
     }
 }
 
-def check_program(prelude: Module, mods: Module[], require_main: bool, ignore_errors: bool) -> Program {
+def check_program(prelude: Module, mods: Module[], require_main: bool, ignore_errors: bool, test_mode: bool) -> Program {
     errors_before := diag.errors;
     ty := Types();
     prog := Program(ty, ignore_errors);
@@ -9773,6 +10336,7 @@ def check_program(prelude: Module, mods: Module[], require_main: bool, ignore_er
     for (s in all) s.values();
     for (s in all) s.refresh_imports();
     for (s in all) s.classes_of_module();
+    for (s in all) s.json_late();
     for (s in all) s.global_values();
     for (s in all) s.refresh_imports();
     more := true;
@@ -9806,6 +10370,10 @@ def check_program(prelude: Module, mods: Module[], require_main: bool, ignore_er
             for (fn in s.functions) {
                 if (!fn.is_extern && fn.cls == null && fn.f.name.text == "main" && fn.generic == null) main_fn = fn;
             }
+            if (test_mode) {
+                check_tests(s, prog, main_fn);
+                main_fn = null;
+            }
             prog.main = main_fn;
             if (main_fn != null) {
                 f := main_fn.f;
@@ -9819,7 +10387,7 @@ def check_program(prelude: Module, mods: Module[], require_main: bool, ignore_er
                 rs := f.ret;
                 if (r.kind != TypeKind.Int && r.kind != TypeKind.NullType && r.kind != TypeKind.Error && rs != null)
                     s.err(rs.start, rs.end, null, "main returns an int (the exit code) or nothing, with or without '!' (§8.4)");
-            } else if (require_main) {
+            } else if (require_main && !test_mode) {
                 s.err(0, 0, "the program starts with 'def main() { … }' (§8.4)", "the main function is missing");
             }
         }
@@ -9838,7 +10406,7 @@ def check_program(prelude: Module, mods: Module[], require_main: bool, ignore_er
         if (s.module.builtin || s.module.in_library) continue;
         mine: FunctionInfo[] = [];
         for (fn in s.functions) {
-            if (fn.ret.kind == TypeKind.Result && fn.generic == null && !fn.is_extern && fn.default_of == null) mine.push(fn);
+            if (fn.ret.kind == TypeKind.Result && fn.generic == null && !fn.is_extern && fn.default_of == null && !fn.f.generated) mine.push(fn);
         }
         mine.sort(def(a, b) => a.f.name.offset < b.f.name.offset);       // in the order of the file
         prog.fallible.extend(mine);

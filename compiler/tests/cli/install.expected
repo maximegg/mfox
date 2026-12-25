@@ -20,6 +20,8 @@ file://PREFIX/share/mfox/doc/fr.html#std-json
 ./lib/mfox/lib/net.mfox
 ./lib/mfox/lib/os.mfox
 ./lib/mfox/lib/random.mfox
+./lib/mfox/lib/term.mfox
+./lib/mfox/lib/testing.mfox
 ./lib/mfox/lib/thread.mfox
 ./lib/mfox/lib/time.mfox
 ./share

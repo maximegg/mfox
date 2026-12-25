@@ -31,7 +31,9 @@ std-time	Standard library	time
 std-random	Standard library	random
 std-json	Standard library	json
 std-net	Standard library	net
+std-term	Standard library	term
 tools	Tools	The mfox command
+testing	Tools	Tests: mfox test
 vscode	Tools	VS Code extension
 stability	Tools	What 1.0 promises
 versions	Tools	Versions

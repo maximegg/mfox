@@ -28,11 +28,11 @@ error: length of generate: expected an int, but this value has type str
    |
 10 |     x := array.generate("3", def(k: int) => k);
    |                         ^^^
-error: 'array' only provides generate(n, f) (mfox doc ref-types)
+error: 'array' only provides generate(count, make) (mfox doc ref-types)
   --> tests/t22_sort_generate_errors.mfox:11:16
    |
 11 |     y := array.make(3);
-   |                ^^^^ write 'array.generate(n, f)'
+   |                ^^^^ write 'array.generate(count, make)'
 error: an array cannot hold a T! (mfox doc errors)
   --> tests/t22_sort_generate_errors.mfox:12:28
    |

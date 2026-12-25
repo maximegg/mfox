@@ -52,7 +52,7 @@ error: 'read' was renamed 'read_bytes'
   --> tests/t67_net_errors.mfox:38:10
    |
 38 |     conn.read(4) catch null;
-   |          ^^^^ write 'c.read_bytes(max)'
+   |          ^^^^ write 'c.read_bytes(limit)'
 error: declaration: expected an Iterable[str], but this value has type Conn
   --> tests/t67_net_errors.mfox:39:28
    |

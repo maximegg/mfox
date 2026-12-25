@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Compiles and runs each ```mfox run block of the documentation with `mfox run` (the first mfox
 in PATH). If the next block is ```out, the output (stdout then stderr) must be identical to it.
+A ```mfox check block (a complete program whose output cannot be shown: a duration, keys read from
+the terminal) is compiled with `mfox check`, which must succeed. A ```mfox test block is a test
+file whose first line is "// name_test.mfox": it is run with `mfox test name_test.mfox`, and its
+output must be the next ```console block, without its "$ " lines.
 A line "// code: N" in the program sets the expected exit code (101 for a panic).
 A line "// file: name.mfox" (or "// fichier: name.mfox") stores the block in that file without
 running it: a module imported by the programs that follow.
@@ -38,7 +42,7 @@ def verify(name):
     with tempfile.TemporaryDirectory() as d:
         d = pathlib.Path(d)
         for k, (lang, mode, code, page, line) in enumerate(blocks):
-            if lang != 'mfox' or mode != 'run':
+            if lang != 'mfox' or mode not in ('run', 'check', 'test'):
                 continue
             fm = re.search(r'^// (?:file|fichier): (\S+)', code, re.M)
             if fm:
@@ -47,11 +51,26 @@ def verify(name):
                 continue
             count += 1
             f = d / f'ex{k}.mfox'
-            f.write_text(code + '\n')
             expected_code = int((re.search(r'// code: (\d+)', code) or [0, 0])[1])
-            r = subprocess.run(['mfox', 'run', f.name], cwd=d, capture_output=True, text=True, timeout=60)
-            output = (r.stdout + r.stderr).replace(f.name, 'main.mfox')
             expected = blocks[k + 1][2] if k + 1 < len(blocks) and blocks[k + 1][0] == 'out' else None
+            if mode == 'test':
+                tm = re.match(r'// (\w+_test\.mfox)', code)
+                if tm is None:
+                    print(f'--- FAILED: {name}, page {page}, line {line}: a test block starts with "// name_test.mfox"')
+                    failures += 1
+                    continue
+                f = d / tm.group(1)
+                console = blocks[k + 1][2] if k + 1 < len(blocks) and blocks[k + 1][0] == 'console' else ''
+                expected = '\n'.join(l for l in console.split('\n') if not l.startswith('$ '))
+                expected_code = 1 if re.search(r'^FAIL ', expected, re.M) else 0
+            f.write_text(code + '\n')
+            command = {'run': 'run', 'check': 'check', 'test': 'test'}[mode]
+            r = subprocess.run(['mfox', command, f.name], cwd=d, capture_output=True, text=True, timeout=60)
+            output = r.stdout + r.stderr
+            if mode != 'test':
+                output = output.replace(f.name, 'main.mfox')
+            if mode == 'check' and output.strip():
+                expected = ''           # compiled without a warning
             ok = r.returncode == expected_code
             if expected is not None and output.rstrip('\n') != expected.rstrip('\n'):
                 ok = False

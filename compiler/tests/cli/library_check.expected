@@ -4,6 +4,8 @@ check lib/math.mfox: clean
 check lib/net.mfox: clean
 check lib/os.mfox: clean
 check lib/random.mfox: clean
+check lib/term.mfox: clean
+check lib/testing.mfox: clean
 check lib/thread.mfox: clean
 check lib/time.mfox: clean
 check thread.mfox from lib/: clean

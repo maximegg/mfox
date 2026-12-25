@@ -1,0 +1,51 @@
+{
+  "name": "Ann",
+  "level": 1,
+  "score": 0.0,
+  "alive": true,
+  "color": "Red",
+  "initial": "A",
+  "b": 7,
+  "weapon": {
+    "name": "sword",
+    "damage": 1
+  },
+  "bag": [
+    {
+      "name": "bow",
+      "damage": 1
+    }
+  ],
+  "marks": {
+    "math": 12
+  },
+  "pos": {
+    "x": 3,
+    "y": 4
+  },
+  "__secret": 42
+}
+Ann 1 sword 1 {"math": 12} 3 Red
+true
+DecodeError path=neighbors[2].force: neighbors[2].force: expected an int, found a string
+DecodeError path=colour: colour: unknown field (expected name, force, ally or neighbors)
+DecodeError path=name: name: missing field
+DecodeError path=value: value: expected an object, found an array
+ok a
+{"shapes":[{"type":"Circle","label":"","r":1.0},{"type":"Square","label":"sq","side":2}],"main":{"type":"Circle","label":"","r":1.0}}
+true
+shapes[0].type: expected Circle or Square, found "Hexagon"
+shapes[0]: missing "type" (Circle or Square)
+{"a":{"name":"x"}}
+{"root":{"type":"Add","name":"+","left":{"type":"Num","n":0},"right":{"type":"Num","n":5}},"grid":[[1,2],[],[3]],"named":{"one":{"n":0}},"pair":{"a":{"n":0},"b":null}}
+true
+3 9
+w: missing field
+{"type":"Add","name":"+","left":{"type":"Num","n":0},"right":{"type":"Num","n":5}}
+{"a":{"v":1,"items":[4,5]},"b":{"v":"x","items":[]}}
+[4, 5]
+{"v":"solo","items":[]}
+v: expected a bool, found an int
+{"name":"s","extra":{"mods":[1,2.5,"x",{"deep":null}],"on":true},"maybe":null,"list":[1,"a"]}
+true
+true

@@ -10,6 +10,7 @@ Both sources have the same pages, in the same order, with the same number of che
 Source format (reduced Markdown):
 Pages: a line "@page id | Group | Title" opens a page.
 Blocks: ```mfox (example), ```mfox run (complete program, compiled and run by verify.py),
+        ```mfox check (complete program, compiled only), ```mfox test (a test file, run by mfox test),
         ```out (expected output of the previous program), ```sh, ```text.
 The rest: # ## ###, paragraphs, lists "- " (two spaces = level 2), tables "|",
 > note, `code`, **bold**, *italic*, [text](#page).
@@ -124,7 +125,7 @@ def pages(name):
 
 LANGUAGES = {
     'en': {'source': 'source.en.md', 'output_file': 'index.html', 'pages': 'pages.tsv',
-           'version': r'\*\*version ([0-9.]+(?:-rc[0-9]+)?)\*\* of the language',
+           'version': r'\*\*version ([0-9.]+(?:-(?:rc|dev)\.?[0-9]+)?)\*\* of the language',
            'ui': {'lang': 'en', 'doc_title': 'mfox documentation', 'ver_label': 'documentation · version',
                   'meta': 'Complete documentation of the mfox programming language, in the style of the Python or Rust documentation: a guide with checked programs, the language reference, and every module of the standard library. Side menu, search and highlighted code examples. Also available in French.',
                   'other_file': 'fr.html', 'other_lang': 'fr', 'other_label': 'Français',
@@ -132,7 +133,7 @@ LANGUAGES = {
                   'toc': 'Contents', 'results': 'Results', 'no_results': 'No results.',
                   'copy': 'Copy', 'copied': 'Copied', 'copy_failed': 'Failed', 'output': 'Output', 'terminal': 'Terminal'}},
     'fr': {'source': 'source.fr.md', 'output_file': 'fr.html', 'pages': 'pages.fr.tsv',
-           'version': r'\*\*version ([0-9.]+(?:-rc[0-9]+)?)\*\* du langage',
+           'version': r'\*\*version ([0-9.]+(?:-(?:rc|dev)\.?[0-9]+)?)\*\* du langage',
            'ui': {'lang': 'fr', 'doc_title': 'Documentation mfox', 'ver_label': 'documentation · version',
                   'meta': 'Documentation complète en français du langage de programmation mfox, à la manière de la documentation de Python ou de Rust : un guide avec des programmes vérifiés, la référence du langage et chaque module de la bibliothèque standard. Menu latéral, recherche et exemples de code colorés. Aussi en anglais.',
                   'other_file': 'index.html', 'other_lang': 'en', 'other_label': 'English',
@@ -175,7 +176,7 @@ def main():
     ids_en, ids_fr = [p['id'] for p in en], [p['id'] for p in fr]
     if ids_en != ids_fr:
         sys.exit(f'the two languages have different pages:\n  en only: {sorted(set(ids_en) - set(ids_fr))}\n  fr only: {sorted(set(ids_fr) - set(ids_en))}\n  or a different order')
-    runs = lambda p: sum(l.startswith('```mfox run') for l in p['l'])
+    runs = lambda p: sum(bool(re.match(r'```mfox (run|check|test)\b', l)) for l in p['l'])
     gaps = [p['id'] for p, q in zip(en, fr) if runs(p) != runs(q)]
     if gaps:
         sys.exit('different number of programs in: ' + ', '.join(gaps))

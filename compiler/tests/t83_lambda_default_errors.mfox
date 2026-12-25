@@ -1,0 +1,4 @@
+// A lambda has no default value: it is called as a value, by position (§8.3).
+def main() {
+    f := def(x: int = 1) => x;
+}

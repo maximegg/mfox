@@ -1,4 +1,4 @@
-# The mfox language (version 1.0)
+# The mfox language (version 1.1)
 
 `.mfox` files are written in **mfox**, a compiled language (LLVM) with static typing. It looks like Python through `def`, `self` and `__init__`, but **it is not Python**: braces, semicolons, parentheses around conditions, static types. Never write Python syntax in a `.mfox` file. For a detail this summary does not cover, read the complete documentation in `doc/source.en.md` (each page starts with `@page id | group | title`; its ```mfox run blocks are checked programs). Code, names and compiler messages are in English.
 
@@ -12,7 +12,7 @@
 
 ## Basic syntax
 ```mfox
-import io;                      // standard modules: io, os, math, time, random, json, thread, net
+import io;                      // standard modules: io, os, math, time, random, json, thread, net, testing, term
 import geo.point;               // file geo/point.mfox; names: point.Name
 from geo.point import Point;    // without a prefix
 
@@ -44,7 +44,7 @@ def main() {                    // or def main() -> int, or def main() -> Null!
 - A body without braces holds **a single simple statement** (not a nested if/for/while).
 - **No shadowing**: a name that already exists around is not declared again.
 - Comments: `//` and `/* */`. No `#`.
-- No `let`, `var`, `new`, `None`, `True`/`False` (write `true`/`false`/`null`), `and`/`or`/`not` (write `&&`, `||`, `!`), `elif` (write `else if`), `pass`, `lambda`, bare `print()` (write `io.print`), `len(x)` (write `x.len`), list comprehensions, `*args`, default parameters, named arguments, `yield` (reserved).
+- No `let`, `var`, `new`, `None`, `True`/`False` (write `true`/`false`/`null`), `and`/`or`/`not` (write `&&`, `||`, `!`), `elif` (write `else if`), `pass`, `lambda`, bare `print()` (write `io.print`), `len(x)` (write `x.len`), list comprehensions, `*args`, `**kwargs`, `yield` (reserved).
 
 ## Types
 `int` (64 bits), `float`, `bool`, `char` (`'a'`), `byte`, `str` (UTF-8, immutable), `T[]` (array), `{K: V}` (dictionary), `(a: A, b: B)` (named tuple), `(A, B) -> R` (function), `T?` (can be `null`), `T!` (can fail), `T?!`.
@@ -55,19 +55,21 @@ def main() {                    // or def main() -> int, or def main() -> Null!
 
 ## Text
 - A `str` is always valid UTF-8. `s.len` counts **bytes**; `s[i]` is a `byte`; a slice `s[a..b]` cut in the middle of a character panics (cut at positions given by `s.find(…)`).
-- Characters: `for (c in s.chars())` (no copy), `s.chars().len` (number of characters), `str.from_chars(cs)`. Bytes: `for (b in s.bytes())`. `for (c in s)` is refused.
+- Characters: `for (c in s.chars())` (no copy), `s.chars().len` (number of characters), `str.from_chars(chars)`. Bytes: `for (b in s.bytes())`. `for (c in s)` is refused.
 - Multiline string: `"""` at the end of a line, the text indented with the code, then `"""` **alone on its line** (its indentation is removed; no final line break). Also `f"""…"""`. Never write `text"""` on the same line.
 - `f"{name} has {health:>3} HP, {price:.2} $"`. The format is `[<>^][+][0][width][.decimals][x|X|b|e]`; `{{` and `}}` write a brace. For a `T?` value, write `{x ?? "none"}`. To build a long text: `b := StrBuilder(); b.add(x); b.add_line(s); str(b)`.
-- Methods of str: `find` (int?), `contains`, `starts_with`, `ends_with`, `trim`, `replace`, `split`, `sep.join(t)`, `lines`, `lower`, `upper`, `to_int`, `to_float`, `chars`, `bytes`, slices `s[a..b]`.
+- Methods of str: `find` (int?), `contains`, `starts_with`, `ends_with`, `trim`, `replace`, `split`, `separator.join(parts)`, `lines`, `lower`, `upper`, `to_int`, `to_float`, `chars`, `bytes`, slices `s[a..b]`.
 
 ## Arrays and dictionaries
-Arrays: `t.len`, `t.push(x)`, `t.pop()`, `t.insert(i, x)`, `t.remove(i)`, `t.clear()`, `t.extend(u)`, `t.sort()` or `t.sort(def(a: int, b: int) => a < b)`, `t.reverse()`, `t.contains(x)`, `t.find(x) -> int?`, `t[a..b]`, `[0] * n`, `array.generate(n, def(k: int) => …)`.
+Arrays: `t.len`, `t.push(x)`, `t.pop()`, `t.insert(index, value)`, `t.remove(i)`, `t.clear()`, `t.extend(other)`, `t.sort()` or `t.sort(def(a: int, b: int) => a < b)`, `t.reverse()`, `t.contains(x)`, `t.find(x) -> int?`, `t[a..b]`, `[0] * n`, `array.generate(n, def(k: int) => …)`.
 Dictionaries: `d[k]` panics if the key is missing, `d.get(k) -> V?`, `d[k] = v`, `d.contains(k)`, `d.remove(k)`, `d.keys()`, `d.len`. Insertion order is kept.
 
 Read-only view: `def log(self) -> readonly str[] { return self.__log; }` (no copy; `push`, `t[i] = …` refused). Changeable copy: `t.copy()`. A parameter that promises to change nothing: `t: readonly int[]`.
 
 ## Functions and lambdas
 `def(x: int) -> int { return x * 2; }` or `def(x) => x * 2`: parameters are all typed, or none when the type comes from the context. A lambda captures variables that are **never reassigned**; for a changing state, capture an object or an array (`counter[0] += 1`). Function type: always with an arrow, `(int, int) -> int`, `(str) -> Null` (never `(str)` alone). Optional or array: `(() -> int)?`, `((int, int) -> int)[]`. Alias: `type BinOp = (int, int) -> int;`.
+
+Default values and named arguments: `def banner(text: str, width: int = 40, fill: char = '*') -> str`, called `banner("hi")`, `banner("hi", 10)`, `banner("hi", fill: '-')`, `random.int_between(low: 1, high: 6)`. Parameters with a default value come last; a default value is a literal, a constant, an enumeration value, `null`, `[]` or `{}` (no computation, no other parameter: for a computed value take a `T?` defaulting to `null`), evaluated at each call (`[]` is a new array each time). Named arguments come after the positional ones, in the order of the parameters, each once. Not for a call through a function value, a lambda, a nested function, nor the methods of base types (`s.find(part)`, `t.push(x)` stay positional). An override does not write the default values again (it keeps those of its parent) and should keep the parameter names: a named call follows the names of the variable's static type.
 
 ## Classes, interfaces, generics
 ```mfox
@@ -113,19 +115,32 @@ save() catch null;                                  // ignore on purpose
 n := "42".to_int() catch panic;                     // cannot fail: otherwise panic (a bug)
 // catch takes the whole expression that follows: (a catch panic) == (b catch panic)
 ```
-There is no `raise`, `throw`, `try/except` and no exceptions. The compiler infers the list of errors of each function and checks that `is` branches cover them all. `panic("msg")` reports a bug and cannot be caught. Standard error classes: `io.FileError` (`path`, `kind`: `io.FileProblem.NotFound` …, `line`), `ParseError` (`text`), `json.JsonError` (`line`, `column`), `os.RunError` (`program`).
+There is no `raise`, `throw`, `try/except` and no exceptions. The compiler infers the list of errors of each function and checks that `is` branches cover them all. `panic("msg")` reports a bug and cannot be caught. Standard error classes: `io.FileError` (`path`, `kind`: `io.FileProblem.NotFound` …, `line`), `ParseError` (`text`), `json.JsonError` (`line`, `column`), `json.DecodeError` (`path`), `os.RunError` (`program`).
 
 ## Standard library
-- **io**: `print(x)`, `write(x)`, `eprint(x)` (any value: `io.print(n)` works; not a `T?`: `io.print(x ?? 0)`), `read_line() -> str?!`, `read_file -> str!` (then `.lines()`), `read_bytes -> byte[]!`, `write_file -> Null!`, `write_bytes`, `append_file`, `open_read -> io.Reader!`, `open_write`, `open_append -> io.Writer!`, `stdin()`, `stdout()`, `stderr()`.
-  - Reader: `for (line in r) { l := try line; … }` (each line is a `str!`; to skip badly encoded lines: `if (line is Error) continue;`), `r.read_line() -> str?!`, `r.read_all()`, `r.read_bytes(max)`. A Reader is NOT an `Iterable[str]`.
+- **io**: `print(value)`, `write(value)`, `eprint(value)` (any value: `io.print(n)` works; not a `T?`: `io.print(x ?? 0)`), `read_line() -> str?!`, `read_file -> str!` (then `.lines()`), `read_bytes -> byte[]!`, `write_file -> Null!`, `write_bytes`, `append_file`, `open_read -> io.Reader!`, `open_write`, `open_append -> io.Writer!`, `stdin()`, `stdout()`, `stderr()`.
+  - Reader: `for (line in r) { l := try line; … }` (each line is a `str!`; to skip badly encoded lines: `if (line is Error) continue;`), `r.read_line() -> str?!`, `r.read_all()`, `r.read_bytes(limit)`. A Reader is NOT an `Iterable[str]`.
   - Writer: `w.write(x)`, `w.print(x)`, `try w.close();`. Closing is automatic at the last reference.
-- **os**: `exists`, `is_dir`, `is_file`, `list_dir`, `make_dir`, `remove`, `rename`, `get_env -> str?`, `real_path -> str!`, `args() -> str[]` (the program's arguments), `temp_dir`, `make_temp_dir`, `run(argv) -> int!`.
-- **json**: `json.parse(text) -> Json!`, `json.write(v)`, `json.pretty(v)`. Values: `sealed class Json` → `JNull`, `JBool`, `JInt`, `JFloat`, `JStr`, `JArr(items)`, `JObj(fields)` (examine with `match`, each pattern starts with `is`; they cannot be extended outside json). Reading: `cfg.get("server")?.get("port")?.as_int() ?? 8080` (`get`, `at`, `as_str`, `as_int`, `as_float`, `as_bool` return `T?`).
+- **os**: `exists`, `is_dir`, `is_file`, `list_dir`, `make_dir`, `remove`, `rename`, `get_env -> str?`, `real_path -> str!`, `args() -> str[]` (the program's arguments), `temp_dir`, `make_temp_dir`, `run(command) -> int!`.
+- **json**: `json.parse(text) -> Json!`, `json.write(value)`, `json.pretty(value)`. Values: `sealed class Json` → `JNull`, `JBool`, `JInt`, `JFloat`, `JStr`, `JArr(items)`, `JObj(fields)` (examine with `match`, each pattern starts with `is`; they cannot be extended outside json). Reading: `cfg.get("server")?.get("port")?.as_int() ?? 8080` (`get`, `at`, `as_str`, `as_int`, `as_float`, `as_bool` return `T?`). Objects: `class Save(json.Serializable) { … }`, then `json.encode(save) -> Json` and `try json.decode[Save](j)`; no code to write, the compiler converts every field (`int`, `float`, `bool`, `str`, `byte`, `char`, enums by name, `T?`, `T[]`, `{str: V}`, named tuples, other Serializable classes, `json.Json` as it is; never functions, interfaces, `{int: V}`). Decoding does not call `__init__`: a missing field takes its default value. A field of a `sealed` class gets the key `"type"`; for a class that is not sealed, a subclass value panics. A cycle or an object reached twice panics: save an id instead of sharing an object.
 - **thread**: `import thread;`. `t := thread.start(def() => work(x));` then `t.join()` (nothing is shared: captures are copied; keep several `thread.Thread[int][]` in an array). `ch := thread.Channel[T](capacity)`, `ch.send(x)`, `ch.receive() -> T?`, `for (x in ch)`, `ch.close()` (required, otherwise a deadlock). A class that is sent declares `class Job(Sendable)`. No global variable in the code of a thread. Captures are read-only (a `list.push` on a capture is refused: return the value through `join`, or `l2 := l.copy();`). Shared value: `stats := thread.Shared(Stats());` (a Sendable object, array or dict, never `Shared[int]`), `stats.with(def(s: Stats) { s.n += 1; });`, `n := stats.with(def(s: Stats) => s.n);` (the result is copied; can return `R!`). Never a `with` inside a `with` of the same Shared; two Shareds always taken in the same order (otherwise a panic): better, put them in one.
-- **net** (TCP): `c := try net.connect("localhost", 8080);` then `c.print(x)`, `c.read_line() -> str?!`, `for (line in c) { l := try line; … }`, `c.read_bytes(max) -> byte[]?!`, `c.write_bytes(b)`, `try c.close();`. Server: `l := try net.listen("localhost", 8080);` (the host is always written: `"0.0.0.0"`/`"::"` for the network, port 0 = chosen by the system, `l.port()`), `l.serve(def(c: net.Conn) -> Null! { c.set_timeout(10.0); … });` (one thread per connection, rules of thread.start; a client's errors are written on stderr and the server goes on), `l.close()` from another thread. Always `set_timeout` on the server side. A `net.Conn` cannot go to another thread, so a server cannot push messages to its clients yet. An error of a Conn from connect that is never read panics.
+- **net** (TCP): `c := try net.connect("localhost", 8080);` then `c.print(x)`, `c.read_line() -> str?!`, `for (line in c) { l := try line; … }`, `c.read_bytes(limit) -> byte[]?!`, `c.write_bytes(data)`, `try c.close();`. Server: `l := try net.listen("localhost", 8080);` (the host is always written: `"0.0.0.0"`/`"::"` for the network, port 0 = chosen by the system, `l.port()`), `l.serve(def(c: net.Conn) -> Null! { c.set_timeout(10.0); … });` (one thread per connection, rules of thread.start; a client's errors are written on stderr and the server goes on), `l.close()` from another thread. Always `set_timeout` on the server side. A `net.Conn` cannot go to another thread; to push messages to a client, `reader, writer := c.split();` gives a `net.ConnReader` (reads, stays in the thread) and a `net.ConnWriter` (Sendable: send it on a channel or keep it in a `Shared`; `w.print(x)`, `try w.flush();`, `try w.close();` ends the writing side). After split, `c` is no longer read or written (panic); `c.close()` or the end of serve closes both halves, and a writer's `flush` then fails: remove that writer. An error of a Conn from connect that is never read panics.
+- **term** (the terminal): `term.is_terminal()` (true only if stdin and stdout are both terminals; false under mfox test) — check it first. `term.size() -> (columns: int, rows: int)`, `term.clear()`, `term.move_to(column, row)` (from 0) panic if stdout is not a terminal. `term.colored(text, term.Color.Green)` always adds the codes (`open enum Color { Black, Red, Green, Yellow, Blue, Magenta, Cyan, White }`). `k := try term.read_key();` (error if stdin is not a terminal) gives a `term.KeyPress` with `k.key` (`open enum Key { Char, Up, Down, Left, Right, Enter, Escape, Backspace, Tab, Delete, Home, End, PageUp, PageDown, Other }`) and `k.character` (`char?`, set for `Key.Char` only); a `match` on `k.key` needs `else`. Raw mode lasts one read; the terminal is always put back (panic, Ctrl+C, kill); Ctrl+C still stops the program.
 - **math**: `max`, `min`, `abs`, `floor`/`ceil`/`round` (return an **int**), `sqrt`, `pow`, `exp`, `log`, `sin`, `cos`, `tan`, `atan2`, `hypot`, `is_nan`, `is_close(a, b)`, `PI`, `E`, `INF`, `NAN`.
-- **time**: `now()`, `elapsed()` and `sleep(s)` (in seconds, `float`).
-- **random**: `int_between(a, b)` (bounds included), `float_between`, `chance(p)`, `choice(t)`, `shuffle(t)`, `seed(n)`.
+- **time**: `now()`, `elapsed()` and `sleep(seconds)` (a `float`).
+- **random**: `int_between(low, high)` (bounds included), `float_between(low, high)`, `chance(probability)`, `choice(items)`, `shuffle(items)`, `seed(value)`.
+
+## Tests
+```mfox
+// score_test.mfox: a test file ends with _test.mfox and has no main
+import score;
+import testing;
+def test_two_letters() -> Null! {          // test_…, no parameter, returns nothing or Null!
+    try testing.equal(score.score("XX"), 20);       // fails with "expected 20, got …"
+    try testing.check(score.level() > 0, "the level starts above 0");
+}
+```
+`mfox test` runs every `*_test.mfox` file below the current folder (or `mfox test folder`, `mfox test x_test.mfox`); each test runs in its own process, a failure is shown as `FAIL file:line: test_name: message` at the line of the `try`. No `assert`: a failure is an error returned by the test. `testing.equal` needs `==` and `str()`: for a `float`, `testing.check(math.is_close(x, y), "…")`.
 
 ## Tools
-`mfox run f.mfox`, `mfox build f.mfox`, `mfox check f.mfox` (`--strict`, `--errors`, `--json`), `mfox doc topic` (`--lang fr` for French).
+`mfox run f.mfox`, `mfox build f.mfox`, `mfox check f.mfox` (`--strict`, `--errors`, `--json`), `mfox test` (`--json`), `mfox doc topic` (`--lang fr` for French).

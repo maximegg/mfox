@@ -1,0 +1,20 @@
+// options: --strict
+// With --strict, an override that renames a parameter is reported: a named call follows the names
+// of the variable's type (§8.1).
+interface Named {
+    def name(readonly self, upper: bool = false) -> str;
+}
+
+class Dog(Named) {
+    def name(readonly self, caps: bool) -> str { return "dog"; }
+}
+
+class Animal {
+    def eat(self, food: str) {}
+}
+
+class Cat(Animal) {
+    def eat(self, meal: str) {}
+}
+
+def main() {}

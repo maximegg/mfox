@@ -1,0 +1,142 @@
+$ menu: Down, Down, Up, Enter
+exit: 0
+\e[2J\e[HChoose (arrows, Enter; q to quit)
+\e[32m> coffee\e[0m
+  tea
+  water
+\e[2J\e[HChoose (arrows, Enter; q to quit)
+  coffee
+\e[32m> tea\e[0m
+  water
+\e[2J\e[HChoose (arrows, Enter; q to quit)
+  coffee
+  tea
+\e[32m> water\e[0m
+\e[2J\e[HChoose (arrows, Enter; q to quit)
+  coffee
+\e[32m> tea\e[0m
+  water
+you chose tea
+terminal as before: True
+$ menu: q
+exit: 0
+\e[2J\e[HChoose (arrows, Enter; q to quit)
+\e[32m> coffee\e[0m
+  tea
+  water
+terminal as before: True
+$ keys
+exit: 0
+terminal: true, 80x24
+\e[3;5Hmoved\e[4;1Hkey? Char 'a'
+key? Char 'é'
+key? Char '🍕'
+key? Up
+key? Down
+key? Right
+key? Left
+key? Enter
+key? Enter
+key? Escape
+key? Backspace
+key? Backspace
+key? Tab
+key? Delete
+key? Home
+key? Home
+key? End
+key? End
+key? PageUp
+key? PageDown
+key? Other
+key? Other
+key? Other
+key? Other
+key? Other
+key? Other
+terminal as before: True
+$ a panic of another thread during read_key
+raw during read_key: True
+exit: 101
+waiting
+wait.mfox:13:13: panic: a panic in another thread, during read_key (in the thread started at wait.mfox:10:10)
+terminal as before: True
+$ Ctrl+C during read_key
+raw during read_key: True
+exit: SIGINT
+waiting
+terminal as before: True
+$ kill -TERM during read_key
+raw during read_key: True
+exit: SIGTERM
+waiting
+terminal as before: True
+$ Ctrl+Z, SIGCONT, then a key
+raw during read_key: True
+stopped; terminal put back: True
+raw again after SIGCONT: True
+exit: 0
+waiting
+key: Char
+terminal as before: True
+$ each is_terminal < input.txt
+exit: 0
+is_terminal: false
+terminal as before: True
+$ each is_terminal | cat
+exit: 0
+is_terminal: false
+terminal as before: True
+$ each size < input.txt
+exit: 0
+size: 80x24
+terminal as before: True
+$ each size | cat
+exit: 101
+each.mfox:10:18: panic: term.size: the output is not a terminal (check term.is_terminal())
+terminal as before: True
+$ each clear < input.txt
+exit: 0
+\e[2J\e[Hcleared
+terminal as before: True
+$ each clear | cat
+exit: 101
+each.mfox:14:13: panic: term.clear: the output is not a terminal (check term.is_terminal())
+terminal as before: True
+$ each move_to < input.txt
+exit: 0
+\e[2;3Hmoved
+terminal as before: True
+$ each move_to | cat
+exit: 101
+each.mfox:18:13: panic: term.move_to: the output is not a terminal (check term.is_terminal())
+terminal as before: True
+$ each colored < input.txt
+exit: 0
+colored: \e[34mtext\e[0m
+terminal as before: True
+$ each colored | cat
+exit: 0
+colored: \e[34mtext\e[0m
+terminal as before: True
+$ each read_key < input.txt
+exit: 1
+key? unhandled error (Error): term.read_key: the input is not a terminal (check term.is_terminal())
+terminal as before: True
+$ each read_key | cat
+exit: 0
+key? read_key: Down
+terminal as before: True
+$ mfox test in a terminal: is_terminal() is false in a test
+exit: 0
+is_terminal: false
+1 passed, 0 failed
+terminal as before: True
+$ outside a terminal
+exit code: 101
+is_terminal: false
+colored: [\e[31mtext\e[0m]
+term.read_key: the input is not a terminal (check term.is_terminal())
+plain.mfox:9:5: panic: term.clear: the output is not a terminal (check term.is_terminal())
+moved.mfox:3:14: panic: term.move_to(-1, 0): the position starts at 0
+exit code: 101

@@ -47,7 +47,7 @@ error: the type str is only used to call str.from_bytes(…) and str.from_chars(
   --> tests/t9_errors.mfox:11:10
    |
 11 |     k := str.from_bytes;
-   |          ^^^^^^^^^^^^^^ write 'str.from_bytes(bytes)'
+   |          ^^^^^^^^^^^^^^ write 'str.from_bytes(data)'
 error: type str has no static method 'from_cstr'
   --> tests/t9_errors.mfox:12:14
    |
@@ -62,7 +62,7 @@ error: type str has no method 'reverse'
   --> tests/t9_errors.mfox:14:12
    |
 14 |     o := s.reverse();
-   |            ^^^^^^^ a str has .len, s[a..b], .find(x), .contains(x), .starts_with(p), .ends_with(p), .split(sep), .join(parts), .trim(), .replace(old, new), .lines(), .lower(), .upper(), .to_int(), .to_float(), .bytes() and .chars() (mfox doc ref-types)
+   |            ^^^^^^^ a str has .len, s[a..b], .find(part), .contains(part), .starts_with(prefix), .ends_with(suffix), .split(separator), separator.join(parts), .trim(), .replace(old, new), .lines(), .lower(), .upper(), .to_int(), .to_float(), .bytes() and .chars() (mfox doc ref-types)
 error: this value has type int? and can be null
   --> tests/t9_errors.mfox:15:14
    |
@@ -87,5 +87,5 @@ error: type byte[] has no method 'join'
   --> tests/t9_errors.mfox:19:12
    |
 19 |     t := b.join(",");
-   |            ^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(i, x), .remove(i), .clear(), .extend(u), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+   |            ^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
 [exit code: 1]

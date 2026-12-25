@@ -1,0 +1,11 @@
+error: 'name' renames parameter 'upper' to 'caps': a named call would depend on the variable's type
+ --> tests/t83_named_args_strict.mfox:9:29
+  |
+9 |     def name(readonly self, caps: bool) -> str { return "dog"; }
+  |                             ^^^^ keep the name of Named.name (mfox doc functions)
+error: 'eat' renames parameter 'food' to 'meal': a named call would depend on the variable's type
+  --> tests/t83_named_args_strict.mfox:17:19
+   |
+17 |     def eat(self, meal: str) {}
+   |                   ^^^^ keep the name of Animal.eat (mfox doc functions)
+[exit code: 1]

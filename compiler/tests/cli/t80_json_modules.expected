@@ -1,0 +1,9 @@
+11 Happy 2.0
+{"__hidden":11,"_prot":"p","mood":"Happy","b":0,"c":"x","f":2.0}
+b: expected a byte (0 to 255), found 300
+c: expected a one-character string, found "ab"
+mood: expected Happy or Sad, found "Angry"
+mood: expected Happy or Sad, found an int
+__hidden: expected an int, found a float
+main.mfox:20:14: panic: json.write: NaN is not a JSON number
+[exit code: 101]

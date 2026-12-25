@@ -757,6 +757,26 @@ class Parser {
     }
 
     // Elements up to the closing token, separated by commas (trailing comma allowed).
+    // The arguments of a call, each one possibly named: f(1, high: 6) (§8.1).
+    def call_args(self, call: CallExpr) {
+        while (!self.is_(TokenKind.RParen) && !self.is_(TokenKind.Eof)) {
+            name := Name("", self.cur().offset);
+            if (self.is_(TokenKind.Ident) && self.peek(1).kind == TokenKind.Colon) {
+                name = self.name_of(self.advance());
+                self.advance();        // :
+                if (call.names.len == 0) {
+                    for (k := 0; k < call.args.len; k += 1) call.names.push(Name("", call.args[k].start));
+                }
+                call.names.push(name);
+            } else if (call.names.len > 0) {
+                call.names.push(name);
+            }
+            call.args.push(self.expression());
+            if (!self.accept(TokenKind.Comma)) break;
+        }
+        self.expect(TokenKind.RParen);
+    }
+
     def expr_list(self, closing: TokenKind) -> Expr[] {
         out: Expr[] = [];
         while (!self.is_(closing) && !self.is_(TokenKind.Eof)) {
@@ -934,6 +954,12 @@ class Parser {
                 p.type = self.type();
                 typed += 1;
             }
+            if (self.is_(TokenKind.Eq)) {
+                eq := self.advance();
+                v := self.expression();
+                self.error(eq.offset, v.end - eq.offset, "a lambda is called as a value, by position (§8.3)",
+                           "a parameter of a lambda has no default value");
+            }
             f.params.push(p);
             if (!self.accept(TokenKind.Comma)) break;
         }
@@ -974,9 +1000,10 @@ class Parser {
             if (self.is_(TokenKind.LParen)) {
                 if (!self.enter_bracket()) return e;
                 self.advance();
-                args := self.expr_list(TokenKind.RParen);
+                call := CallExpr(e, []);
+                self.call_args(call);
                 self.leave();
-                e = self.done_expr(CallExpr(e, args), start);
+                e = self.done_expr(call, start);
             } else if (self.is_(TokenKind.LBracket)) {
                 if (ta := self.try_type_args()) {
                     ie := IndexExpr(e, self.done_expr(ErrorExpr(), self.prev_end()));
@@ -1816,6 +1843,7 @@ class Parser {
                 self.advance();
                 if (self.accept(TokenKind.Colon)) {
                     p.type = self.type();
+                    if (self.accept(TokenKind.Eq)) p.default_value = self.expression();
                 } else {
                     self.error(t.offset, t.length, "for example '" + p.name.text + ": int'",
                                "parameter '" + p.name.text + "' must have a type (§8.1)");

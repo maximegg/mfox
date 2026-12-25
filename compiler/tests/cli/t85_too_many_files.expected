@@ -1,0 +1,12 @@
+net.listen: localhost:0: too many open files
+handled
+[exit code: 0]
+net.connect: localhost:PORT: too many open files
+handled
+[exit code: 0]
+io.open_read: files.mfox: too many open files
+io.read_file: files.mfox: too many open files
+io.write_file: out.txt: too many open files
+os.list_dir: .: too many open files
+handled
+[exit code: 0]

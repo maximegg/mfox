@@ -160,20 +160,20 @@ def make_temp_dir() -> str! {
     return path;
 }
 
-// Runs the program argv[0] (looked up in PATH if its name has no '/') with its arguments, without
+// Runs the program command[0] (looked up in PATH if its name has no '/') with its arguments, without
 // a shell, and waits for it. Returns its exit code (128 + n if it was stopped by signal n), or
 // a RunError if it could not be started.
-def run(argv: readonly str[]) -> int! {
-    if (argv.len == 0) return RunError("os.run: no program to run", "");
-    return start("os.run", argv[0], argv);
+def run(command: readonly str[]) -> int! {
+    if (command.len == 0) return RunError("os.run: no program to run", "");
+    return start("os.run", command[0], command);
 }
 
-// Like run, but runs `program` and passes it `argv` as they are: argv[0] is the name the program
+// Like run, but runs `program` and passes it `command` as it is: command[0] is the name the program
 // receives.
-def run_as(program: str, argv: readonly str[]) -> int! {
-    if (argv.len == 0) return RunError("os.run_as: no argument (argv[0] is the name the program receives)", program);
+def run_as(program: str, command: readonly str[]) -> int! {
+    if (command.len == 0) return RunError("os.run_as: no argument (command[0] is the name the program receives)", program);
     if (has_nul(program)) return RunError("os.run_as: the program name holds a NUL byte", program);
-    return start("os.run_as", program, argv);
+    return start("os.run_as", program, command);
 }
 
 static def start(who: str, program: str, argv: readonly str[]) -> int! {

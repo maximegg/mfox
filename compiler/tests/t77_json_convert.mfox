@@ -1,0 +1,182 @@
+// json.encode and json.decode with json.Serializable (§13.4): every kind of field, the round trip,
+// the sealed classes and their key "type", generics, a field of type Json kept as it is, and the
+// DecodeError with its path.
+import io;
+import json;
+
+enum Color { Red, Green, Blue }
+
+class Weapon(json.Serializable) {
+    name: str;
+    damage: int = 1;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+class Player(json.Serializable) {
+    name: str;
+    level: int = 1;
+    score: float = 0.0;
+    alive: bool = true;
+    color: Color = Color.Red;
+    initial: char = 'A';
+    b: byte = 7;
+    weapon: Weapon? = null;
+    bag: Weapon[] = [];
+    marks: {str: int} = {};
+    pos: (x: int, y: int) = (x: 0, y: 0);
+    __secret: int = 42;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+def round_trip() -> Null! {
+    p := Player("Ann");
+    p.weapon = Weapon("sword");
+    p.bag.push(Weapon("bow"));
+    p.marks["math"] = 12;
+    p.pos = (x: 3, y: 4);
+    j := json.encode(p);
+    io.print(json.pretty(j));
+    q := try json.decode[Player](j);
+    io.print(f"{q.name} {q.level} {q.weapon?.name ?? "-"} {q.bag.len} {q.marks} {q.pos.x} {q.color}");
+    io.print(json.write(json.encode(q)) == json.write(j));
+}
+
+
+class Unit(json.Serializable) {
+    name: str;
+    force: int = 1;
+    ally: Unit? = null;
+    neighbors: Unit[] = [];
+    def __init__(self, name: str) { self.name = name; }
+}
+
+sealed class Shape(json.Serializable) {
+    label: str = "";
+}
+class Circle(Shape) { r: float = 1.0; }
+class Square(Shape) { side: int = 2; }
+class Drawing(json.Serializable) {
+    shapes: Shape[] = [];
+    main: Shape? = null;
+}
+
+class Animal(json.Serializable) { name: str = "x"; }
+class Dog(Animal) { barks: bool = true; }
+class Zoo(json.Serializable) { a: Animal = Animal(); }
+
+def show(r: Unit!) {
+    if (r is json.DecodeError) io.print(f"DecodeError path={r.path}: {r.message}");
+    else if (r is Error) io.print(f"other: {r.message}");
+    else io.print("ok " + r.name);
+}
+
+def errors_and_sealed() -> Null! {
+    show(json.decode[Unit](try json.parse("{\"name\": \"a\", \"neighbors\": [{\"name\": \"b\"}, {\"name\": \"c\"}, {\"name\": \"d\", \"force\": \"strong\"}]}")));
+    show(json.decode[Unit](try json.parse("{\"name\": \"a\", \"colour\": 3}")));
+    show(json.decode[Unit](try json.parse("{\"force\": 3}")));
+    show(json.decode[Unit](try json.parse("[1]")));
+    show(json.decode[Unit](try json.parse("{\"name\": \"a\"}")));
+    d := Drawing();
+    d.shapes.push(Circle());
+    sq := Square();
+    sq.label = "sq";
+    d.shapes.push(sq);
+    d.main = Circle();
+    j := json.encode(d);
+    io.print(json.write(j));
+    d2 := try json.decode[Drawing](j);
+    io.print(json.write(json.encode(d2)) == json.write(j));
+    bad := json.decode[Drawing](try json.parse("{\"shapes\": [{\"type\": \"Hexagon\"}]}"));
+    if (bad is Error) io.print(bad.message);
+    bad2 := json.decode[Drawing](try json.parse("{\"shapes\": [{\"r\": 2.0}]}"));
+    if (bad2 is Error) io.print(bad2.message);
+    z := Zoo();
+    io.print(json.write(json.encode(z)));
+}
+
+sealed class Node(json.Serializable) {}
+sealed class Op(Node) { name: str = "+"; }
+class Add(Op) { left: Node? = null; right: Node? = null; }
+class Num(Node) { n: int = 0; }
+class BigNum(Num) {}
+class Tree(json.Serializable) {
+    root: Node? = null;
+    grid: int[][] = [];
+    named: {str: Num} = {};
+    pair: (a: Num, b: str?) = (a: Num(), b: null);
+}
+class NoDefaults(json.Serializable) {
+    x: int;
+    w: Num;
+    def __init__(self, x: int) {
+        self.x = x;
+        self.w = Num();
+        io.print("init called");
+    }
+}
+def deeper() -> Null! {
+    t := Tree();
+    a := Add();
+    a.left = Num();
+    n2 := Num();
+    n2.n = 5;
+    a.right = n2;
+    t.root = a;
+    t.grid = [[1, 2], [], [3]];
+    t.named["one"] = Num();
+    j := json.encode(t);
+    io.print(json.write(j));
+    t2 := try json.decode[Tree](j);
+    io.print(json.write(json.encode(t2)) == json.write(j));
+    nd := try json.decode[NoDefaults](try json.parse("{\"x\": 3, \"w\": {\"n\": 9}}"));
+    io.print(f"{nd.x} {nd.w.n}");
+    r := json.decode[NoDefaults](try json.parse("{\"x\": 3}"));
+    if (r is Error) io.print(r.message);
+    io.print(json.write(json.encode[Node](a)));
+}
+
+class Box[T](json.Serializable) {
+    v: T;
+    items: T[] = [];
+    def __init__(self, v: T) { self.v = v; }
+}
+class Pair(json.Serializable) {
+    a: Box[int] = Box[int](1);
+    b: Box[str] = Box[str]("x");
+}
+def save[T: json.Serializable](x: T) -> str { return json.write(json.encode(x)); }
+def generics() -> Null! {
+    p := Pair();
+    p.a.items = [4, 5];
+    io.print(save(p));
+    q := try json.decode[Pair](json.encode(p));
+    io.print(q.a.items);
+    io.print(json.write(json.encode(Box[str]("solo"))));
+    r := json.decode[Box[bool]](try json.parse("{\"v\": 1}"));
+    if (r is Error) io.print(r.message);
+}
+
+class Save(json.Serializable) {
+    name: str = "s";
+    extra: json.Json = json.JNull();
+    maybe: json.Json? = null;
+    list: json.Json[] = [];
+}
+def kept_json() -> Null! {
+    s := Save();
+    s.extra = try json.parse("{\"mods\": [1, 2.5, \"x\", {\"deep\": null}], \"on\": true}");
+    s.list = [json.JInt(1), json.JStr("a")];
+    j := json.encode(s);
+    io.print(json.write(j));
+    t := try json.decode[Save](j);
+    io.print(t.extra == s.extra);
+    io.print(json.write(json.encode(t)) == json.write(j));
+}
+
+def main() -> Null! {
+    try round_trip();
+    try errors_and_sealed();
+    try deeper();
+    try generics();
+    try kept_json();
+}

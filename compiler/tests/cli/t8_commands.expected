@@ -60,6 +60,7 @@ error: unknown command 'frob'
 usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>]
        mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [-- program arguments]
        mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json]   checks the file without producing anything
+       mfox test [file or directory] [--strict] [--root <dir>] [--json]   runs the tests of the *_test.mfox files (mfox doc testing)
        mfox doc [topic…] [--lang fr] [--url] [--list]   opens the documentation in the browser
        mfox --version
 
@@ -68,7 +69,7 @@ usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-
   --root <dir>    root of the project: imports are searched from it (default: the directory
                   of the main file), then in the standard library (mfox doc modules)
   --errors        check: one line per function that can fail, with the errors it can return (mfox doc errors)
-  --json          check: everything as JSON Lines on standard output, one object per line (mfox doc tools)
+  --json          check, test: everything as JSON Lines on standard output, one object per line (mfox doc tools)
   --url           doc: writes the address of the page instead of opening it
   --list          doc: lists the pages of the documentation (id, part, title)
   --lang fr       doc: the documentation in French (default: en, English)

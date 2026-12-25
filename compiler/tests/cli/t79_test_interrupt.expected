@@ -1,0 +1,12 @@
+$ mfox test loop_test.mfox, then kill -TERM
+[exit code: 143]
+no test process left
+output: []
+$ mfox test loop_test.mfox, then kill -INT
+[exit code: 130]
+no test process left
+output: []
+$ mfox test loop_test.mfox, then kill -KILL
+[exit code: 137]
+no test process left
+output: []

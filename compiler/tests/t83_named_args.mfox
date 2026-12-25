@@ -1,0 +1,120 @@
+// Named arguments and default values (§8.1): names after the positional arguments, in the order
+// of the declaration; a default value is evaluated at each call ([] is a new array each time);
+// methods, __init__, generics, overrides and interfaces; x?.m(…), super.m(…), the library.
+import io;
+import math;
+import random;
+import thread;
+
+const WIDTH: int = 12;
+
+enum Align { Left, Right }
+
+def banner(text: str, width: int = WIDTH, fill: char = '.', align: Align = Align.Left, note: str? = null) -> str {
+    pad := str(fill) * math.max(0, width - text.len);
+    line := if (align == Align.Left) text + pad else pad + text;
+    if (n := note) line = line + " (" + n + ")";
+    return line;
+}
+
+def tagged(name: str, tags: str[] = [], scores: {str: int} = {}, sign: int = -1, ratio: float = -0.5) -> str {
+    tags.push(name);
+    scores[name] = sign;
+    return f"{tags} {scores.len} {sign} {ratio}";
+}
+
+class Shape {
+    def area(readonly self, scale: float = 1.0) -> float { return 0.0; }
+}
+
+class Square(Shape) {
+    side: float = 2.0;
+    def area(readonly self, scale: float) -> float { return self.side * self.side * scale; }
+}
+
+class Point {
+    x: int = 0;
+    y: int = 0;
+    def __init__(self, x: int, y: int = 0) {
+        self.x = x;
+        self.y = y;
+    }
+    def moved(readonly self, dx: int = 0, dy: int = 0) -> Point { return Point(self.x + dx, y: self.y + dy); }
+}
+
+class Child(Point) {
+    def moved(readonly self, dx: int, dy: int) -> Point { return super.moved(dx * 10, dy: dy * 10); }
+}
+
+interface Greeter {
+    def greet(readonly self, name: str = "world") -> str;
+    def bye(readonly self, name: str = "all") -> str { return "bye " + name; }
+}
+
+class English(Greeter) {
+    def greet(readonly self, name: str) -> str { return "hello " + name; }
+}
+
+def repeat[T](x: T, count: int = 2, more: T[] = []) -> T[] {
+    out: T[] = [];
+    for (k := 0; k < count; k += 1) out.push(x);
+    out.extend(more);
+    return out;
+}
+
+class Box[T] {
+    items: T[] = [];
+    def __init__(self, first: T, others: T[] = []) {
+        self.items = [first];
+        self.items.extend(others);
+    }
+}
+
+def moved_x(p: Point?) -> int { return p?.moved(dx: 3)?.x ?? -1; }
+
+def main() {
+    io.print(banner("hi"));
+    io.print(banner("hi", 6));
+    io.print(banner("hi", width: 6, align: Align.Right, note: "n"));
+    io.print(banner(text: "hey", fill: '-'));
+    io.print(tagged("a"));
+    io.print(tagged("b"));
+    io.print(tagged("c", ["x"], sign: 3));
+
+    s: Shape = Square();
+    io.print(s.area());
+    io.print(Square().area(scale: 3.0));
+    p := Point(1);
+    q := Point(x: 2, y: 5);
+    io.print(f"{p.x} {p.y} {q.x} {q.y}");
+    m := q.moved(dy: 1);
+    io.print(f"{m.x} {m.y}");
+    c: Point = Child(1);
+    n := c.moved(dx: 1);
+    io.print(f"{n.x} {n.y}");
+    io.print(moved_x(q));
+    io.print(moved_x(null));
+
+    g: Greeter = English();
+    io.print(g.greet());
+    io.print(English().greet(name: "you"));
+    io.print(g.bye());
+    io.print(English().bye(name: "us"));
+
+    io.print(repeat(5));
+    io.print(repeat("a", count: 1, more: ["b"]));
+    io.print(Box(1).items);
+    io.print(Box[str]("x", others: ["y"]).items);
+    io.print(Box(first: 1.5).items);
+
+    random.seed(value: 7);
+    roll := random.int_between(low: 1, high: 6);
+    io.print(roll >= 1 && roll <= 6);
+    io.print(math.pow(base: 2.0, exponent: 10.0));
+    io.print(math.max(a: 2, b: 3));
+    t := thread.start(work: def() => 5);
+    io.print(t.join());
+    shared := thread.Shared[int[]]([]);
+    shared.with(action: def(v: int[]) { v.push(1); });
+    io.print(shared.with(def(v: int[]) => v.len));
+}

@@ -1,0 +1,11 @@
+// json.encode panics on an object of a subclass in a field whose class is not sealed (§13.4).
+import io;
+import json;
+class Animal(json.Serializable) { name: str = "x"; }
+class Dog(Animal) { barks: bool = true; }
+class Zoo(json.Serializable) { a: Animal = Animal(); }
+def main() {
+    z := Zoo();
+    z.a = Dog();
+    io.print(json.write(json.encode(z)));
+}

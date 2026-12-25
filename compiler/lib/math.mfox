@@ -68,8 +68,8 @@ def is_nan(x: float) -> bool { return x != x; }
 
 // The square root; NaN for a negative number.
 def sqrt(x: float) -> float { return c_sqrt(x); }
-// x to the power y.
-def pow(x: float, y: float) -> float { return c_pow(x, y); }
+// base to the power exponent.
+def pow(base: float, exponent: float) -> float { return c_pow(base, exponent); }
 // e to the power x.
 def exp(x: float) -> float { return c_exp(x); }
 // The natural logarithm; -INF for 0, NaN for a negative number.

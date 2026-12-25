@@ -4,6 +4,85 @@ mfox follows `MAJOR.MINOR.PATCH`: **minor** for new features, **patch** for bug 
 **major** for a change that could break code. Each version has a git tag `vX.Y.Z`. What 1.x
 promises is described in `mfox doc stability`.
 
+## [1.1.0] — 2026-12-24
+
+New features, added without breaking anything: every program that compiles with 1.0 compiles with
+1.1 and does the same thing.
+
+### Added
+
+- **Default values and named arguments.** `def banner(text: str, width: int = 40, fill: char =
+  '*')` is called `banner("hi")`, `banner("hi", 10)` or `banner("hi", fill: '-')`; the library
+  takes names too: `random.int_between(low: 1, high: 6)`.
+  - A default value is a literal, a constant, an enumeration value, `null`, `[]` or `{}`. It is
+    evaluated at each call, in the module of the function: `[]` is a new array every time.
+  - Named arguments come after the positional ones, in the order of the parameters, each once.
+    The compiler names the parameter that is unknown, given twice or missing.
+  - A named call follows the names of the variable's static type. An override keeps the default
+    values of the method it redefines and does not write them again.
+  - Not accepted: names or default values through a function value, default values on a lambda
+    or a nested function, names for the methods of the base types (`s.find`, `t.push`…) and for
+    the conversions.
+- **`mfox test` and the module `testing`.**
+  - `mfox test` runs the functions `test_…` of the files `*_test.mfox`, each in a process of its
+    own. A panic fails only its test.
+  - Each failure is shown as `FAIL file:line: test_name: message`, at the line of the `try` that
+    let the error go up. `--json` gives one line per test.
+  - Exit code 0, 1 (a test failed) or 2 (a file does not compile).
+  - `testing.equal(got, expected)` and `testing.check(condition, message)` return an error when the
+    check fails.
+- **JSON conversion of objects.** A class that implements `json.Serializable` converts with
+  `json.encode(value)` and `json.decode[T](value)`, with no code to write.
+  - Every field is converted: numbers, strings, enumerations by name, `T?`, `T[]`, `{str: V}`,
+    named tuples, other Serializable classes, and `json.Json` as it is. A field that cannot be
+    converted is refused at compile time, with a note.
+  - A field of a sealed class gets the key `"type"`.
+  - Errors are `json.DecodeError`, with the path of the faulty value (`path`). A cycle or a
+    shared object panics.
+- **`c.split()` on a `net.Conn`**, so that a server can send a message to a client that did not
+  ask for it.
+  - It gives a `net.ConnReader`, which stays in the connection's thread, and a `net.ConnWriter`,
+    which can go to another thread.
+  - The writer's copies are the same writer, and one write at a time goes through. `w.close()`
+    ends the writing side only.
+- **The module `term`**, for menus and small games: `is_terminal()`, `size()`, `clear()`,
+  `move_to(column, row)`, `colored(text, color)` and `read_key()`.
+  - `read_key()` reads one key (arrows, Enter, Escape…, or a character) without waiting for
+    Enter.
+  - The terminal is always put back as it was, even after a panic, Ctrl+C or `kill`.
+- `--strict` reports an override that renames a parameter: `'f' renames parameter 'x' to 'y': a
+  named call would depend on the variable's type`.
+
+### Changed
+
+- **Parameter names in the standard library**, chosen for named arguments. No 1.0 program breaks:
+  all calls were positional.
+  - Functions: `value` (`io.print`, `io.write`, `io.eprint`, `random.seed`, `json.write`,
+    `json.pretty`), `data` (`write_bytes`), `limit` (`read_bytes`),
+    `low` and `high` (`random.int_between`, `random.float_between`), `probability`
+    (`random.chance`), `items` (`random.choice`, `random.shuffle`), `base` and `exponent`
+    (`math.pow`), `work` (`thread.start`), `action` (`Shared.with`), `command` (`os.run`,
+    `os.run_as(program, command)`), `index` (`j.at`).
+  - The methods of the base types, in the documentation and the compiler's messages:
+    `s.find(part)`, `s.contains(part)`, `s.starts_with(prefix)`, `s.ends_with(suffix)`,
+    `s.split(separator)`, `separator.join(parts)`, `t.insert(index, value)`, `t.extend(other)`,
+    `array.generate(count, make)`, `str.from_bytes(data)`, `str.from_chars(chars)`.
+- The message of `read_bytes` with a limit below 1 is now `limit must be at least 1`.
+- The French documentation shows the real parameter names in its tables, the ones a named call
+  uses: `io.read_file(path)`, not `io.read_file(chemin)`.
+
+### Fixed
+
+- `net.listen(host, 0)` on a host with two addresses (`localhost`: `::1` and `127.0.0.1`) could
+  fail with "address already in use" when the port chosen for the first address was taken on the
+  second; it now tries another port.
+- Running out of file descriptors gave `panic: out of memory` in `net.listen`, and a wrong reason
+  in `net.connect` ("Name or service not known" or another one). `net.listen`, `net.connect`,
+  opening a file and the other functions that return an error now return `…: too many open
+  files`, which the program can handle.
+- Every example of the documentation is now compiled by the documentation's check, fragments
+  included: the example of `main() -> Null!` lacked `import io;`.
+
 ## [1.0.0] — 2026-12-23
 
 First stable release.

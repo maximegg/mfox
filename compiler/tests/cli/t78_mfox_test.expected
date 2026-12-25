@@ -1,0 +1,69 @@
+$ mfox test 
+FAIL game/deep/more_test.mfox:2: test_overflow: panic: stack overflow
+FAIL game/score_test.mfox:11: test_bad: expected 20, got 10
+FAIL game/score_test.mfox:14: test_check: one is not above two
+FAIL game/score_test.mfox:18: test_return: returned by hand
+FAIL game/score.mfox:2: test_panic: panic: index 5 out of bounds (length 2)
+each test has its own globals: 0
+FAIL game/score_test.mfox:28: test_helper: expected b, got a
+FAIL game/score_test.mfox:31: test_file: missing.txt: file not found
+3 passed, 7 failed
+[exit code: 1]
+$ mfox test game/deep
+FAIL game/deep/more_test.mfox:2: test_overflow: panic: stack overflow
+1 passed, 1 failed
+[exit code: 1]
+$ mfox test game/deep/more_test.mfox --json
+{"kind":"test","file":"game/deep/more_test.mfox","line":2,"name":"test_overflow","status":"failed","message":"panic: stack overflow"}
+{"kind":"test","file":"game/deep/more_test.mfox","line":3,"name":"test_fine","status":"passed","message":null}
+[exit code: 1]
+$ mfox test one_test.mfox
+1 passed, 0 failed
+[exit code: 0]
+$ mfox test bad_test.mfox
+error: a test file has no main
+ --> bad_test.mfox:1:5
+  |
+1 | def main() {}
+  |     ^^^^ mfox test runs the test_ functions of the file, each in a process of its own (mfox doc testing)
+error: a test takes no parameter
+ --> bad_test.mfox:2:12
+  |
+2 | def test_p(x: int) {}
+  |            ^ mfox test calls each test without arguments (mfox doc testing)
+error: a test returns nothing or Null!
+ --> bad_test.mfox:3:17
+  |
+3 | def test_r() -> int { return 1; }
+  |                 ^^^ a failure is an error that the test returns: 'try testing.equal(got, expected);' (mfox doc testing)
+error: a test is not generic (mfox doc testing)
+ --> bad_test.mfox:4:5
+  |
+4 | def test_g[T](x: T) {}
+  |     ^^^^^^
+0 passed, 0 failed
+[exit code: 2]
+$ mfox test none_test.mfox --json
+{"kind":"diagnostic","file":"none_test.mfox","line":1,"column":1,"end_line":1,"end_column":2,"severity":"error","message":"no test in this file","notes":["a test is a function 'def test_name()' or 'def test_name() -> Null!' (mfox doc testing)"],"doc":"testing"}
+[exit code: 2]
+$ mfox test empty
+error: no test file in 'empty': mfox test runs the files whose name ends with _test.mfox (mfox doc testing)
+[exit code: 2]
+$ mfox test one.mfox
+error: 'one.mfox': no such file or directory
+[exit code: 2]
+$ mfox test score.mfox
+error: 'score.mfox': no such file or directory
+[exit code: 2]
+$ mfox test other.mfox
+error: 'other.mfox' is not a test file: mfox test runs the files whose name ends with _test.mfox (mfox doc testing)
+[exit code: 2]
+$ mfox test --fast
+error: unknown option '--fast' (mfox test [file or directory] [--strict] [--root <dir>] [--json])
+[exit code: 2]
+$ mfox test one_test.mfox none_test.mfox
+error: one file or directory at a time ('one_test.mfox' then 'none_test.mfox')
+[exit code: 2]
+$ mfox test --root no-such-dir one_test.mfox
+error: '--root no-such-dir': not a directory
+[exit code: 2]
