@@ -29,13 +29,13 @@ Ayla   100 HP
 Bran   100 HP
 ```
 
-This documentation is for **version 1.1.0** of the language. It has three parts:
+This documentation is for **version 1.1.1** of the language. It has three parts:
 
 - **The guide**: learn mfox chapter by chapter, with complete programs. Start with [Install and run](#getting-started).
 - **The reference**: the exact rules of the language, to check a detail.
 - **The standard library**: every module, every function.
 
-Every complete program in this documentation (those followed by an output) was compiled and run with mfox 1.1.0, and its output is the one shown.
+Every complete program in this documentation (those followed by an output) was compiled and run with mfox 1.1.1, and its output is the one shown.
 
 ## The ideas behind the language
 
@@ -56,7 +56,7 @@ You need `clang` (version 17 or later) and `make`. From the mfox repository:
 cd compiler
 make            # builds the compiler
 make install    # installs it in ~/.local, without sudo
-mfox --version  # mfox 1.1.0
+mfox --version  # mfox 1.1.1
 ```
 
 `make install` puts the `mfox` command in `~/.local/bin`, and its library in `~/.local/lib/mfox`. If `~/.local/bin` is not in your `PATH`, add the line `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`. To uninstall: `make uninstall`, from the same folder.
@@ -560,6 +560,8 @@ true
 - The type is written `{K: V}`. Keys keep their **insertion order**.
 - `d[k]` gives the value directly and panics if the key is missing; `d.get(k)` gives a `V?` to check.
 - Keys must be `Hashable`: `int`, `str`, `char`, `bool`, `byte`, enumerations, tuples of keys, and classes that implement `Hashable`. An array can never be a key.
+- The hash is keyed at random when the program starts (SipHash): whoever sends the keys (a JSON document, the lines of a connection) cannot pick keys that all collide. So `s.__hash__()` of a `str` changes from one run to the next; the order of a dictionary does not, it is the insertion order.
+- The `__eq__` of a key must not modify the dictionary being looked up (through a global variable): the program panics, `the dictionary was modified during a lookup, by the __eq__ of one of its keys`.
 
 ## Named tuples
 
@@ -2417,7 +2419,7 @@ An empty literal needs a type: `d: {str: int} = {};`.
 | `io.print(value)` | writes `value` (everything `str(x)` accepts, except a `T?` or a `T!`) then a line break on standard output |
 | `io.write(value)` | writes `value` without a line break |
 | `io.eprint(value)` | writes `value` on standard error |
-| `io.read_line() -> str?!` | a line of standard input, `null` at the end; an error if it is not valid UTF-8 |
+| `io.read_line() -> str?!` | a line of standard input, `null` at the end; an error if it is not valid UTF-8, or longer than 1 MiB (see below) |
 | `io.read_file(path) -> str!` | the whole file, checked |
 | `io.read_bytes(path) -> byte[]!` | all the bytes, unchecked |
 | `io.write_file(path, text) -> Null!` | creates or replaces the file |
@@ -2432,7 +2434,7 @@ An empty literal needs a type: `d: {str: int} = {};`.
 | `io.open_write(path) -> io.Writer!` | creates or empties the file |
 | `io.open_append(path) -> io.Writer!` | writes at the end (creates it if needed) |
 | `for (line in r)` | each line, without its line break, as a `str!`: a badly encoded line gives its error and the loop goes on; a read error is given once, then the loop stops |
-| `r.read_line() -> str?!` | a line, `null` at the end |
+| `r.read_line() -> str?!` | a line, `null` at the end; on a pipe or a device, an error past 1 MiB (see below) |
 | `r.read_all() -> str!` | all the rest |
 | `r.read_bytes(limit) -> byte[]?!` | at most `limit` bytes; `null` at the end |
 | `w.write_bytes(data)` | writes bytes as they are |
@@ -2444,6 +2446,7 @@ An empty literal needs a type: `d: {str: int} = {};`.
 - **Automatic close** when the last reference disappears. If it fails, the program panics, showing the line where the file was opened.
 - **Write errors**: `write` and `print` return nothing; the first error is kept and returned by `flush()` or `close()`.
 - Using a closed file panics; closing twice does nothing.
+- **Long lines**: read by lines from something that is not a regular file (a pipe, a terminal, a device such as `/dev/zero`, standard input when it is one), a line is at most **1 MiB** (1 048 576 bytes, without its line break). Past it, the error `path: line longer than 1 MiB` (`stdin: …` for `io.read_line()`), of kind `Other`, which every read that follows returns too: the rest of the line is never taken as a line. A regular file is not limited, nor are `read_all` and `io.read_file`.
 - `io.stdout()` is for writing a function that writes either to the screen or to a file: `def report(w: io.Writer)`.
 
 ## Errors
@@ -2471,7 +2474,7 @@ An empty literal needs a type: `d: {str: int} = {};`.
 | `os.real_path(path) -> str!` | absolute path, without `.`, `..` or links; `FileError` if it does not exist |
 | `os.temp_dir() -> str` | temporary folder |
 | `os.make_temp_dir() -> str!` | creates a private temporary folder |
-| `os.run(command) -> int!` | runs `command[0]` (without a shell) and returns its exit code |
+| `os.run(command) -> int!` | runs `command[0]` (without a shell) and returns its exit code; the program inherits only standard input, output and error, never the files and connections your program has open |
 | `os.run_as(program, command) -> int!` | the same, `command[0]` becomes the name seen by the program |
 
 - **Saving a file safely**: write `config.tmp`, then `os.rename("config.tmp", "config")`. If the program stops in the middle, the old file stays intact.
@@ -2852,7 +2855,7 @@ A `net.Conn` is read like an `io.Reader` and written like an `io.Writer`:
 | Method | Role |
 |---|---|
 | `for (line in c)` | its lines, until the other side closes, as `str!` values (see [Files](#files)) |
-| `c.read_line() -> str?!` | a line, without its `\n` (or `\r\n`); `null` when the other side has closed |
+| `c.read_line() -> str?!` | a line, without its `\n` (or `\r\n`), of at most 1 MiB; `null` when the other side has closed |
 | `c.read_all() -> str!` | all the rest, until it closes |
 | `c.read_bytes(limit) -> byte[]?!` | at most `limit` bytes, as soon as some arrive; `null` at the end |
 | `c.write(x)`, `c.print(x)` | writes `x` (with a `\n` for `print`) into the buffer |
@@ -2864,6 +2867,7 @@ A `net.Conn` is read like an `io.Reader` and written like an `io.Writer`:
 
 - The write buffer is sent **before each read**: a question written then an answer read work without `flush`.
 - Text is a `str`, binary data a `byte[]`: a `str` is always valid UTF-8, and a badly encoded line gives an error for that line (`1.2.3.4:5678: line 12: invalid UTF-8 at byte 5`), without touching the connection.
+- A line is at most **1 MiB** (1 048 576 bytes, without its line break): past it, `read_line`, `for (line in c)` and those of a `ConnReader` give the error `1.2.3.4:5678: line longer than 1 MiB` without waiting for the end of the line. It is kept like a timeout: the connection is not read any further, the reads that follow return the same error, and `close` (or `serve`) closes it. `read_all` and `read_bytes` are not limited.
 - ⚠️ There is no default timeout. A server should always call `c.set_timeout(…)`: without it, a client that says nothing keeps its thread forever.
 
 ## Pushing to a client
@@ -3155,7 +3159,7 @@ From 1.1 on, the promise also covers the names of the library's parameters and t
 
 ## What is promised
 
-- **Your code.** A program accepted by 1.0 compiles with any 1.x and does the same thing. Two exceptions, each announced in the changelog: a **safety hole** fixed (code the language refuses, but that the compiler accepted by mistake), and **new warnings** (a program built with `--strict` can stop compiling: `--strict` is not covered by the promise).
+- **Your code.** A program accepted by 1.0 compiles with any 1.x and does the same thing. Three exceptions, each announced in the changelog: a **safety hole** fixed (code the language refuses, but that the compiler accepted by mistake), **new warnings** (a program built with `--strict` can stop compiling: `--strict` is not covered by the promise), and one **security limit** in 1.1.1 (a line read from a connection, a pipe or a device is at most 1 MiB, see below).
 - **The behaviour the language fixes**: the text of `str(x)` for numbers and containers, the insertion order of dictionaries, the draws of `random` after `random.seed(value)`, the exit code **101** of a panic and its form `file:line:column: panic: …`, and the UTF-8 rules (a `str` is always valid UTF-8, a badly encoded text read is an error with its line, a slice that cuts a character panics).
 - **The standard library**: its names and signatures are frozen; a version can **add** to it. *From 1.1*, the names of its parameters are frozen too, since a named call uses them (`random.int_between(low: 1, high: 6)`). A name of your program hides a prelude name, and a module of your project hides a standard module of the same name: a name or a module added to the library never clashes with your code. The standard interfaces (`Printable`, `Iterable`…) only ever gain `__x__` names, so they never clash with your methods. An `open enum` such as `io.FileProblem` can gain values: a `match` on it always has an `else`.
 - **The command line**: `build`, `run`, `check`, `doc`, *from 1.1* `test`, and their options (see [The mfox command](#tools)). Commands and options can be added.
@@ -3174,7 +3178,7 @@ From 1.1 on, the promise also covers the names of the library's parameters and t
 
 ## Choices that are final
 
-- **No default limit for a server**: `serve` accepts as many connections as the system allows, and `read_line` reads a line of any length. A limit you set yourself may be added later.
+- **No default limit on the connections of a server**: `serve` accepts as many connections as the system allows. A limit you set yourself may be added later. 1.0 also promised that `read_line` reads a line of any length: since 1.1.1, a line read from a connection, a pipe or a device is at most 1 MiB, because the other side could make the memory grow without end. A limit you set for each connection may be added later.
 - **Calling a function field on a view is allowed**: `view.compare(a, b)` is accepted.
 - **Slices count bytes and panic if they cut a character**: it is a program bug, like an index out of bounds.
 - **`os.args()` and `os.get_env` replace an invalid byte with `'\u{fffd}'`** instead of returning an error.
@@ -3187,6 +3191,7 @@ mfox follows the numbering `MAJOR.MINOR.PATCH`: **minor** for new features, **pa
 
 | Version | Main additions |
 |---|---|
+| **1.1.1** | security fixes: the descriptors are no longer inherited by the programs `os.run` starts, a line read from a connection or a pipe is at most 1 MiB, the hash of dictionaries is keyed at random for each process |
 | **1.1.0** | default values and named arguments, `mfox test` and the `testing` module, JSON conversion of objects (`json.Serializable`), `c.split()` on a connection, the `term` module |
 | **1.0.0** | **first stable release** |
 

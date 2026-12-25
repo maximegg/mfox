@@ -29,13 +29,13 @@ Ayla   100 PV
 Bran   100 PV
 ```
 
-Cette documentation correspond à la **version 1.1.0** du langage. Elle a trois parties :
+Cette documentation correspond à la **version 1.1.1** du langage. Elle a trois parties :
 
 - **Le guide** : apprendre mfox chapitre par chapitre, avec des programmes complets. Commencez par [Installer et lancer](#getting-started).
 - **La référence** : les règles exactes du langage, pour vérifier un détail.
 - **La bibliothèque standard** : chaque module, chaque fonction.
 
-Chaque programme complet de cette documentation (ceux suivis d'une sortie) a été compilé et lancé avec mfox 1.1.0, et sa sortie est celle qui est affichée.
+Chaque programme complet de cette documentation (ceux suivis d'une sortie) a été compilé et lancé avec mfox 1.1.1, et sa sortie est celle qui est affichée.
 
 ## Les idées du langage
 
@@ -56,7 +56,7 @@ Il faut `clang` (version 17 ou plus récente) et `make`. Depuis le dépôt de mf
 cd compiler
 make            # construit le compilateur
 make install    # l'installe dans ~/.local, sans sudo
-mfox --version  # mfox 1.1.0
+mfox --version  # mfox 1.1.1
 ```
 
 `make install` met la commande `mfox` dans `~/.local/bin`, et sa bibliothèque dans `~/.local/lib/mfox`. Si `~/.local/bin` n'est pas dans votre `PATH`, ajoutez la ligne `export PATH="$HOME/.local/bin:$PATH"` à `~/.bashrc`. Pour désinstaller : `make uninstall`, depuis le même dossier.
@@ -560,6 +560,8 @@ true
 - Le type s'écrit `{K: V}`. Les clés gardent leur **ordre d'insertion**.
 - `d[k]` donne la valeur directement et panique si la clé manque ; `d.get(k)` donne un `V?` à vérifier.
 - Les clés doivent être `Hashable` : `int`, `str`, `char`, `bool`, `byte`, les énumérations, les tuples de clés, et les classes qui implémentent `Hashable`. Un tableau ne peut jamais être une clé.
+- Le hachage a une clé tirée au hasard au démarrage du programme (SipHash) : qui envoie les clés (un document JSON, les lignes d'une connexion) ne peut pas choisir des clés qui se heurtent toutes. `s.__hash__()` d'une `str` change donc d'une exécution à l'autre ; l'ordre d'un dictionnaire, lui, ne change pas : c'est l'ordre d'insertion.
+- Le `__eq__` d'une clé ne doit pas modifier le dictionnaire qu'on consulte (par une variable globale) : le programme panique, `the dictionary was modified during a lookup, by the __eq__ of one of its keys`.
 
 ## Tuples nommés
 
@@ -2419,7 +2421,7 @@ Un littéral vide a besoin d'un type : `d: {str: int} = {};`.
 | `io.print(value)` | écrit `value` (tout ce que `str(x)` accepte, sauf un `T?` ou un `T!`) puis un saut de ligne sur la sortie standard |
 | `io.write(value)` | écrit `value` sans saut de ligne |
 | `io.eprint(value)` | écrit `value` sur la sortie d'erreur |
-| `io.read_line() -> str?!` | une ligne de l'entrée standard, `null` à la fin ; une erreur si elle n'est pas de l'UTF-8 valide |
+| `io.read_line() -> str?!` | une ligne de l'entrée standard, `null` à la fin ; une erreur si elle n'est pas de l'UTF-8 valide, ou si elle dépasse 1 Mio (plus bas) |
 | `io.read_file(path) -> str!` | tout le fichier, vérifié |
 | `io.read_bytes(path) -> byte[]!` | tous les octets, sans vérification |
 | `io.write_file(path, text) -> Null!` | crée ou remplace le fichier |
@@ -2434,7 +2436,7 @@ Un littéral vide a besoin d'un type : `d: {str: int} = {};`.
 | `io.open_write(path) -> io.Writer!` | crée ou vide le fichier |
 | `io.open_append(path) -> io.Writer!` | écrit à la fin (crée si besoin) |
 | `for (ligne in r)` | chaque ligne, sans son saut de ligne, comme un `str!` : une ligne mal encodée donne son erreur puis la boucle continue ; une erreur de lecture la donne une fois puis s'arrête |
-| `r.read_line() -> str?!` | une ligne, `null` à la fin |
+| `r.read_line() -> str?!` | une ligne, `null` à la fin ; sur un tube ou un appareil, une erreur au-delà de 1 Mio (plus bas) |
 | `r.read_all() -> str!` | tout le reste |
 | `r.read_bytes(limit) -> byte[]?!` | au plus `limit` octets ; `null` à la fin |
 | `w.write_bytes(data)` | écrit des octets tels quels |
@@ -2446,6 +2448,7 @@ Un littéral vide a besoin d'un type : `d: {str: int} = {};`.
 - **Fermeture automatique** quand la dernière référence disparaît. Si elle échoue, le programme panique en montrant la ligne d'ouverture.
 - **Erreurs d'écriture** : `write` et `print` ne retournent rien ; la première erreur est gardée et rendue par `flush()` ou `close()`.
 - Utiliser un fichier fermé panique ; fermer deux fois ne fait rien.
+- **Lignes longues** : lue ligne par ligne depuis ce qui n'est pas un fichier ordinaire (un tube, un terminal, un appareil comme `/dev/zero`, l'entrée standard quand elle en est un), une ligne a au plus **1 Mio** (1 048 576 octets, sans son saut de ligne). Au-delà, l'erreur `chemin: line longer than 1 MiB` (`stdin: …` pour `io.read_line()`), de sorte `Other`, que rend aussi chaque lecture qui suit : le reste de la ligne n'est jamais pris pour une ligne. Un fichier ordinaire n'est pas limité, ni `read_all` et `io.read_file`.
 - `io.stdout()` sert à écrire une fonction qui écrit soit à l'écran, soit dans un fichier : `def rapport(w: io.Writer)`.
 
 ## Erreurs
@@ -2473,7 +2476,7 @@ Un littéral vide a besoin d'un type : `d: {str: int} = {};`.
 | `os.real_path(path) -> str!` | chemin absolu, sans `.`, `..` ni liens ; `FileError` s'il n'existe pas |
 | `os.temp_dir() -> str` | dossier temporaire |
 | `os.make_temp_dir() -> str!` | crée un dossier temporaire privé |
-| `os.run(command) -> int!` | lance `command[0]` (sans shell) et rend son code de sortie |
+| `os.run(command) -> int!` | lance `command[0]` (sans shell) et rend son code de sortie ; le programme n'hérite que de l'entrée, de la sortie et de l'erreur standard, jamais des fichiers et des connexions que votre programme a ouverts |
 | `os.run_as(program, command) -> int!` | idem, `command[0]` devient le nom vu par le programme |
 
 - **Enregistrer un fichier sans risque** : écrire `config.tmp`, puis `os.rename("config.tmp", "config")`. Si le programme s'arrête au milieu, l'ancien fichier reste intact.
@@ -2854,7 +2857,7 @@ Un `net.Conn` se lit comme un `io.Reader` et s'écrit comme un `io.Writer` :
 | Méthode | Rôle |
 |---|---|
 | `for (ligne in c)` | ses lignes, jusqu'à ce que l'autre côté ferme, comme des `str!` (voir [Fichiers](#files)) |
-| `c.read_line() -> str?!` | une ligne, sans son `\n` (ni `\r\n`) ; `null` quand l'autre côté a fermé |
+| `c.read_line() -> str?!` | une ligne, sans son `\n` (ni `\r\n`), de 1 Mio au plus ; `null` quand l'autre côté a fermé |
 | `c.read_all() -> str!` | tout le reste, jusqu'à la fermeture |
 | `c.read_bytes(limit) -> byte[]?!` | au plus `limit` octets, dès qu'il en arrive ; `null` à la fin |
 | `c.write(x)`, `c.print(x)` | écrit `x` (avec un `\n` pour `print`) dans le tampon |
@@ -2866,6 +2869,7 @@ Un `net.Conn` se lit comme un `io.Reader` et s'écrit comme un `io.Writer` :
 
 - Le tampon d'écriture est envoyé **avant chaque lecture** : une question écrite puis une réponse lue marchent sans `flush`.
 - Le texte est en `str`, le binaire en `byte[]` : une `str` est toujours de l'UTF-8 valide, et une ligne mal encodée donne une erreur pour cette ligne (`1.2.3.4:5678: line 12: invalid UTF-8 at byte 5`), sans toucher à la connexion.
+- Une ligne a au plus **1 Mio** (1 048 576 octets, sans son saut de ligne) : au-delà, `read_line`, `for (line in c)` et ceux d'un `ConnReader` donnent l'erreur `1.2.3.4:5678: line longer than 1 MiB`, sans attendre la fin de la ligne. Elle est gardée comme un délai dépassé : la connexion ne se lit plus, les lectures qui suivent rendent la même erreur, et `close` (ou `serve`) la ferme. `read_all` et `read_bytes` ne sont pas limités.
 - ⚠️ Il n'y a pas de délai par défaut. Un serveur devrait toujours appeler `c.set_timeout(…)` : sans lui, un client qui ne dit rien garde son fil pour toujours.
 
 ## Envoyer à un client
@@ -3157,7 +3161,7 @@ Le réglage `mfox.compiler.path` indique le compilateur (par défaut, `mfox` dan
 
 ## Ce qui est promis
 
-- **Votre code.** Un programme accepté par la 1.0 compile avec toute version 1.x et fait la même chose. Deux exceptions, chacune annoncée dans le journal des versions : un **trou de sûreté** corrigé (du code que le langage refuse, mais que le compilateur acceptait par erreur), et les **nouveaux avertissements** (un programme compilé avec `--strict` peut cesser de compiler : `--strict` n'est pas couvert par la promesse).
+- **Votre code.** Un programme accepté par la 1.0 compile avec toute version 1.x et fait la même chose. Trois exceptions, chacune annoncée dans le journal des versions : un **trou de sûreté** corrigé (du code que le langage refuse, mais que le compilateur acceptait par erreur), les **nouveaux avertissements** (un programme compilé avec `--strict` peut cesser de compiler : `--strict` n'est pas couvert par la promesse), et une **limite de sécurité** en 1.1.1 (une ligne lue d'une connexion, d'un tube ou d'un appareil a 1 Mio au plus, plus bas).
 - **Le comportement que le langage fixe** : le texte de `str(x)` pour les nombres et les conteneurs, l'ordre d'insertion des dictionnaires, les tirages de `random` après `random.seed(value)`, le code de sortie **101** d'une panique et sa forme `fichier:ligne:colonne: panic: …`, et les règles de l'UTF-8 (une `str` est toujours de l'UTF-8 valide, un texte lu mal encodé est une erreur avec sa ligne, une tranche qui coupe un caractère panique).
 - **La bibliothèque standard** : ses noms et ses signatures sont figés ; une version peut en **ajouter**. *À partir de la 1.1*, les noms de ses paramètres sont figés aussi, puisqu'un appel nommé les utilise (`random.int_between(low: 1, high: 6)`). Un nom de votre programme masque un nom du prélude, et un module de votre projet masque le module standard du même nom : un nom ou un module ajouté à la bibliothèque ne heurte donc jamais votre code. Les interfaces standard (`Printable`, `Iterable`…) ne gagnent que des noms en `__x__` : elles ne heurtent jamais vos méthodes. Une `open enum` comme `io.FileProblem` peut gagner des valeurs : un `match` sur elle a toujours un `else`.
 - **La ligne de commande** : `build`, `run`, `check`, `doc`, *à partir de la 1.1* `test`, et leurs options (voir [La commande mfox](#tools)). Des commandes et des options peuvent s'ajouter.
@@ -3176,7 +3180,7 @@ Le réglage `mfox.compiler.path` indique le compilateur (par défaut, `mfox` dan
 
 ## Des choix définitifs
 
-- **Pas de limite par défaut pour un serveur** : `serve` accepte autant de connexions que le système le permet, et `read_line` lit une ligne de toute longueur. Une limite que vous réglez vous-même pourra s'ajouter.
+- **Pas de limite par défaut au nombre de connexions d'un serveur** : `serve` accepte autant de connexions que le système le permet. Une limite que vous réglez vous-même pourra s'ajouter. La 1.0 promettait aussi que `read_line` lit une ligne de toute longueur : depuis la 1.1.1, une ligne lue d'une connexion, d'un tube ou d'un appareil a 1 Mio au plus, parce que l'autre côté pouvait faire grandir la mémoire sans fin. Une limite que vous réglez pour chaque connexion pourra s'ajouter.
 - **L'appel d'un champ fonction est permis sur une vue** : `vue.compare(a, b)` est accepté.
 - **Les tranches comptent des octets et paniquent si elles coupent un caractère** : c'est un bug du programme, comme un indice hors limites.
 - **`os.args()` et `os.get_env` remplacent un octet invalide par `'\u{fffd}'`** au lieu de rendre une erreur.
@@ -3189,6 +3193,7 @@ mfox suit la numérotation `MAJEUR.MINEUR.CORRECTIF` : **mineur** pour des fonct
 
 | Version | Principaux ajouts |
 |---|---|
+| **1.1.1** | corrections de sécurité : les descripteurs ne passent plus aux programmes lancés par `os.run`, une ligne lue d'une connexion ou d'un tube a 1 Mio au plus, le hachage des dictionnaires a une clé tirée au hasard pour chaque processus |
 | **1.1.0** | valeurs par défaut et arguments nommés, `mfox test` et le module `testing`, conversion JSON des objets (`json.Serializable`), `c.split()` sur une connexion, le module `term` |
 | **1.0.0** | **première version stable** |
 

@@ -113,10 +113,12 @@ static def invalid_in(f: ptr, first: int) -> FileError? {
 
 // Reads a line from standard input, without its newline; null at the end of the input. A line
 // that is not valid UTF-8 is an error ("stdin:12: invalid UTF-8 at byte 5"); the next read goes on
-// with the next line.
+// with the next line. On a pipe or a terminal, a line longer than 1 MiB is an error ("stdin: line
+// longer than 1 MiB"), and so is each read that follows.
 def read_line() -> str?! {
     parts := mfox_io_read_line(mfox_io_stream(0));
-    if (parts < 0) return null;
+    if (parts == -1) return null;
+    if (parts < 0) return failure("stdin");
     if (e := invalid("stdin", "stdin", mfox_io_stdin_lines())) return e;
     return text_read(parts);
 }
@@ -131,7 +133,7 @@ static def nul_in_path(path: str) -> FileError? {
 // bytes are kept. For other bytes: read_bytes.
 def read_file(path: str) -> str! {
     if (e := nul_in_path(path)) return e;
-    f := fopen(path, "rb");
+    f := fopen(path, "rbe");
     if (f == null) {
         return failure(path);
     }
@@ -149,7 +151,7 @@ def read_file(path: str) -> str! {
 // Reads a whole file as bytes, as they are.
 def read_bytes(path: str) -> byte[]! {
     if (e := nul_in_path(path)) return e;
-    f := fopen(path, "rb");
+    f := fopen(path, "rbe");
     if (f == null) {
         return failure(path);
     }
@@ -165,13 +167,13 @@ def read_bytes(path: str) -> byte[]! {
 
 // Writes text to a file (created, or replaced if it exists).
 def write_file(path: str, text: str) -> Null! {
-    return put_file(path, text, "wb");
+    return put_file(path, text, "wbe");
 }
 
 // Writes data to a file, as they are (created, or replaced if it exists).
 def write_bytes(path: str, data: readonly byte[]) -> Null! {
     if (e := nul_in_path(path)) return e;
-    f := fopen(path, "wb");
+    f := fopen(path, "wbe");
     if (f == null) {
         return failure(path);
     }
@@ -189,7 +191,7 @@ def write_bytes(path: str, data: readonly byte[]) -> Null! {
 
 // Adds text at the end of a file (created if it is missing).
 def append_file(path: str, text: str) -> Null! {
-    return put_file(path, text, "ab");
+    return put_file(path, text, "abe");
 }
 
 static def put_file(path: str, text: str, mode: str) -> Null! {
@@ -246,7 +248,8 @@ class Reader {
 
     // A line, without its newline ('\n' or '\r\n'); null at the end. A line that is not valid
     // UTF-8 is an error ("data.txt:12: invalid UTF-8 at byte 5"); the next read goes on with the
-    // next line.
+    // next line. On a pipe or a device (not a regular file), a line longer than 1 MiB is an error,
+    // and so is each read that follows.
     def read_line(self) -> str?! {
         f := self.__open("r.read_line");
         parts := mfox_file_read_line(f);

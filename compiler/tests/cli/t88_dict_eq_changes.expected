@@ -1,0 +1,11 @@
+insert:
+insert.mfox:21:41: panic: the dictionary was modified during a lookup, by the __eq__ of one of its keys
+[exit code: 101]
+remove:
+remove.mfox:23:9: panic: the dictionary was modified during a lookup, by the __eq__ of one of its keys
+[exit code: 101]
+read:
+  inside __eq__: true
+  inside __eq__: true
+  1 2
+[exit code: 0]

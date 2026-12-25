@@ -1,4 +1,4 @@
-#define _XOPEN_SOURCE 700 /* realpath, access, posix_spawnp, mkdtemp, stat */
+#define _GNU_SOURCE /* realpath, access, posix_spawnp, mkdtemp, stat; pipe2, accept4, SOCK_CLOEXEC */
 #include "mfox_rt.h"
 #include "mfox_float.h"
 #include "mfox_case.h"
@@ -1466,43 +1466,118 @@ typedef struct {
 static DictEntry *entry(const MfoxDict *d, int64_t i) { return (DictEntry *)(d->entries + i * d->entry_size); }
 static void *entry_value(DictEntry *e) { return (char *)e + sizeof(DictEntry); }
 
-int64_t mfox_str_hash(const MfoxStr *s) { /* FNV-1a */
-    uint64_t h = 14695981039346656037ull;
-    for (int64_t i = 0; i < s->len; i++) h = (h ^ (unsigned char)s->bytes[i]) * 1099511628211ull;
-    return (int64_t)h;
+/* Hashing (§4.5): SipHash-1-3 with a key drawn at random when the process starts, for the str, the
+   keys stored as themselves and the hash of a custom key: who sends the keys (a JSON document, the
+   lines of a connection) cannot choose them so that they all land in the same slots. The order of
+   a dictionary is that of insertion: it does not depend on the hash. str.__hash__() changes from
+   one run to the next; int.__hash__() is the int itself. random.seed does not touch this key. */
+static uint64_t hash_key[2];
+
+__attribute__((constructor)) static void hash_key_start(void) {
+    if (getrandom(hash_key, sizeof hash_key, 0) == (ssize_t)sizeof hash_key) return;
+    struct timespec ts;           /* no getrandom: the best that is left */
+    clock_gettime(CLOCK_REALTIME, &ts);
+    uint64_t x = (uint64_t)ts.tv_sec * 1000000007u ^ (uint64_t)ts.tv_nsec ^ ((uint64_t)getpid() << 32) ^ (uint64_t)(uintptr_t)&ts;
+    for (int i = 0; i < 2; i++) {
+        uint64_t z = (x += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        hash_key[i] = z ^ (z >> 31);
+    }
+}
+
+#define SIP_ROTL(x, b) (uint64_t)(((x) << (b)) | ((x) >> (64 - (b))))
+#define SIP_ROUND                                                              \
+    do {                                                                       \
+        v0 += v1; v1 = SIP_ROTL(v1, 13); v1 ^= v0; v0 = SIP_ROTL(v0, 32);      \
+        v2 += v3; v3 = SIP_ROTL(v3, 16); v3 ^= v2;                             \
+        v0 += v3; v3 = SIP_ROTL(v3, 21); v3 ^= v0;                             \
+        v2 += v1; v1 = SIP_ROTL(v1, 17); v1 ^= v2; v2 = SIP_ROTL(v2, 32);      \
+    } while (0)
+
+/* SipHash-1-3 of n bytes (one round per block, three at the end). */
+static uint64_t siphash13(const unsigned char *p, size_t n) {
+    uint64_t v0 = 0x736f6d6570736575ull ^ hash_key[0], v1 = 0x646f72616e646f6dull ^ hash_key[1];
+    uint64_t v2 = 0x6c7967656e657261ull ^ hash_key[0], v3 = 0x7465646279746573ull ^ hash_key[1];
+    size_t whole = n - n % 8;
+    for (size_t i = 0; i < whole; i += 8) {
+        uint64_t m;
+        memcpy(&m, p + i, 8);     /* little-endian (x86-64, AArch64) */
+        v3 ^= m;
+        SIP_ROUND;
+        v0 ^= m;
+    }
+    uint64_t b = (uint64_t)n << 56;
+    for (size_t i = 0; i < n % 8; i++) b |= (uint64_t)p[whole + i] << (8 * i);
+    v3 ^= b;
+    SIP_ROUND;
+    v0 ^= b;
+    v2 ^= 0xff;
+    SIP_ROUND;
+    SIP_ROUND;
+    SIP_ROUND;
+    return v0 ^ v1 ^ v2 ^ v3;
+}
+
+/* The same for one 64-bit word (a key stored as itself, or the hash of a custom key). */
+static inline uint64_t hash_word(uint64_t m) {
+    uint64_t v0 = 0x736f6d6570736575ull ^ hash_key[0], v1 = 0x646f72616e646f6dull ^ hash_key[1];
+    uint64_t v2 = 0x6c7967656e657261ull ^ hash_key[0], v3 = 0x7465646279746573ull ^ hash_key[1];
+    v3 ^= m;
+    SIP_ROUND;
+    v0 ^= m;
+    uint64_t b = (uint64_t)8 << 56;
+    v3 ^= b;
+    SIP_ROUND;
+    v0 ^= b;
+    v2 ^= 0xff;
+    SIP_ROUND;
+    SIP_ROUND;
+    SIP_ROUND;
+    return v0 ^ v1 ^ v2 ^ v3;
+}
+
+int64_t mfox_str_hash(const MfoxStr *s) { return (int64_t)siphash13((const unsigned char *)s->bytes, (size_t)s->len); }
+
+/* The hash of a tuple (§4.5): h, that of the fields before, combined with x, that of the next one. */
+int64_t mfox_hash_combine(int64_t h, int64_t x) {
+    uint64_t pair[2] = {(uint64_t)h, (uint64_t)x};
+    return (int64_t)siphash13((const unsigned char *)pair, sizeof pair);
 }
 
 /* Keys held by the dictionary: retained when added, released when removed. */
 static bool counted_keys(const MfoxDict *d) { return d->key_kind == MFOX_KEY_STR || d->key_kind == MFOX_KEY_CUSTOM; }
 
 static uint64_t key_hash(const MfoxDict *d, int64_t key) {
-    uint64_t h;
-    if (d->key_kind == MFOX_KEY_STR) {
-        h = (uint64_t)mfox_str_hash((const MfoxStr *)(intptr_t)key);
-    } else { /* splitmix64 (of __hash__ for a custom key: it may be a poor one) */
-        h = d->key_kind == MFOX_KEY_CUSTOM ? (uint64_t)d->key_ops->hash(key) : (uint64_t)key;
-        h += 0x9E3779B97F4A7C15ull;
-        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ull;
-        h = (h ^ (h >> 27)) * 0x94D049BB133111EBull;
-        h ^= h >> 31;
-    }
-    return h;
+    if (d->key_kind == MFOX_KEY_STR) return (uint64_t)mfox_str_hash((const MfoxStr *)(intptr_t)key);
+    /* the __hash__ of a custom key goes through the hash too: it may be a poor one */
+    return hash_word(d->key_kind == MFOX_KEY_CUSTOM ? (uint64_t)d->key_ops->hash(key) : (uint64_t)key);
 }
 
-static bool key_equal(const MfoxDict *d, int64_t a, int64_t b) {
+/* a == b for a custom key calls its __eq__, a function of the program: while it runs, the
+   dictionary must not change (its entries and its index would move under the lookup). */
+static bool key_equal(MfoxDict *d, int64_t a, int64_t b) {
     if (d->key_kind == MFOX_KEY_STR) return mfox_str_equal((const MfoxStr *)(intptr_t)a, (const MfoxStr *)(intptr_t)b);
-    if (d->key_kind == MFOX_KEY_CUSTOM) return a == b || d->key_ops->equal(a, b);
-    return a == b;
+    if (d->key_kind != MFOX_KEY_CUSTOM) return a == b;
+    if (a == b) return true;
+    d->probing++;
+    bool same = d->key_ops->equal(a, b);
+    d->probing--;
+    return same;
+}
+
+/* A change of d (an insertion, an assignment, a removal) while a lookup runs the __eq__ of a key. */
+static void dict_changing(MfoxDict *d, const char *file, int64_t line, int64_t column) {
+    if (d->probing > 0)
+        mfox_panic(file, line, column, "the dictionary was modified during a lookup, by the __eq__ of one of its keys");
 }
 
 /* Slot of the index for key (its entry, or the empty slot where it would go). Keys stored as
-   themselves (int, char, bool, byte, enumerations): a multiplicative hash, its high bits folded
-   into the low ones, and a direct comparison. */
-static inline int64_t *index_slot(const MfoxDict *d, int64_t key) {
+   themselves (int, char, bool, byte, enumerations): compared directly. */
+static inline int64_t *index_slot(MfoxDict *d, int64_t key) {
     uint64_t mask = (uint64_t)(2 * d->cap - 1);
     if (d->key_kind != MFOX_KEY_STR && d->key_kind != MFOX_KEY_CUSTOM) {
-        uint64_t h = (uint64_t)key * 0x9E3779B97F4A7C15ull;
-        for (uint64_t i = (h ^ (h >> 32)) & mask;; i = (i + 1) & mask) {
+        for (uint64_t i = hash_word((uint64_t)key) & mask;; i = (i + 1) & mask) {
             int64_t *slot = &d->index[i];
             if (*slot == 0) return slot;
             DictEntry *e = entry(d, *slot - 1);
@@ -1515,6 +1590,15 @@ static inline int64_t *index_slot(const MfoxDict *d, int64_t key) {
         DictEntry *e = entry(d, *slot - 1);
         if (e->used && key_equal(d, e->key, key)) return slot;
     }
+}
+
+/* The empty slot of the index for a key known to be absent (the index being rebuilt): no
+   comparison, so no __eq__ is called. */
+static int64_t *index_free_slot(MfoxDict *d, int64_t key) {
+    uint64_t mask = (uint64_t)(2 * d->cap - 1);
+    uint64_t h = d->key_kind == MFOX_KEY_STR || d->key_kind == MFOX_KEY_CUSTOM ? key_hash(d, key) : hash_word((uint64_t)key);
+    for (uint64_t i = h & mask;; i = (i + 1) & mask)
+        if (d->index[i] == 0) return &d->index[i];
 }
 
 static void dict_free(void *object) {
@@ -1552,7 +1636,7 @@ static void dict_grow(MfoxDict *d) {
     free(d->index);
     d->index = calloc((size_t)(2 * d->cap), sizeof *d->index);
     if (!d->index) out_of_memory();
-    for (int64_t i = 0; i < d->count; i++) *index_slot(d, entry(d, i)->key) = i + 1;
+    for (int64_t i = 0; i < d->count; i++) *index_free_slot(d, entry(d, i)->key) = i + 1;
 }
 
 MfoxDict *mfox_dict_new_refs(int64_t value_size, int32_t key_kind, MfoxRefs *value_refs) {
@@ -1622,7 +1706,8 @@ void *mfox_dict_get(MfoxDict *d, int64_t key, const char *file, int64_t line, in
     mfox_panic(file, line, column, message);
 }
 
-void *mfox_dict_slot(MfoxDict *d, int64_t key) {
+void *mfox_dict_slot(MfoxDict *d, int64_t key, const char *file, int64_t line, int64_t column) {
+    dict_changing(d, file, line, column);
     int64_t *slot = index_slot(d, key);
     if (*slot) return entry_value(entry(d, *slot - 1));
     if (d->count == d->cap) {
@@ -1639,7 +1724,8 @@ void *mfox_dict_slot(MfoxDict *d, int64_t key) {
     return entry_value(e);
 }
 
-bool mfox_dict_remove(MfoxDict *d, int64_t key) {
+bool mfox_dict_remove(MfoxDict *d, int64_t key, const char *file, int64_t line, int64_t column) {
+    dict_changing(d, file, line, column);
     int64_t *slot = index_slot(d, key);
     if (!*slot) return false;
     DictEntry *e = entry(d, *slot - 1);
@@ -2050,6 +2136,16 @@ static TLS int64_t read_bad = -1;
 /* Lines read so far from standard input, by io.read_line() and io.stdin() together. */
 static int64_t stdin_lines;
 
+/* The longest line read by read_line and for (line in …) from a connection, a pipe or a device
+   (§13.3, §13.6): past it, an error, kept (the stream is not read any further). A line without
+   '\n' would otherwise make the memory grow without end. A regular file is not limited. */
+#define LINE_LIMIT (1024 * 1024)
+/* The "errno" of that error, in io_errno and in the error kept by a connection. */
+#define LINE_TOO_LONG (-1)
+static const char line_too_long[] = "line longer than 1 MiB";
+/* Standard input met a line longer than LINE_LIMIT: io.read_line() and io.stdin() return the error. */
+static bool stdin_too_long;
+
 /* "path: reason" for the last error (errno, or that of a read). */
 /* The kind of the last error of a file operation, as the number of a FileProblem of io (§11.6):
    NotFound, PermissionDenied, AlreadyExists, NotADirectory, IsADirectory, NotEmpty, (InvalidUtf8,
@@ -2089,6 +2185,7 @@ const char *mfox_io_error(const char *path) {
     case ENOSPC: reason = "no space left on device"; break;
     case EMFILE: reason = "too many open files"; break;
     case ENFILE: reason = "too many open files in the system"; break;
+    case LINE_TOO_LONG: reason = line_too_long; break;
     default: reason = strerror(e); break;
     }
     /* no length limit: the path can be long */
@@ -2203,6 +2300,8 @@ typedef struct {
     bool closed;
     bool standard;         /* stdin, stdout, stderr: never really closed */
     int64_t lines;         /* lines read so far (for stdin: stdin_lines) */
+    bool limited;          /* not a regular file (a pipe, a device…): its lines are limited (LINE_LIMIT) */
+    bool too_long;         /* it met a longer line: each read returns that error */
 } MfoxFile;
 
 /* The count of the lines read from f: shared by io.read_line() and io.stdin() for standard input. */
@@ -2212,10 +2311,65 @@ static int64_t *file_lines(MfoxFile *f) { return f->standard && f->stream == std
 int64_t mfox_file_lines(void *file) { return *file_lines(file); }
 int64_t mfox_io_stdin_lines(void) { return stdin_lines; }
 
+/* A stream that is not a regular file: a pipe, a device, a socket… (no end is promised). */
+static bool stream_limited(FILE *stream) {
+    struct stat st;
+    return fstat(fileno(stream), &st) != 0 || !S_ISREG(st.st_mode);
+}
+
+/* The flag of "a line was too long" for f (standard input: shared with io.read_line()). */
+static bool *file_too_long(MfoxFile *f) { return f->standard && f->stream == stdin ? &stdin_too_long : &f->too_long; }
+
+/* A line of a limited stream, at most LINE_LIMIT bytes without its '\n' (nor "\r\n"): its number
+   of parts; -1 at the end; -2 on a read error, or for a longer line (LINE_TOO_LONG, kept by the
+   caller). Read byte by byte under the lock of the stream: nothing more than the line is taken. */
+static int64_t limited_line(FILE *stream) {
+    char *t = NULL;
+    size_t n = 0, cap = 0;
+    int c, got = 0;
+    errno = 0;
+    flockfile(stream);
+    while ((c = getc_unlocked(stream)) != EOF) {
+        got = 1;
+        if (c == '\n') break;
+        if (n > LINE_LIMIT) {    /* one more byte than the limit: it may be the '\r' of "\r\n" */
+            funlockfile(stream);
+            free(t);
+            io_errno = LINE_TOO_LONG;
+            return -2;
+        }
+        buf_push_byte(&t, &n, &cap, (char)c);
+    }
+    bool failed = c == EOF && ferror(stream);
+    if (failed) {
+        io_errno = errno ? errno : EIO;
+        clearerr(stream);
+    }
+    funlockfile(stream);
+    if (failed) {
+        free(t);
+        return -2;
+    }
+    if (n > 0 && t[n - 1] == '\r') n--;
+    if (n > LINE_LIMIT) {
+        free(t);
+        io_errno = LINE_TOO_LONG;
+        return -2;
+    }
+    if (!got) {
+        free(t);
+        return -1;
+    }
+    buf_push_byte(&t, &n, &cap, 0);
+    n--;
+    return keep_read(t, n);
+}
+
 static MfoxFile *file_new(FILE *stream, const char *path, bool standard) {
     MfoxFile *f = calloc(1, sizeof *f);
     if (!f) out_of_memory();
     f->stream = stream;
+    f->limited = stream_limited(stream);
     f->path = strdup(path);
     if (!f->path) out_of_memory();
     f->standard = standard;
@@ -2225,7 +2379,7 @@ static MfoxFile *file_new(FILE *stream, const char *path, bool standard) {
 /* Opens path (mode 0: read, 1: write, emptied or created, 2: append, created if missing); the
    caller's place is passed by the compiler (§11.4). NULL: impossible (see mfox_io_error). */
 void *mfox_file_open(const char *path, int32_t mode, const char *file, int64_t line, int64_t column) {
-    FILE *stream = fopen(path, mode == 0 ? "rb" : mode == 1 ? "wb" : "ab");
+    FILE *stream = fopen(path, mode == 0 ? "rbe" : mode == 1 ? "wbe" : "abe");   /* e: O_CLOEXEC */
     if (!stream) return NULL;
     if (mode == 0) {              /* fopen opens a directory for reading: reading it would fail later */
         struct stat st;
@@ -2268,6 +2422,17 @@ const char *mfox_file_name(void *file) {
    a read error (see mfox_io_error). */
 int64_t mfox_file_read_line(void *file) {
     MfoxFile *f = file;
+    bool *too_long = file_too_long(f);
+    if (*too_long) {
+        io_errno = LINE_TOO_LONG;
+        return -2;
+    }
+    if (f->limited) {
+        int64_t parts = limited_line(f->stream);
+        if (parts == -2 && io_errno == LINE_TOO_LONG) *too_long = true;
+        if (parts >= 0) (*file_lines(f))++;
+        return parts;
+    }
     char *line = NULL;
     size_t cap = 0;
     errno = 0;
@@ -2291,6 +2456,10 @@ int64_t mfox_file_read_line(void *file) {
 /* All the rest: its number of parts, -1 on a read error. */
 int64_t mfox_file_read_all(void *file) {
     MfoxFile *f = file;
+    if (*file_too_long(f)) {
+        io_errno = LINE_TOO_LONG;
+        return -1;
+    }
     int64_t parts = mfox_io_read_all(f->stream);
     if (parts >= 0) {
         int64_t n = (int64_t)strlen(read_buffer + read_parts[parts - 1]) + read_parts[parts - 1];
@@ -2303,6 +2472,10 @@ int64_t mfox_file_read_all(void *file) {
    on a read error. Not checked: bytes. */
 int64_t mfox_file_read_bytes(void *file, int64_t max) {
     MfoxFile *f = file;
+    if (*file_too_long(f)) {
+        io_errno = LINE_TOO_LONG;
+        return -2;
+    }
     char *t = malloc((size_t)max + 1);
     if (!t) out_of_memory();
     errno = 0;
@@ -2405,8 +2578,24 @@ int64_t mfox_io_read_all(void *stream) {
     return keep_read(t, n);
 }
 
-/* A line of the stream, without its "\n" (nor "\r\n"): its number of parts, or -1 at the end of the stream. */
+/* A line of the stream, without its "\n" (nor "\r\n"): its number of parts, or -1 at the end of
+   the stream; -2 for a line longer than LINE_LIMIT, when the stream is not a regular file (kept:
+   the next reads return it too). */
 int64_t mfox_io_read_line(void *stream) {
+    if (stream == stdin && stdin_too_long) {
+        io_errno = LINE_TOO_LONG;
+        return -2;
+    }
+    if (stream_limited(stream)) {
+        int64_t parts = limited_line(stream);
+        if (parts == -2) {
+            if (io_errno != LINE_TOO_LONG) return -1;    /* a read error: the end, as before */
+            if (stream == stdin) stdin_too_long = true;
+            return -2;
+        }
+        if (parts >= 0 && stream == stdin) stdin_lines++;
+        return parts;
+    }
     char *t = NULL;
     size_t n = 0, cap = 0;
     int c, got = 0;
@@ -3516,6 +3705,7 @@ static const char *net_reason(int e) {
     case EMFILE: return "too many open files";
     case ENFILE: return "too many open files in the system";
     case ENOBUFS: case ENOMEM: return "out of memory";
+    case LINE_TOO_LONG: return line_too_long;
     default: return strerror(e);
     }
 }
@@ -3563,7 +3753,6 @@ static void net_blocking(int fd, bool blocking) {
     int flags = fcntl(fd, F_GETFL);
     if (flags < 0) return;
     fcntl(fd, F_SETFL, blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK);
-    fcntl(fd, F_SETFD, FD_CLOEXEC);
 }
 
 static NetConn *net_conn_new(int fd, char *remote, Place at, bool served) {
@@ -3668,8 +3857,20 @@ static int64_t net_error_result(NetConn *c, int32_t report) {
     return -2;
 }
 
+/* A line longer than LINE_LIMIT: the error of the connection, kept like a timeout (§13.6): the
+   connection is not read any further, the reads and writes that follow return it, and close (or
+   serve) closes it. What was received is dropped: the memory it takes is freed. */
+static int64_t net_too_long(NetConn *c, int32_t report) {
+    net_fail(c, LINE_TOO_LONG);
+    free(c->in);
+    c->in = NULL;
+    c->in_start = c->in_len = c->in_cap = 0;
+    return net_error_result(c, report);
+}
+
 /* A line, without '\n' or "\r\n": its number of parts; -1 at the end, -2 on an error (kept, and
-   counted as returned when `report`). The last line may lack its '\n'. */
+   counted as returned when `report`). The last line may lack its '\n'; a line is at most
+   LINE_LIMIT bytes. */
 int64_t mfox_net_read_line(void *conn, int32_t report) {
     NetConn *c = conn;
     size_t scanned = 0;
@@ -3680,15 +3881,18 @@ int64_t mfox_net_read_line(void *conn, int32_t report) {
         if (nl) {
             size_t n = (size_t)(nl - start);
             size_t cut = n > 0 && start[n - 1] == '\r' ? n - 1 : n;
+            if (cut > LINE_LIMIT) return net_too_long(c, report);
             c->lines++;
             return net_take_text(c, cut, n - cut + 1);
         }
+        if (avail > LINE_LIMIT + 1) return net_too_long(c, report);    /* the last byte may be the '\r' of "\r\n" */
         scanned = avail;
         ssize_t got = net_fill(c);
         if (got < 0) return net_error_result(c, report);
         if (got == 0) {
             avail = c->in_len - c->in_start;
             if (avail == 0) return -1;
+            if (avail > LINE_LIMIT) return net_too_long(c, report);
             c->lines++;
             return net_take_text(c, avail, 0);
         }
@@ -4008,7 +4212,7 @@ void *mfox_net_connect(const char *host, int64_t port, const char *file, int64_t
     clock_gettime(CLOCK_MONOTONIC, &t0);
     int last = ECONNREFUSED;
     for (struct addrinfo *a = list; a; a = a->ai_next) {
-        int fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+        int fd = socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
         if (fd < 0) {
             last = errno;
             continue;
@@ -4096,7 +4300,7 @@ static int net_listen_try(struct addrinfo *list, int64_t port, bool taken, int f
     for (struct addrinfo *a = list; a && index < NET_SOCKETS; a = a->ai_next, index++) {
         if (a->ai_family == AF_INET) ((struct sockaddr_in *)a->ai_addr)->sin_port = htons((uint16_t)*real);
         else if (a->ai_family == AF_INET6) ((struct sockaddr_in6 *)a->ai_addr)->sin6_port = htons((uint16_t)*real);
-        int fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+        int fd = socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
         if (fd < 0) {
             last = errno;
             continue;
@@ -4178,7 +4382,7 @@ void *mfox_net_listen(const char *host, int64_t port) {
         return NULL;
     }
     int wake[2];
-    if (pipe(wake) != 0) {              /* no descriptor left for it: an error, as for a socket */
+    if (pipe2(wake, O_CLOEXEC) != 0) {  /* no descriptor left for it: an error, as for a socket */
         int e = errno;
         net_close_all(fds, count);
         net_keep_text(name, net_reason(e));
@@ -4194,8 +4398,6 @@ void *mfox_net_listen(const char *host, int64_t port) {
     l->port = real;
     l->wake[0] = wake[0];
     l->wake[1] = wake[1];
-    fcntl(l->wake[0], F_SETFD, FD_CLOEXEC);
-    fcntl(l->wake[1], F_SETFD, FD_CLOEXEC);
     pthread_mutex_init(&l->lock, NULL);
     return l;
 }
@@ -4268,7 +4470,7 @@ void *mfox_net_accept(void *state) {
         int fd = -1;
         for (int i = 0; i < l->count && fd < 0; i++) {
             n = sizeof a;
-            if (p[i].revents) fd = accept(l->fds[i], (struct sockaddr *)&a, &n);       /* non-blocking: never waits here */
+            if (p[i].revents) fd = accept4(l->fds[i], (struct sockaddr *)&a, &n, SOCK_CLOEXEC);       /* non-blocking: never waits here */
         }
         pthread_mutex_unlock(&l->lock);
         if (fd < 0) {
@@ -4541,7 +4743,7 @@ int64_t mfox_test_run(const char *exe, const char *file, const char *report, con
     fflush(NULL);
     sigprocmask(SIG_BLOCK, &block, &mask);   /* the handler sees the pid of the child, or no child */
     int failure[2];                          /* the errno of a failed execv; closed by a good one */
-    if (pipe(failure) < 0 || fcntl(failure[1], F_SETFD, FD_CLOEXEC) < 0) {
+    if (pipe2(failure, O_CLOEXEC) < 0) {
         io_errno = errno;
         sigprocmask(SIG_SETMASK, &mask, NULL);
         for (int k = 0; k < 2; k++) sigaction(stops[k], &previous[k], NULL);
@@ -4609,7 +4811,7 @@ _Noreturn void mfox_test_stop(int32_t sig) {
 
 int32_t mfox_test_finish(void) {
     if (test_report) {
-        FILE *f = fopen(test_report, "w");
+        FILE *f = fopen(test_report, "we");
         if (f) {
             fprintf(f, "%lld %lld\n", (long long)tests_passed, (long long)tests_failed);
             fclose(f);

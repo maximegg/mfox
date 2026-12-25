@@ -16,7 +16,7 @@ import fallible;
 import doc;
 from diag import Source;
 
-const VERSION: str = "1.1.0";
+const VERSION: str = "1.1.1";
 
 // Declarations provided by the language, written in mfox (§11.1).
 // The prelude: Error (§11.1), ParseError (s.to_int(), s.to_float(), §11.6) and the standard

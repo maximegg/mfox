@@ -4,6 +4,33 @@ mfox follows `MAJOR.MINOR.PATCH`: **minor** for new features, **patch** for bug 
 **major** for a change that could break code. Each version has a git tag `vX.Y.Z`. What 1.x
 promises is described in `mfox doc stability`.
 
+## [1.1.1] — 2026-12-24
+
+Security fixes. No change to the language or the library's names: a program that compiles with
+1.1.0 compiles with 1.1.1.
+
+### Security
+
+- File descriptors leaked into the programs started by `os.run` and `os.run_as`: a file opened with
+  `io.open_read`, for example, was descriptor 3 in the child. Every descriptor of the runtime (files,
+  sockets, accepted connections, internal pipes) is now close-on-exec from its creation, so that an
+  `os.run` started by another thread at the same moment cannot inherit it either. The child gets
+  only standard input, output and error.
+- A line read by `read_line` or `for (line in …)` had no length limit: a peer that never sends
+  `\n` made the memory grow without end. A line read from a connection, a pipe or a device (not a
+  regular file) is now at most 1 MiB. Past it, the read returns the error `…: line longer than 1 MiB`
+  without waiting for the end of the line, and keeps it: the following reads return it too (a
+  connection is no longer read, and `close` or `serve` closes it). This is an exception to the 1.0
+  promise that a line could have any length; `read_all` and `read_bytes` are not limited.
+- The hash of dictionary keys was predictable (FNV-1a without a seed for strings, a multiplicative
+  hash for integer keys): keys could be crafted so that they all collide, for example in a JSON
+  document, and make each insertion slow. Strings, integer keys, the `__hash__` of custom keys and
+  the fields of tuple keys now go through SipHash-1-3 with a key drawn at random for each process.
+  The order of a dictionary is still the insertion order; `str.__hash__()` now changes from one run
+  to the next, and `random.seed` stays reproducible.
+- A key whose `__eq__` modified the dictionary during a lookup caused a use-after-free; it now
+  panics: `the dictionary was modified during a lookup, by the __eq__ of one of its keys`.
+
 ## [1.1.0] — 2026-12-24
 
 New features, added without breaking anything: every program that compiles with 1.0 compiles with

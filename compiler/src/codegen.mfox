@@ -2441,13 +2441,12 @@ class Gen {
             return r;
         }
         if (k == TypeKind.Tuple) {
+            // keyed by the runtime (SipHash), so that the fields cannot be chosen to collide
             h := "0";
             for (j, f in t.params) {
                 fh := self.hash_value(f, self.part(t, v, j));
-                m := self.tmp();
                 x := self.tmp();
-                self.ins(m + " = mul i64 " + h + ", 1000003");
-                self.ins(x + " = xor i64 " + m + ", " + fh);
+                self.ins(x + " = call i64 @mfox_hash_combine(i64 " + h + ", i64 " + fh + ")");
                 h = x;
             }
             return h;
@@ -2782,7 +2781,7 @@ class Gen {
     // cell filled with zeros (`insert` true).
     def dict_cell(self, d: str, k: str, insert: bool, offset: int) -> str {
         r := self.tmp();
-        if (insert) self.ins(r + " = call ptr @mfox_dict_slot(ptr " + d + ", i64 " + k + ")");
+        if (insert) self.ins(r + " = call ptr @mfox_dict_slot(ptr " + d + ", i64 " + k + ", " + self.where(offset) + ")");
         else self.ins(r + " = call ptr @mfox_dict_get(ptr " + d + ", i64 " + k + ", " + self.where(offset) + ")");
         return r;
     }
@@ -2796,7 +2795,7 @@ class Gen {
             k := self.borrow(x);
             v := self.expr(e.values[j]);
             key := self.key_i64(key_of(t, self.ty), k.v);
-            slot := self.dict_cell(d, key, true, 0);
+            slot := self.dict_cell(d, key, true, x.start);
             self.store_value(elem_of(t, self.ty), v, slot);
             self.free_boxes();
             self.give_back(k);
@@ -2827,7 +2826,7 @@ class Gen {
         key := self.key_i64(key_of(t, self.ty), k.v);
         if (m == "remove") {
             r = self.tmp();
-            self.ins(r + " = call zeroext i1 @mfox_dict_remove(ptr " + d.v + ", i64 " + key + ")");
+            self.ins(r + " = call zeroext i1 @mfox_dict_remove(ptr " + d.v + ", i64 " + key + ", " + self.where(e.start) + ")");
         } else {
             cell := self.tmp();
             present := self.tmp();
@@ -6068,6 +6067,7 @@ const PRELUDE_DECLS: str = "declare void @mfox_panic(ptr, i64, i64, ptr) noretur
     + "declare ptr @mfox_dict_new_acyclic(i64, i32, ptr)\n"
     + "declare ptr @mfox_dict_new_keyed(i64, ptr, ptr, i32)\n"
     + "declare i64 @mfox_str_hash(ptr)\n"
+    + "declare i64 @mfox_hash_combine(i64, i64)\n"
     + "declare ptr @mfox_dict_find(ptr, i64)\n"
     + "declare void @mfox_file_drop(ptr)\n"
     + "declare ptr @mfox_copy_begin()\n"
@@ -6107,8 +6107,8 @@ const PRELUDE_DECLS: str = "declare void @mfox_panic(ptr, i64, i64, ptr) noretur
     + "declare i64 @mfox_dict_next(ptr, i64)\n"
     + "declare i64 @mfox_dict_key_at(ptr, i64)\n"
     + "declare ptr @mfox_dict_value_at(ptr, i64)\n"
-    + "declare ptr @mfox_dict_slot(ptr, i64)\n"
-    + "declare zeroext i1 @mfox_dict_remove(ptr, i64)\n"
+    + "declare ptr @mfox_dict_slot(ptr, i64, ptr, i64, i64)\n"
+    + "declare zeroext i1 @mfox_dict_remove(ptr, i64, ptr, i64, i64)\n"
     + "declare ptr @mfox_dict_keys(ptr)\n"
     + "@mfox_class_str = external constant i8\n"
     + "declare {i64, i1} @llvm.sadd.with.overflow.i64(i64, i64)\n"

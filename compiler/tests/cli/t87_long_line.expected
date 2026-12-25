@@ -1,0 +1,32 @@
+read:
+  line of 1048576 bytes
+  error: CLIENT: line longer than 1 MiB
+  error: CLIENT: line longer than 1 MiB
+loop:
+  line of 1048576 bytes
+  line of 1048576 bytes
+  line of 1 bytes
+  error: CLIENT: line longer than 1 MiB
+  error: CLIENT: line longer than 1 MiB
+split:
+  line of 1 bytes
+  error: CLIENT: line longer than 1 MiB
+  error: CLIENT: line longer than 1 MiB
+[exit code: 0]
+read_line:
+  line of 1048576 bytes
+  error: stdin: line longer than 1 MiB
+  error: stdin: line longer than 1 MiB
+[exit code: 0]
+stdin:
+  line of 1048576 bytes
+  error: standard input: line longer than 1 MiB
+  error: standard input: line longer than 1 MiB
+[exit code: 0]
+device:
+  error: /dev/zero: line longer than 1 MiB
+[exit code: 0]
+file:
+  line of 3145728 bytes
+  line of 1 bytes
+[exit code: 0]

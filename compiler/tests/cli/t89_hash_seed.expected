@@ -1,0 +1,6 @@
+str hash: differs between runs
+same in a run: true
+int: 42
+order: k999 k998 k0 999 500
+random: 83863 378981
+the rest: same in both runs

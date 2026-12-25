@@ -101,6 +101,7 @@ typedef struct {
     int64_t value_size;
     int64_t *index;       /* 2 * cap slots */
     int32_t key_kind;     /* MFOX_KEY_… */
+    int32_t probing;      /* lookups running the __eq__ of a key (MFOX_KEY_CUSTOM): it must not change */
     MfoxRefs *value_refs; /* the counted references in a value, released with the dictionary */
     const MfoxKeyOps *key_ops; /* MFOX_KEY_CUSTOM */
 } MfoxDict;
@@ -270,12 +271,13 @@ MfoxDict *mfox_dict_new(int64_t value_size, int32_t key_kind, int32_t counted_va
 MfoxDict *mfox_dict_new_refs(int64_t value_size, int32_t key_kind, MfoxRefs *value_refs);
 MfoxDict *mfox_dict_new_acyclic(int64_t value_size, int32_t key_kind, MfoxRefs *value_refs);
 MfoxDict *mfox_dict_new_keyed(int64_t value_size, const MfoxKeyOps *ops, MfoxRefs *value_refs, int32_t acyclic);
-int64_t mfox_str_hash(const MfoxStr *s); /* the hash of the contents of a str (tuple keys) */
+int64_t mfox_str_hash(const MfoxStr *s); /* the hash of the contents of a str (SipHash-1-3, keyed for the process) */
+int64_t mfox_hash_combine(int64_t h, int64_t x); /* the hash of a tuple: that of its first fields, then of the next */
 void *mfox_dict_find(MfoxDict *d, int64_t key); /* the value cell, or NULL */
 /* d[k]: the value cell; an absent key panics at file:line:column. */
 void *mfox_dict_get(MfoxDict *d, int64_t key, const char *file, int64_t line, int64_t column);
-void *mfox_dict_slot(MfoxDict *d, int64_t key); /* the value cell, added (filled with zeros) if absent */
-bool mfox_dict_remove(MfoxDict *d, int64_t key);  /* true if the key was there; an absent key: false */
+void *mfox_dict_slot(MfoxDict *d, int64_t key, const char *file, int64_t line, int64_t column); /* the value cell, added (filled with zeros) if absent */
+bool mfox_dict_remove(MfoxDict *d, int64_t key, const char *file, int64_t line, int64_t column);  /* true if the key was there; an absent key: false */
 MfoxArray *mfox_dict_keys(MfoxDict *d);         /* the keys, in insertion order */
 int64_t mfox_dict_next(MfoxDict *d, int64_t i);     /* for-in: the next entry in use (-1: none)     */
 int64_t mfox_dict_key_at(MfoxDict *d, int64_t i);   /* for-in: its key, widened to an i64 */
