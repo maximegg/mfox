@@ -1,0 +1,39 @@
+// The refusals of tuples passed to C (§14): each field that is not a C value, named with its
+// path; a fixed array directly; a tuple through '...'; an alias of another type. A literal argument
+// takes the types of the parameter, with their limits; a variable of another type is refused.
+import io;
+
+enum Mode { A, B }
+class Thing {}
+type Pos = (x: f32, y: f32);
+type Label = (at: (x: f32, name: str), n: i32);
+type Size = int;
+type Rgb = (r: byte, g: byte);
+
+extern def with_str(v: (name: str, n: i32));
+extern def with_cstr(v: (name: cstr, n: i32));
+extern def with_array(v: (t: int[], n: i32));
+extern def with_object(v: (o: Thing, n: i32));
+extern def with_option(v: (x: f32?, n: i32));
+extern def with_enum(v: (m: Mode, n: i32));
+extern def with_dict(v: (d: {str: int}, n: i32));
+extern def with_function(v: (f: (int) -> int, n: i32));
+extern def nested(v: Label) -> i32;
+extern def made() -> (n: i32, s: str);
+extern def cells(t: f32[4]);
+extern def sized(n: Size);
+extern def printf(format: cstr, ...) -> i32;
+extern def take_pos(v: Pos);
+extern def take_rgb(c: Rgb);
+
+def main() {
+    p: Pos = (x: f32(1), y: f32(2));
+    printf("%f", p);
+    a: f32[2] = [f32(1), f32(2)];
+    printf("%f", a);
+    take_pos((x: 1.0, y: 2.0));
+    take_rgb((r: 256, g: 0));
+    q := (x: 1.0, y: 2.0);
+    take_pos(q);
+    io.print("unreachable");
+}

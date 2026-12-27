@@ -1,0 +1,40 @@
+// The fields of a tuple that cannot be assigned (§4.8): a parameter, a variable of a for-in
+// loop, a capture, a readonly view, the result of a call, a tuple held by nothing.
+type V = (x: float, y: float);
+
+class Fox {
+    at: V = (x: 0.0, y: 0.0);
+
+    def look(readonly self) {
+        self.at.y = 1.0;
+    }
+}
+
+def make() -> V {
+    return (x: 0.0, y: 0.0);
+}
+
+def move(v: V) {
+    v.x = 1.0;
+}
+
+def view(f: readonly Fox) {
+    f.at.x = 2.0;
+}
+
+def main() {
+    t: V[] = [(x: 1.0, y: 1.0)];
+    for (p in t) p.x = 0.0;
+    make().x = 1.0;
+    v: V = (x: 1.0, y: 1.0);
+    run := def() { v.x = 2.0; };
+    w: V = (x: 1.0, y: 1.0);
+    k := def() => w.x;
+    w.y = 3.0;
+    r: readonly V[] = t;
+    r[0].x = 1.0;
+    u: V = (x: 1.0, y: 1.0);
+    u.z = 1.0;
+    u.x = "a";
+    (if (true) v else w).x = 1.0;
+}

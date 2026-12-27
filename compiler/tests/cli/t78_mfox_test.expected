@@ -59,7 +59,7 @@ $ mfox test other.mfox
 error: 'other.mfox' is not a test file: mfox test runs the files whose name ends with _test.mfox (mfox doc testing)
 [exit code: 2]
 $ mfox test --fast
-error: unknown option '--fast' (mfox test [file or directory] [--strict] [--root <dir>] [--json])
+error: unknown option '--fast' (mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [C to link])
 [exit code: 2]
 $ mfox test one_test.mfox none_test.mfox
 error: one file or directory at a time ('one_test.mfox' then 'none_test.mfox')

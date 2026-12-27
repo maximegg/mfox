@@ -1,8 +1,9 @@
 // The mfox compiler, written in mfox: the mfox command (§16.1).
-//   mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>]
-//   mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [-- arguments]
+//   mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link]
+//   mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link] [-- arguments]
 //   mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json]   (used by the VS Code extension)
-// The LLVM IR is compiled by clang with the runtime (MFOX_CLANG and MFOX_RUNTIME can choose them).
+// C to link: .o and .a files, -lNAME, -LDIR (§16.1). The LLVM IR is compiled by clang into an
+// object, then linked with the runtime and the C (MFOX_CLANG and MFOX_RUNTIME can choose them).
 import io;
 import os;
 import diag;
@@ -16,7 +17,7 @@ import fallible;
 import doc;
 from diag import Source;
 
-const VERSION: str = "1.1.1";
+const VERSION: str = "1.2.0";
 
 // Declarations provided by the language, written in mfox (§11.1).
 // The prelude: Error (§11.1), ParseError (s.to_int(), s.to_float(), §11.6) and the standard
@@ -135,19 +136,23 @@ const PRELUDE: str = """
     """;
 
 const USAGE: str = """
-    usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>]
-           mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [-- program arguments]
+    usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link]
+           mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link] [-- program arguments]
            mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json]   checks the file without producing anything
-           mfox test [file or directory] [--strict] [--root <dir>] [--json]   runs the tests of the *_test.mfox files (§16.5)
+           mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [C to link]   runs the tests of the *_test.mfox files (§16.5)
            mfox doc [topic…] [--lang fr] [--url] [--list]   opens the documentation in the browser
            mfox --version
 
       -o name         name of the executable (default: the file without .mfox)
       --emit-ll       also keeps the LLVM IR: name.ll (build), or file.ll in the current directory (run)
+      file.o, lib.a   build, run, test: C objects and archives linked with the program (§16.1)
+      -lNAME, -LDIR   build, run, test: a C library to link, a directory where to search for it
       --root <dir>    root of the project: imports are searched from it (default: the directory
                       of the main file), then in the standard library (§12.1)
       --errors        check: one line per function that can fail, with the errors it can return (§11.6)
       --json          check, test: everything as JSON Lines on standard output, one object per line (§16.1)
+      --timeout <s>   test: a test that runs longer is killed, with the programs it started, and fails
+                      (seconds, such as 10 or 2.5; default and 0: no limit)
       --url           doc: writes the address of the page instead of opening it
       --list          doc: lists the pages of the documentation (id, part, title)
       --lang fr       doc: the documentation in French (default: en, English)
@@ -170,6 +175,7 @@ class Options {
     json: bool = false;            // check --json: JSON Lines on standard output (§16.1)
     root: str? = null;             // --root: where imports are searched (null: the directory of the main file)
     args: str[] = [];              // run: the arguments after "--", passed to the program
+    link: str[] = [];              // the C to link: .o, .a, -lNAME, -LDIR, in the order given (§16.1)
     def __init__(self, command: str) { self.command = command; }
 }
 
@@ -220,6 +226,54 @@ static def check_output(output: str, file: str) -> bool {
     return true;
 }
 
+// The C to link with the program (§16.1): -lNAME, -LDIR, a .o or a .a, kept in o.link in the order
+// given. 1 if `a` is one of them, 0 if it is not, -1 if it is wrong (message already written).
+static def link_input(a: str, o: Options) -> int {
+    if (a == "-l") {
+        error("'-l' expects a library name, written together: '-lX11'");
+        return -1;
+    }
+    if (a == "-L") {
+        error("'-L' expects a directory, written together: '-Lthird_party/lib'");
+        return -1;
+    }
+    if (a.starts_with("-l")) {
+        o.link.push(a);
+        return 1;
+    }
+    if (a.starts_with("-L")) {
+        if (!os.is_dir(a[2..])) {
+            error("'" + a + "': not a directory");
+            return -1;
+        }
+        o.link.push(a);
+        return 1;
+    }
+    if (a.starts_with("-")) return 0;
+    if (a.ends_with(".o") || a.ends_with(".a")) {
+        if (!os.exists(a)) {
+            error("'" + a + "': no such file");
+            return -1;
+        }
+        if (os.is_dir(a)) {
+            error("'" + a + "': this is a directory, not a C object or archive");
+            return -1;
+        }
+        o.link.push(a);
+        return 1;
+    }
+    if (a.ends_with(".c")) {
+        obj := a[last_slash(a) + 1..a.len - 2] + ".o";
+        error("'" + a + "': mfox does not compile C: build it into a .o first (cc -c " + a + " -o " + obj + ")");
+        return -1;
+    }
+    if (a.ends_with(".so")) {
+        error("'" + a + "': a shared library is linked with -l, and -L for its directory: '-lNAME -LDIR'");
+        return -1;
+    }
+    return 0;
+}
+
 // The options of build, run and check; null if the command line is invalid (message already written).
 static def parse_options(argv: str[]) -> Options? {
     o := Options(argv[1]);
@@ -229,6 +283,9 @@ static def parse_options(argv: str[]) -> Options? {
             for (j := k + 1; j < argv.len; j += 1) o.args.push(argv[j]);
             break;
         }
+        linked := link_input(a, o);
+        if (linked < 0) return null;
+        if (linked > 0) continue;
         if (a == "-o") {
             if (k + 1 >= argv.len) {
                 error("'-o' expects a file name");
@@ -261,8 +318,9 @@ static def parse_options(argv: str[]) -> Options? {
             error("unknown option '" + a + "'");
             return null;
         } else {
+            // Whatever its name, as in 1.1 (§17): mfox run prog works.
             if (f := o.file) {
-                error("one file at a time ('" + f + "' then '" + a + "')");
+                error("'" + a + "': only one source file is compiled ('" + f + "' is already given)");
                 return null;
             }
             o.file = a;
@@ -291,11 +349,26 @@ static def parse_options(argv: str[]) -> Options? {
         error("'" + what + "' only applies to check");
         return null;
     }
+    if (o.link.len > 0 && o.command == "check") {
+        error("'" + o.link[0] + "' does not apply to check: it links nothing");
+        return null;
+    }
     if (o.emit_ll && o.command == "check") {
         error("'--emit-ll' does not apply to check: it produces nothing");
         return null;
     }
     if (output != null && !check_output(output, file)) return null;
+    if (output == null && o.command == "build") {
+        // A source without .mfox (prog) would give an executable of the same name: it would replace
+        // the source.
+        exe := default_output(file);
+        e := os.real_path(exe) catch null;
+        f := os.real_path(file) catch null;
+        if (e != null && f != null && e == f) {
+            error("the executable '" + exe + "' would replace the source file: give it another name with -o");
+            return null;
+        }
+    }
     if (o.strict && o.allow_ignored_errors) {
         error("'--strict' and '--allow-ignored-errors' do not go together (§11.5)");
         return null;
@@ -352,20 +425,36 @@ static def write_file(path: str, text: str) -> bool {
     return true;
 }
 
-static def compile_ll(ll_path: str, output: str) -> int {
+// Compiles the LLVM IR into an object next to it (module.ll -> module.o), then links it into
+// `output` with the runtime and the C to link (§16.1). Two steps, so that a failed link (a missing
+// library or C function) is the program's error, and a failure on the IR an error of mfox.
+static def compile_ll(ll_path: str, output: str, link: str[]) -> int {
     rt := runtime();
     if (!os.exists(rt)) {
         error("runtime not found: '" + rt + "' (variable MFOX_RUNTIME)");
         return 1;
     }
     c := clang();
-    code := os.run([c, "-O1", "-Wno-override-module", "-o", output, ll_path, rt, "-lm"]);
+    obj := ll_path[..ll_path.len - 3] + ".o";
+    // -Wno-unused-command-line-argument: a MFOX_CLANG that adds its libraries (as in 1.1) also gets them here
+    code := os.run([c, "-c", "-O1", "-Wno-override-module", "-Wno-unused-command-line-argument", "-o", obj, ll_path]);
     if (code is Error) {
         error("cannot run '" + c + "': " + reason_of(code, c));
         return 1;
     }
     if (code != 0) {
         io.eprint("internal error: clang ('" + c + "') failed on the LLVM IR produced by mfox");
+        os.remove(obj) catch null;
+        return 1;
+    }
+    linked := os.run([c, "-o", output, obj, rt] + link + ["-lm"]);
+    os.remove(obj) catch null;
+    if (linked is Error) {
+        error("cannot run '" + c + "': " + reason_of(linked, c));
+        return 1;
+    }
+    if (linked != 0) {
+        error("the link failed: see the messages of the linker above (a missing library or a C function that does not exist?)");
         return 1;
     }
     return 0;
@@ -384,13 +473,13 @@ static def temp_dir() -> str? {
 // Compiles the LLVM IR into `output`, through a .ll in a private temporary directory; --emit-ll also
 // writes it as name.ll. The .ll names its source file (source_filename): the executable does not
 // depend on where the .ll is, so the same program gives the same executable (§16.1, §16.4).
-static def build(ll: str, output: str, keep: bool) -> int {
+static def build(ll: str, output: str, keep: bool, link: str[]) -> int {
     if (keep && !write_file(output + ".ll", ll)) return 1;
     dir := temp_dir();
     if (dir == null) return 1;
     ll_path := dir + "/module.ll";
     code := 1;
-    if (write_file(ll_path, ll)) code = compile_ll(ll_path, output);
+    if (write_file(ll_path, ll)) code = compile_ll(ll_path, output, link);
     os.remove(ll_path) catch null;
     os.remove(dir) catch null;
     return code;
@@ -398,14 +487,14 @@ static def build(ll: str, output: str, keep: bool) -> int {
 
 // Builds the program in a private temporary directory, then runs it with `args`; its argv[0] is the
 // .mfox file, like the script name in Python (os.args(), §8.4). Returns its exit code.
-static def build_and_run(ll: str, file: str, args: str[], keep_ll: str?) -> int {
+static def build_and_run(ll: str, file: str, args: str[], keep_ll: str?, link: str[]) -> int {
     if (keep_ll != null && !write_file(keep_ll, ll)) return 1;
     dir := temp_dir();
     if (dir == null) return 1;
     ll_path := dir + "/module.ll";
     exe := dir + "/program";
     code := 1;
-    if (write_file(ll_path, ll) && compile_ll(ll_path, exe) == 0) {
+    if (write_file(ll_path, ll) && compile_ll(ll_path, exe, link) == 0) {
         argv := [file] + args;
         r := os.run_as(exe, argv);
         if (r is Error) {
@@ -456,10 +545,10 @@ static def compile(o: Options, file: str) -> int {
             if (o.command == "run") {
                 keep: str? = null;
                 if (o.emit_ll) keep = default_output(file) + ".ll";        // in the current directory
-                code = build_and_run(ll, file, o.args, keep);
+                code = build_and_run(ll, file, o.args, keep, o.link);
             } else {
                 output := o.output ?? default_output(file);
-                code = build(ll, output, o.emit_ll);
+                code = build(ll, output, o.emit_ll, o.link);
             }
         }
     }
@@ -491,6 +580,7 @@ static def test_files(dir: str, out: str[]) -> bool {
 
 // The run of a test executable, in the runtime (§16.5): it ends with mfox test, and so do its tests.
 static extern def mfox_test_run(exe: cstr, file: cstr, report: cstr, mode: cstr) -> i64;
+static extern def mfox_test_timeout(seconds: cstr);
 static extern def mfox_test_interrupted() -> i32;
 static extern def mfox_test_stop(sig: i32);
 static extern def mfox_io_error(path: cstr) -> cstr;
@@ -512,7 +602,7 @@ static def run_tests(o: Options, file: str, counts: int[]) -> bool {
     exe := dir + "/tests";
     report := dir + "/counts";
     done := false;
-    if (write_file(ll_path, ll) && compile_ll(ll_path, exe) == 0) {
+    if (write_file(ll_path, ll) && compile_ll(ll_path, exe, o.link) == 0) {
         r := mfox_test_run(exe, file, report, if (o.json) "json" else "text");
         text := io.read_file(report);
         if (r < 0) {
@@ -539,13 +629,25 @@ static def run_tests(o: Options, file: str, counts: int[]) -> bool {
     return done;
 }
 
-// mfox test [file or directory] [--strict] [--root <dir>] [--json]: 0 if every test passes, 1 if
+// The value of --timeout, written back for the message ("2.5", "10", "0"), or null if it is not a
+// number of seconds, 0 or more.
+static def timeout_text(a: str) -> str? {
+    v := a.trim().to_float() catch -1.0;
+    if (v != v || v < 0.0 || v > 1.0e9) return null;
+    if (v == float(int(v))) return str(int(v));
+    return str(v);
+}
+
+// mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [C to link]: 0 if every test passes, 1 if
 // one fails, 2 if a file does not compile or the command line is wrong.
 static def test_command(args: str[]) -> int {
     o := Options("test");
     path: str? = null;
     for (k := 0; k < args.len; k += 1) {
         a := args[k];
+        linked := link_input(a, o);
+        if (linked < 0) return 2;
+        if (linked > 0) continue;
         if (a == "--json") o.json = true;
         else if (a == "--strict") o.strict = true;
         else if (a == "--root") {
@@ -555,8 +657,16 @@ static def test_command(args: str[]) -> int {
             }
             k += 1;
             o.root = args[k];
+        } else if (a == "--timeout") {
+            seconds := if (k + 1 < args.len) timeout_text(args[k + 1]) else null;
+            if (seconds == null) {
+                error("--timeout expects a number of seconds, such as 10 or 2.5");
+                return 2;
+            }
+            k += 1;
+            mfox_test_timeout(seconds);
         } else if (a.starts_with("-")) {
-            error("unknown option '" + a + "' (mfox test [file or directory] [--strict] [--root <dir>] [--json])");
+            error("unknown option '" + a + "' (mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [C to link])");
             return 2;
         } else if (p := path) {
             error("one file or directory at a time ('" + p + "' then '" + a + "')");

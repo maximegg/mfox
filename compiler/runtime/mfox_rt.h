@@ -143,6 +143,7 @@ bool mfox_test_start(const char *name, const char *file, int64_t line, int64_t c
 _Noreturn void mfox_test_end(const void *error);
 int32_t mfox_test_finish(void);
 int64_t mfox_test_run(const char *exe, const char *file, const char *report, const char *mode);
+void mfox_test_timeout(const char *seconds);
 int32_t mfox_test_interrupted(void);
 _Noreturn void mfox_test_stop(int32_t sig);
 void mfox_main_error(const void *error); /* main -> T!: prints the unhandled error */
@@ -154,6 +155,8 @@ bool mfox_str_equal(const MfoxStr *a, const MfoxStr *b);
 int32_t mfox_str_compare(const MfoxStr *a, const MfoxStr *b);
 MfoxStr *mfox_str_int(int64_t n);
 MfoxStr *mfox_str_float(double d);
+MfoxStr *mfox_str_f32(float f);
+double mfox_f32_shown(float f);
 MfoxStr *mfox_str_bool(bool b);
 MfoxStr *mfox_str_char(int32_t c);
 MfoxStr *mfox_str_from_cstr(const char *s); /* copy (NULL is checked before the call) */
@@ -190,6 +193,7 @@ void mfox_builder_add_str(MfoxStrBuilder *b, const MfoxStr *s);
 void mfox_builder_add_builder(MfoxStrBuilder *b, const MfoxStrBuilder *o); /* o may be b */
 void mfox_builder_add_int(MfoxStrBuilder *b, int64_t n);
 void mfox_builder_add_float(MfoxStrBuilder *b, double d);
+void mfox_builder_add_f32(MfoxStrBuilder *b, float f);
 void mfox_builder_add_bool(MfoxStrBuilder *b, bool v);
 void mfox_builder_add_char(MfoxStrBuilder *b, int32_t c);
 void mfox_builder_clear(MfoxStrBuilder *b);
@@ -243,6 +247,9 @@ void mfox_file_drop(void *file);          /* the object is freed: implicit close
 
 /* ---------- T[] ---------- */
 MfoxArray *mfox_array_new(int64_t cell_size, int32_t counted_cells, int64_t capacity);
+void mfox_fixed_view(MfoxArray *view, void *cells, int64_t n, int64_t cell_size, int32_t counted_cells, MfoxRefs *refs);
+void mfox_array_fill(MfoxArray *t, const void *cells, int64_t n);
+int32_t mfox_c_abi_sysv(void);
 MfoxArray *mfox_array_new_refs(int64_t cell_size, MfoxRefs *refs, int64_t capacity);
 /* The same, for cells that can never lead back to the array (§15.2): never a candidate. */
 MfoxArray *mfox_array_new_acyclic(int64_t cell_size, MfoxRefs *refs, int64_t capacity);

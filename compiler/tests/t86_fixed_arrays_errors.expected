@@ -1,0 +1,161 @@
+error: a float[32][32] takes 8192 bytes, more than 4 KiB: use a float[32][]
+ --> tests/t86_fixed_arrays_errors.mfox:7:12
+  |
+7 | type Big = float[32][32];
+  |            ^^^^^^^^^^^^^
+error: the tuple (a: float[300], b: float[300]) takes 4800 bytes, more than 4 KiB (mfox doc collections)
+ --> tests/t86_fixed_arrays_errors.mfox:8:13
+  |
+8 | type Pair = (a: float[300], b: float[300]);
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ it is copied whole, like a fixed array: keep the large arrays in a T[]
+error: an array cannot hold Null values
+ --> tests/t86_fixed_arrays_errors.mfox:9:16
+  |
+9 | type Nothing = Null[3];
+  |                ^^^^^^^
+error: unknown name 'M'
+  --> tests/t86_fixed_arrays_errors.mfox:10:22
+   |
+10 | type Unknown = float[M];
+   |                      ^
+error: a fixed array has at least one cell
+  --> tests/t86_fixed_arrays_errors.mfox:11:14
+   |
+11 | type Empty = int[0];
+   |              ^^^^^^
+error: the length of a fixed array is an int: 'S' is a str
+  --> tests/t86_fixed_arrays_errors.mfox:12:20
+   |
+12 | type Named = float[S];
+   |                    ^
+error: a fixed array cannot be passed to a C function (mfox doc ref-ffi)
+  --> tests/t86_fixed_arrays_errors.mfox:14:21
+   |
+14 | extern def c_sum(t: float[3]) -> float;
+   |                     ^^^^^^^^ in C, an array parameter is a pointer: a T[n] goes to C as the field of a tuple
+error: a fixed array cannot be passed to a C function (mfox doc ref-ffi)
+  --> tests/t86_fixed_arrays_errors.mfox:15:24
+   |
+15 | extern def c_make() -> int[2];
+   |                        ^^^^^^ in C, an array parameter is a pointer: a T[n] goes to C as the field of a tuple
+error: field 'at' cannot be converted to JSON: a fixed array is not converted by JSON yet
+  --> tests/t86_fixed_arrays_errors.mfox:18:5
+   |
+18 |     at: float[3] = [0.0] * 3;
+   |     ^^ use a float[] for a field saved as JSON
+error: 'p' is a parameter: its cells cannot be changed (mfox doc functions)
+  --> tests/t86_fixed_arrays_errors.mfox:28:5
+   |
+28 |     p[0] = 1.0;
+   |     ^^^^ copy it into a local variable: 'p2 := p;'
+error: 'p' is a parameter: its cells cannot be changed (mfox doc functions)
+  --> tests/t86_fixed_arrays_errors.mfox:29:5
+   |
+29 |     p.sort();
+   |     ^^^^^^^^ copy it into a local variable: 'p2 := p;'
+error: the length of a fixed array is a constant: 'n' is a variable
+  --> tests/t86_fixed_arrays_errors.mfox:38:14
+   |
+38 |     a: float[n] = [1.0, 2.0, 3.0];
+   |              ^ use a float[] for a length known when the program runs
+error: expected 3 values, found 2
+  --> tests/t86_fixed_arrays_errors.mfox:39:19
+   |
+39 |     v: float[3] = [1.0, 2.0];
+   |                   ^^^^^^^^^^
+error: the count of a fixed array is a constant: 'n' is a variable
+  --> tests/t86_fixed_arrays_errors.mfox:40:27
+   |
+40 |     w: float[3] = [0.0] * n;
+   |                           ^ use a float[] for a length known when the program runs
+error: the count of a repetition is an int, not a float
+  --> tests/t86_fixed_arrays_errors.mfox:41:27
+   |
+41 |     x: float[3] = [0.0] * 2.0;
+   |                           ^^^
+error: expected 3 values, found 4
+  --> tests/t86_fixed_arrays_errors.mfox:42:19
+   |
+42 |     y: float[3] = [0.0] * 4;
+   |                   ^^^^^^^^^
+error: declaration: expected a float[3], but this value has type float[]
+  --> tests/t86_fixed_arrays_errors.mfox:44:19
+   |
+44 |     z: float[3] = t;
+   |                   ^ declare it with its type: 'v: float[3] = …' (mfox doc collections)
+error: declaration: expected a float[], but this value has type float[3]
+  --> tests/t86_fixed_arrays_errors.mfox:45:18
+   |
+45 |     u: float[] = z;
+   |                  ^ make an array of it: 'z.to_array()' (mfox doc collections)
+error: index 3 out of bounds for a float[3] (0 to 2)
+  --> tests/t86_fixed_arrays_errors.mfox:46:16
+   |
+46 |     io.print(z[3]);
+   |                ^
+error: a float[3] has a fixed length: it has no 'push'
+  --> tests/t86_fixed_arrays_errors.mfox:47:7
+   |
+47 |     z.push(4.0);
+   |       ^^^^ for an array that grows: 'z.to_array()'
+error: a float[3] has a fixed length: it has no 'clear'
+  --> tests/t86_fixed_arrays_errors.mfox:48:7
+   |
+48 |     z.clear();
+   |       ^^^^^ for an array that grows: 'z.to_array()'
+error: a float[3] has no 'copy': it is a value, copied by each assignment
+  --> tests/t86_fixed_arrays_errors.mfox:49:12
+   |
+49 |     b := z.copy();
+   |            ^^^^ 'b := z' copies it; for an array: 'z.to_array()'
+error: the result of a call is a copy: assigning a cell would change nothing (mfox doc collections)
+  --> tests/t86_fixed_arrays_errors.mfox:50:5
+   |
+50 |     make()[0] = 5.0;
+   |     ^^^^^^^^^ keep it in a variable first: 'v := …; v[i] = …;'
+error: 'c' is a variable of a for (… in …) loop: its cells cannot be changed (mfox doc control-flow)
+  --> tests/t86_fixed_arrays_errors.mfox:52:18
+   |
+52 |     for (c in l) c[1] = 2.0;
+   |                  ^^^^ to change the array, write 't[k][i] = …' with 'for (k, c in t)'
+error: declaration: expected a readonly float[], but this value has type float[3]
+  --> tests/t86_fixed_arrays_errors.mfox:53:27
+   |
+53 |     r: readonly float[] = z;
+   |                           ^ make an array of it: 'z.to_array()' (mfox doc collections)
+error: assignment: expected a readonly float[], but this value has type float[3]
+  --> tests/t86_fixed_arrays_errors.mfox:55:14
+   |
+55 |     h.view = z;
+   |              ^ make an array of it: 'z.to_array()' (mfox doc collections)
+error: 'z' is captured: its cells can never be changed (mfox doc functions)
+  --> tests/t86_fixed_arrays_errors.mfox:57:9
+   |
+57 |         z[0] = 1.0;
+   |         ^^^^ copy it into a variable of the lambda: 'z2 := z;'
+error: a float[2] cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t86_fixed_arrays_errors.mfox:59:9
+   |
+59 |     d: {float[2]: int} = {};
+   |         ^^^^^^^^ its cells are float, not keys: a float is not Hashable: NaN equals nothing, a dictionary would lose it (mfox doc interfaces)
+error: print: a Plain[2] is not Printable: Plain is not
+  --> tests/t86_fixed_arrays_errors.mfox:61:14
+   |
+61 |     io.print(o);
+   |              ^ implement Printable (mfox doc interfaces)
+error: expected 3 values, found 2
+  --> tests/t86_fixed_arrays_errors.mfox:62:19
+   |
+62 |     io.print(z == [1.0, 2.0]);
+   |                   ^^^^^^^^^^
+warning: all the cells hold the same object: repeating copies the reference, not the object
+  --> tests/t86_fixed_arrays_errors.mfox:63:22
+   |
+63 |     same: Plain[3] = [Plain()] * 3;
+   |                      ^^^^^^^^^^^^^ for distinct cells, assign each cell in a loop (mfox doc collections)
+warning: all the cells hold the same array: repeating copies the reference, not the array
+  --> tests/t86_fixed_arrays_errors.mfox:64:22
+   |
+64 |     rows: int[][2] = [[0]] * 2;
+   |                      ^^^^^^^^^ for distinct cells, assign each cell in a loop (mfox doc collections)
+[exit code: 1]

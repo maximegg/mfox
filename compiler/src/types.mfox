@@ -30,6 +30,10 @@ enum TypeKind {
     SelfType,   // Self in an interface: the class that implements it, an object (§9.8)
     Param,      // T in a generic, checked once against its constraints (§4.5); never compiled
     Builder,    // StrBuilder: a buffer of the runtime that builds a str (§4.2)
+    I32,        // fixed-size types (§4.1): for C, or to save memory; never chosen by inference
+    U32,
+    F32,
+    Fixed,      // T[n]: n cells kept in place, a value like a tuple (§4.10)
 }
 
 // Empty lists shared by the many types, functions and classes that are not generic (§4.5): they are
@@ -48,6 +52,7 @@ class Type {
     elem: Type? = null;            // Array: the cells; Option, Result: T; Function: the return type; Dict: the values
     params: Type[] = [];           // Function; Tuple: the types of the fields
     names: str[] = [];             // Tuple: the names of the fields
+    count: int = 0;                // Fixed: the number of cells
     key: Type? = null;             // Dict
     cls: ClassInfo? = null;        // Class
     en: EnumInfo? = null;          // Enum
@@ -90,6 +95,9 @@ class Types {
     str_t: Type;
     builder_t: Type;
     raws: Type[] = [];
+    i32_t: Type;
+    u32_t: Type;
+    f32_t: Type;
 
     def __init__(self) {
         self.error = Type(TypeKind.Error, "<error>", 0);
@@ -108,6 +116,10 @@ class Types {
             t.raw = lexer.kind_of(k);
             self.raws.push(t);
         }
+        self.i32_t = Type(TypeKind.I32, "i32", self.next_id);
+        self.u32_t = Type(TypeKind.U32, "u32", self.next_id + 1);
+        self.f32_t = Type(TypeKind.F32, "f32", self.next_id + 2);
+        self.next_id += 3;
     }
 
     def new_type(self, kind: TypeKind, name: str) -> Type {
@@ -158,6 +170,20 @@ class Types {
     }
 
     def array(self, elem: Type) -> Type { return self.compose(TypeKind.Array, elem, "[]"); }
+
+    // T[n] (§4.10): n cells kept in place, made once per (T, n). Grouped like T[]: ((int) -> int)[3],
+    // (readonly int[])[3].
+    def fixed(self, elem: Type, n: int) -> Type {
+        key := (kind: int(TypeKind.Fixed), a: elem.id, b: n);
+        if (found := self.composed.get(key)) return found;
+        name := elem.name + "[" + str(n) + "]";
+        if (elem.kind == TypeKind.Function || elem.name.starts_with("readonly ")) name = "(" + elem.name + ")[" + str(n) + "]";
+        t := self.new_type(TypeKind.Fixed, name);
+        t.elem = elem;
+        t.count = n;
+        self.composed[key] = t;
+        return t;
+    }
     def option(self, elem: Type) -> Type { return self.compose(TypeKind.Option, elem, "?"); }
 
     // readonly T[] (§4.9): its cells are readonly too. Written "readonly " before the array that can
@@ -222,6 +248,7 @@ class Types {
             if (k := t.key) return self.readonly_dict(k, e);
         }
         if (t.kind == TypeKind.Option && e != null) return self.option(self.ro(e));
+        if (t.kind == TypeKind.Fixed && e != null) return self.fixed(self.ro(e), t.count);
         if (t.kind == TypeKind.Result && e != null) return self.result(self.ro(e));
         if (t.kind == TypeKind.Tuple) {
             fields: Type[] = [];
@@ -240,6 +267,7 @@ class Types {
             if (k := t.key) return self.dict(k, self.unviewed(e));
         }
         if (t.kind == TypeKind.Option && e != null) return self.option(self.unviewed(e));
+        if (t.kind == TypeKind.Fixed && e != null) return self.fixed(self.unviewed(e), t.count);
         if (t.kind == TypeKind.Result && e != null) return self.result(self.unviewed(e));
         if (t.kind == TypeKind.Tuple) {
             fields: Type[] = [];
@@ -258,6 +286,7 @@ class Types {
             if (k := t.key) return self.dict(k, self.mutable(e));
         }
         if (t.kind == TypeKind.Option && e != null) return self.option(self.mutable(e));
+        if (t.kind == TypeKind.Fixed && e != null) return self.fixed(self.mutable(e), t.count);
         if (t.kind == TypeKind.Result && e != null) return self.result(self.mutable(e));
         if (t.kind == TypeKind.Tuple) {
             fields: Type[] = [];
@@ -358,6 +387,66 @@ def option_is_bare(t: Type) -> bool {
 }
 
 // Integer raw types: their number of bits (0 if it is not an integer raw type).
+// ---------- Layout in memory (A.3), as LLVM lays it out
+
+def align_up(n: int, a: int) -> int { return (n + a - 1) / a * a; }
+
+// Offset in bytes of the part k of a value of type t (A.3 layout).
+def part_offset(t: Type, k: int) -> int {
+    if (t.kind == TypeKind.Tuple) {
+        off := 0;
+        for (j, f in t.params) {
+            off = align_up(off, ll_align(f));
+            if (j == k) return off;
+            off += ll_size(f);
+        }
+        return off;
+    }
+    if (t.kind == TypeKind.Function || t.kind == TypeKind.Interface) return 8 * k;
+    e := t.elem;
+    if (t.kind == TypeKind.Fixed && e != null) return k * ll_size(e);
+    if (k == 0 || e == null) return 0;
+    if (t.kind == TypeKind.Result) return 8;
+    return ll_align(e);       // { i1, T }
+}
+
+// Alignment and size of a value in memory, as LLVM lays it out (A.3: bool takes one byte).
+def ll_align(t: Type) -> int {
+    k := t.kind;
+    if (k == TypeKind.Bool || k == TypeKind.Byte) return 1;
+    if (k == TypeKind.Char || k == TypeKind.I32 || k == TypeKind.U32 || k == TypeKind.F32) return 4;
+    e := t.elem;
+    if (k == TypeKind.Option && !option_is_pointer(t) && e != null) return ll_align(e);
+    if (k == TypeKind.Fixed && e != null) return ll_align(e);
+    if (k == TypeKind.Tuple) {
+        a := 1;
+        for (f in t.params) {
+            if (ll_align(f) > a) a = ll_align(f);
+        }
+        return a;
+    }
+    return 8;
+}
+
+def ll_size(t: Type) -> int {
+    k := t.kind;
+    if (k == TypeKind.Bool || k == TypeKind.Byte) return 1;
+    if (k == TypeKind.Char || k == TypeKind.I32 || k == TypeKind.U32 || k == TypeKind.F32) return 4;
+    if (k == TypeKind.Function || k == TypeKind.Interface) return 16;
+    e := t.elem;
+    if (option_is_bare(t) && e != null) return ll_size(e);
+    if (k == TypeKind.Fixed && e != null) return t.count * ll_size(e);
+    if (k == TypeKind.Option && e != null) return ll_align(e) + ll_size(e);    // { i1, T }
+    if (k == TypeKind.Result && e != null && e.kind != TypeKind.NullType) return 8 + align_up(ll_size(e), 8);   // { ptr, T }
+    if (k == TypeKind.Tuple) {
+        n := t.params.len;
+        if (n == 0) return 0;
+        last := t.params[n - 1];
+        return align_up(part_offset(t, n - 1) + ll_size(last), ll_align(t));
+    }
+    return 8;
+}
+
 def raw_int_bits(k: TokenKind) -> int {
     if (k == TokenKind.TI8 || k == TokenKind.TU8) return 8;
     if (k == TokenKind.TI16 || k == TokenKind.TU16) return 16;
@@ -367,6 +456,68 @@ def raw_int_bits(k: TokenKind) -> int {
 }
 
 def raw_float(k: TokenKind) -> bool { return k == TokenKind.TF32 || k == TokenKind.TF64; }
+
+// The fixed-size integers (§4.1): i32 and u32.
+def is_int32(t: Type) -> bool { return t.kind == TypeKind.I32 || t.kind == TypeKind.U32; }
+
+// The integers: int, byte, i32, u32 (the bit operations, §7.2).
+def is_integer(t: Type) -> bool {
+    return t.kind == TypeKind.Int || t.kind == TypeKind.Byte || t.kind == TypeKind.I32 || t.kind == TypeKind.U32;
+}
+
+// The bounds of i32 and u32.
+const I32_MIN: int = -2147483648;
+const I32_MAX: int = 2147483647;
+const U32_MAX: int = 4294967295;
+const F32_MAX: float = 3.4028234663852886e38;
+
+// The f32 nearest to the int i (halves to even), kept as a float, as sitofp gives it: exact, even
+// beyond 2^53 where float(i) would round twice.
+def f32_of_int(i: int) -> float {
+    if (i == -9223372036854775808) return -9223372036854775808.0;     // -2^63, exact in an f32
+    n := i;
+    if (n < 0) n = -n;
+    if (n < (1 << 53)) return f32_round(float(i));
+    bits := 0;
+    while (bits < 63 && (n >> bits) > 0) bits += 1;
+    shift := bits - 24;
+    kept := n >> shift;
+    rest := n & ((1 << shift) - 1);
+    half := 1 << (shift - 1);
+    if (rest > half || (rest == half && (kept & 1) == 1)) kept += 1;
+    r := float(kept) * float.from_bits((shift + 1023) << 52);
+    if (i < 0) return -r;
+    return r;
+}
+
+// x rounded to the nearest f32 (halves to even), kept as a float: the value an f32 holds. Beyond
+// the range of f32, an infinity; a NaN stays a NaN (the quiet one: LLVM writes an f32 constant as
+// the double of the same value).
+def f32_round(x: float) -> float {
+    b := x.to_bits();
+    sign := b & (1 << 63);
+    e := (b >> 52) & 0x7FF;
+    m := b & 0xFFFFFFFFFFFFF;
+    if (e == 0x7FF) {
+        if (m != 0) return float.from_bits(0x7FF8000000000000);
+        return x;
+    }
+    if (e == 0) return float.from_bits(sign);     // zero, or a double far below the smallest f32
+    exp := e - 1023;
+    full := m | (1 << 52);                         // 53 bits: 1.m
+    shift := 29;                                   // an f32 keeps 24 of them
+    if (exp < -126) shift = 29 + (-126 - exp);     // a subnormal f32 keeps fewer
+    if (shift > 54) return float.from_bits(sign);
+    kept := full >> shift;
+    rest := full & ((1 << shift) - 1);
+    half := 1 << (shift - 1);
+    if (rest > half || (rest == half && (kept & 1) == 1)) kept += 1;
+    p := exp - 52 + shift;                         // x = kept * 2^p, -149 <= p <= 1000
+    r := float(kept) * float.from_bits((p + 1023) << 52);
+    if (r > F32_MAX) r = float.from_bits(0x7FF0000000000000);
+    if (sign != 0) return -r;
+    return r;
+}
 
 // ---------- What the checker knows about the names
 
@@ -764,6 +915,7 @@ class Symbol {
     // Closures (§8.3)
     depth: int = 0;                // local, parameter: the number of lambdas around its declaration
     assigned_at: int = -1;         // local: the first assignment after its declaration (offset), or -1
+    assigned_part: str = "";      // and what it changed: "its field 'x'", "its cells" ("": the variable)
     captured_at: int = -1;         // local, parameter: the first capture by a lambda (offset), or -1
     for_index: bool = false;       // declared by the initialization of a for (reassigned by its step)
     closure_self: bool = false;    // inside a nested function, its own name: the closure being run

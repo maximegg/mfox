@@ -103,6 +103,7 @@ selfhost: $(BUILD)/s3/mfox
 	fi
 
 test: all selfhost
+	@CC=$(CC) CLANG=$(CLANG) ./tests/libm_free.sh
 	@CLANG=$(CLANG) ./tests/run.sh
 
 # Rebuilds the files of ../doc from source.en.md and source.fr.md, without installing them (make

@@ -1,0 +1,186 @@
+error: in a constant expression: i32 overflow (+)
+  --> tests/t84_sized_types_errors.mfox:34:35
+   |
+34 | const OVER: i32 = i32(2147483647) + 1;
+   |                                   ^ a constant is computed at compile time
+error: in a constant expression: u32 overflow (-)
+  --> tests/t84_sized_types_errors.mfox:35:25
+   |
+35 | const DIV: u32 = u32(1) - 2;
+   |                         ^ a constant is computed at compile time
+error: in a constant expression: shift out of range (it must be between 0 and 31 for an i32)
+  --> tests/t84_sized_types_errors.mfox:36:24
+   |
+36 | const SH: i32 = i32(1) << 32;
+   |                        ^^ a constant is computed at compile time
+error: -3 does not fit in a u32
+  --> tests/t84_sized_types_errors.mfox:37:23
+   |
+37 | const CONV: u32 = u32(-3);
+   |                       ^^ a u32 goes from 0 to 4294967295
+error: in a constant expression: impossible conversion: this float does not fit in an i32
+  --> tests/t84_sized_types_errors.mfox:38:17
+   |
+38 | const FL: i32 = i32(3e9);
+   |                 ^^^^^^^^ a constant is computed at compile time
+error: field 'pos' cannot be converted to JSON: f32 is not converted by JSON yet
+ --> tests/t84_sized_types_errors.mfox:7:33
+  |
+7 | class Save(json.Serializable) { pos: f32 = 0.0; }
+  |                                 ^^^ use float (or int) for a field saved as JSON
+error: 3000000000 does not fit in an i32
+ --> tests/t84_sized_types_errors.mfox:9:14
+  |
+9 |     a: i32 = 3000000000;
+  |              ^^^^^^^^^^ an i32 goes from -2147483648 to 2147483647
+error: -1 does not fit in a u32
+  --> tests/t84_sized_types_errors.mfox:10:14
+   |
+10 |     u: u32 = -1;
+   |              ^^ a u32 goes from 0 to 4294967295
+error: 1e39 does not fit in an f32
+  --> tests/t84_sized_types_errors.mfox:11:14
+   |
+11 |     f: f32 = 1e39;
+   |              ^^^^ an f32 goes up to about 3.4e38
+error: declaration: expected an f32, but this value has type int
+  --> tests/t84_sized_types_errors.mfox:12:14
+   |
+12 |     x: f32 = 1;
+   |              ^ no implicit conversion: write f32(…) (mfox doc ref-types)
+error: '+' between an f32 and a float: no implicit conversion (mfox doc ref-types)
+  --> tests/t84_sized_types_errors.mfox:15:12
+   |
+15 |     h := f + y;
+   |            ^ convert one of the two, for example with float(…)
+error: '+' between an i32 and an int: no implicit conversion (mfox doc ref-types)
+  --> tests/t84_sized_types_errors.mfox:17:12
+   |
+17 |     m := a + n;
+   |            ^ convert one of the two, for example with int(…)
+error: '-' applies to an int, a float, an i32 or an f32, not to a u32
+  --> tests/t84_sized_types_errors.mfox:18:10
+   |
+18 |     w := -u;
+   |          ^
+error: 3000000000 does not fit in an i32
+  --> tests/t84_sized_types_errors.mfox:19:14
+   |
+19 |     k := i32(3000000000);
+   |              ^^^^^^^^^^ an i32 goes from -2147483648 to 2147483647
+error: argument 1 of 'sqrt': expected a float, but this value has type f32
+  --> tests/t84_sized_types_errors.mfox:20:20
+   |
+20 |     r := math.sqrt(f);
+   |                    ^ no implicit conversion: write float(…) (mfox doc ref-types)
+error: argument 1 of 'abs': expected an i32 or an int, but this value has type u32
+  --> tests/t84_sized_types_errors.mfox:21:9
+   |
+21 |     abs(u);
+   |         ^ no implicit conversion: write i32(…) (mfox doc ref-types)
+error: argument 1 of 'take': expected an f32 or a float, but this value has type i32
+  --> tests/t84_sized_types_errors.mfox:22:10
+   |
+22 |     take(a);
+   |          ^ no implicit conversion: write f32(…) (mfox doc ref-types)
+error: declaration: expected an i32, but this value has type int
+  --> tests/t84_sized_types_errors.mfox:23:14
+   |
+23 |     q: i32 = abs(-3);
+   |              ^^^^^^^ no implicit conversion: write i32(…) (mfox doc ref-types)
+error: raw types (i64…) are only written in an extern declaration (mfox doc ref-ffi)
+  --> tests/t84_sized_types_errors.mfox:24:8
+   |
+24 |     z: i64 = 0;
+   |        ^^^ elsewhere, use int, float, i32, u32 or f32
+error: an f32 cannot be a dictionary key (mfox doc interfaces)
+  --> tests/t84_sized_types_errors.mfox:25:9
+   |
+25 |     d: {f32: int} = {};
+   |         ^^^ an f32 is not Hashable: NaN equals nothing, a dictionary would lose it (mfox doc interfaces)
+error: match does not apply to an f32: strict equality of floats is a trap, and NaN equals nothing (mfox doc enums)
+  --> tests/t84_sized_types_errors.mfox:26:12
+   |
+26 |     match (f) { else => io.print("x"); }
+   |            ^ compare with if
+error: '&' applies to two integers of the same type (int, byte, i32, u32), not to an f32
+  --> tests/t84_sized_types_errors.mfox:28:12
+   |
+28 |     s := p & p;
+   |            ^
+error: '~' applies to an int, a byte, an i32 or a u32, not to an f32
+  --> tests/t84_sized_types_errors.mfox:29:10
+   |
+29 |     e := ~p;
+   |          ^
+error: char(…) converts an int or a byte, not an i32
+  --> tests/t84_sized_types_errors.mfox:30:15
+   |
+30 |     c := char(a);
+   |               ^
+error: decimals in the format of an i32
+  --> tests/t84_sized_types_errors.mfox:31:14
+   |
+31 |     l := f"{a:.2} {p:x}";
+   |              ^^^ convert it first: {float(x):.2} (mfox doc strings)
+error: 'x' in the format of an f32
+  --> tests/t84_sized_types_errors.mfox:31:21
+   |
+31 |     l := f"{a:.2} {p:x}";
+   |                     ^^ only an int is written in hexadecimal or binary (mfox doc strings)
+error: an index is an int, not an i32 (mfox doc collections)
+  --> tests/t84_sized_types_errors.mfox:32:17
+   |
+32 |     i := [1, 2][a];
+   |                 ^ write int(…)
+error: in a constant expression: byte overflow (+)
+  --> tests/t84_sized_types_errors.mfox:42:19
+   |
+42 |     b: byte = 200 + 100;
+   |                   ^ a constant is computed at compile time
+error: in a constant expression: u32 overflow (-)
+  --> tests/t84_sized_types_errors.mfox:43:16
+   |
+43 |     c: u32 = 1 - 2;
+   |                ^ a constant is computed at compile time
+error: in a constant expression: i32 overflow (*)
+  --> tests/t84_sized_types_errors.mfox:44:20
+   |
+44 |     d: i32 = 70000 * 70000;
+   |                    ^ a constant is computed at compile time
+error: 1e30 * 1e30 does not fit in an f32
+  --> tests/t84_sized_types_errors.mfox:45:14
+   |
+45 |     e: f32 = 1e30 * 1e30;
+   |              ^^^^^^^^^^^ an f32 goes up to about 3.4e38
+error: '-' applies to an int, a float, an i32 or an f32, not to a byte
+  --> tests/t84_sized_types_errors.mfox:46:15
+   |
+46 |     f: byte = -1 + 2;
+   |               ^
+error: -1 does not fit in a u32
+  --> tests/t84_sized_types_errors.mfox:47:14
+   |
+47 |     g: u32 = -(1);
+   |              ^^^^ a u32 goes from 0 to 4294967295
+error: '*' between a float and an i32: no implicit conversion (mfox doc ref-types)
+  --> tests/t84_sized_types_errors.mfox:48:18
+   |
+48 |     h: i32 = 2.5 * 2;
+   |                  ^ convert one of the two, for example with int(…)
+error: declaration: expected an f32, but this value has type int
+  --> tests/t84_sized_types_errors.mfox:49:14
+   |
+49 |     k: f32 = 1 << 2;
+   |              ^^^^^^ no implicit conversion: write f32(…) (mfox doc ref-types)
+error: in a constant expression: division by zero
+  --> tests/t84_sized_types_errors.mfox:50:16
+   |
+50 |     n: i32 = 1 / 0;
+   |                ^ a constant is computed at compile time
+error: 1e39 does not fit in an f32
+  --> tests/t84_sized_types_errors.mfox:51:14
+   |
+51 |     o: f32 = 1e39 / 10.0;
+   |              ^^^^ an f32 goes up to about 3.4e38
+[exit code: 1]

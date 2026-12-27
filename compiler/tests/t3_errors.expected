@@ -58,7 +58,7 @@ error: declaration: expected a byte, but this value has type int
    |
 20 |     negatif: byte = -1;
    |                     ^^ no implicit conversion: write byte(…) (mfox doc ref-types)
-error: '-' applies to an int or a float, not to a byte
+error: '-' applies to an int, a float, an i32 or an f32, not to a byte
   --> tests/t3_errors.mfox:22:10
    |
 22 |     c := -b;
@@ -108,12 +108,12 @@ error: '+' between a char and an int: no implicit conversion (mfox doc ref-types
    |
 31 |     k := 'a' + 1;
    |              ^ convert one of the two, for example with int(…)
-error: int(…) converts a float, a char, a byte or an enumeration value, not a str
+error: int(…) converts a float, a char, a byte, an i32, a u32, an f32 or an enumeration value, not a str
   --> tests/t3_errors.mfox:32:14
    |
 32 |     l := int("12");
    |              ^^^^
-error: str(…) converts an int, a float, a bool, a char, a byte, an enumeration value, a StrBuilder, a Printable object, or an array, dictionary or tuple of them, not a () -> Null
+error: str(…) converts an int, a float, a bool, a char, a byte, an i32, a u32, an f32, an enumeration value, a StrBuilder, a Printable object, or an array, dictionary or tuple of them, not a () -> Null
   --> tests/t3_errors.mfox:33:14
    |
 33 |     m := str(main);

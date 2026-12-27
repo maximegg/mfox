@@ -113,11 +113,6 @@ error: field 'q': expected an int, but this value has type str
    |
 37 |     s: (q: int, r: int) = ("1", 2);                    // wrong field type
    |                            ^^^
-error: the fields of a tuple cannot be modified: a tuple is a value (mfox doc collections)
-  --> tests/t19_tuples_errors.mfox:39:5
-   |
-39 |     res.q = 3;                                         // fields cannot be modified
-   |     ^^^^^ build a new tuple: 'res = (q: …, r: res.r);'
 error: the tuple (q: int, r: int) has no field 's'
   --> tests/t19_tuples_errors.mfox:40:22
    |

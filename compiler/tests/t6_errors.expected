@@ -163,7 +163,7 @@ error: 'ptr?': a ptr comes from C and can already be null (mfox doc ref-ffi)
    |
 29 |     p: ptr? = null;
    |        ^^^^ write ptr, and compare it to null when needed
-error: '+' applies to numbers (int, float, byte) or to two str, not to a ptr
+error: '+' applies to numbers (int, float, byte, i32, u32, f32) or to two str, not to a ptr
   --> tests/t6_errors.mfox:31:12
    |
 31 |     r := q + 1;

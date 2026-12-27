@@ -1,0 +1,52 @@
+// i32, u32, f32: the errors (§4.1, §4.6, §14, §13.4).
+import io;
+import math;
+import json;
+static extern def abs(n: i32) -> i32;
+static extern def take(x: f32);
+class Save(json.Serializable) { pos: f32 = 0.0; }
+def main() {
+    a: i32 = 3000000000;
+    u: u32 = -1;
+    f: f32 = 1e39;
+    x: f32 = 1;
+    g := f + 1.5 * 2.0;
+    y := 1.5;
+    h := f + y;
+    n := 4;
+    m := a + n;
+    w := -u;
+    k := i32(3000000000);
+    r := math.sqrt(f);
+    abs(u);
+    take(a);
+    q: i32 = abs(-3);
+    z: i64 = 0;
+    d: {f32: int} = {};
+    match (f) { else => io.print("x"); }
+    p: f32 = 2.0;
+    s := p & p;
+    e := ~p;
+    c := char(a);
+    l := f"{a:.2} {p:x}";
+    i := [1, 2][a];
+}
+const OVER: i32 = i32(2147483647) + 1;
+const DIV: u32 = u32(1) - 2;
+const SH: i32 = i32(1) << 32;
+const CONV: u32 = u32(-3);
+const FL: i32 = i32(3e9);
+// expressions of literals typed by the context (§4.1)
+def literals() {
+    a: i32 = 1 << 31;
+    b: byte = 200 + 100;
+    c: u32 = 1 - 2;
+    d: i32 = 70000 * 70000;
+    e: f32 = 1e30 * 1e30;
+    f: byte = -1 + 2;
+    g: u32 = -(1);
+    h: i32 = 2.5 * 2;
+    k: f32 = 1 << 2;
+    n: i32 = 1 / 0;
+    o: f32 = 1e39 / 10.0;
+}

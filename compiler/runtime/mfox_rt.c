@@ -30,6 +30,7 @@
 #include <netinet/tcp.h>
 #include <termios.h>
 #include <sys/ioctl.h>
+#include <sys/syscall.h>
 
 extern char **environ;
 
@@ -336,6 +337,19 @@ MfoxStr *mfox_str_float(double d) {
     return str_from(buffer, mfox_format_float(d, buffer));
 }
 
+MfoxStr *mfox_str_f32(float f) {
+    char buffer[MFOX_FLOAT_TEXT];
+    return str_from(buffer, mfox_format_f32(f, buffer));
+}
+
+/* The float whose shortest text is that of the f32 f: f"{x:>8}" formats it as a float (§7.7). */
+double mfox_f32_shown(float f) {
+    if (isnan(f) || isinf(f)) return (double)f;
+    char buffer[MFOX_FLOAT_TEXT];
+    mfox_format_f32(f, buffer);
+    return strtod(buffer, NULL);
+}
+
 MfoxStr *mfox_str_bool(bool b) { return b ? str_from("true", 4) : str_from("false", 5); }
 
 /* The character c encoded in UTF-8 into o (the compiler guarantees a valid Unicode character): its
@@ -441,6 +455,11 @@ void mfox_builder_add_int(MfoxStrBuilder *b, int64_t n) {
 void mfox_builder_add_float(MfoxStrBuilder *b, double d) {
     char buffer[MFOX_FLOAT_TEXT];
     builder_append(b, buffer, mfox_format_float(d, buffer));
+}
+
+void mfox_builder_add_f32(MfoxStrBuilder *b, float f) {
+    char buffer[MFOX_FLOAT_TEXT];
+    builder_append(b, buffer, mfox_format_f32(f, buffer));
 }
 
 void mfox_builder_add_bool(MfoxStrBuilder *b, bool v) { v ? builder_append(b, "true", 4) : builder_append(b, "false", 5); }
@@ -712,6 +731,34 @@ static MfoxArray *array_like(const MfoxArray *t, int64_t capacity) {
 
 MfoxArray *mfox_array_new(int64_t cell_size, int32_t counted_cells, int64_t capacity) {
     return mfox_array_new_refs(cell_size, counted_cells ? one_ref : NULL, capacity);
+}
+
+/* 1 when this runtime runs on x86-64 Linux: the compiler passes tuples to C there only (§14). */
+int32_t mfox_c_abi_sysv(void) {
+#if defined(__x86_64__) && defined(__linux__)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+/* The n cells of a T[n] seen as a T[] (§4.10): a header in the caller's memory, immortal (never
+   retained nor freed), over cells that it does not own. */
+void mfox_fixed_view(MfoxArray *view, void *cells, int64_t n, int64_t cell_size, int32_t counted_cells, MfoxRefs *refs) {
+    view->header.counter = -1;
+    view->header.cls = &mfox_class_array;
+    view->len = n;
+    view->cap = n;
+    view->cells = cells;
+    view->cell_size = cell_size;
+    view->refs = refs ? refs : counted_cells ? one_ref : NULL;
+    if (view->refs) view->header.cls = &mfox_class_array_refs;
+}
+
+/* The n cells at `cells` copied into t, empty with room for them: their references move into t. */
+void mfox_array_fill(MfoxArray *t, const void *cells, int64_t n) {
+    memcpy(t->cells, cells, (size_t)(n * t->cell_size));
+    t->len = n;
 }
 
 /* The bounds of t[a..b], t[a..] and t[..b] (§7.6): open says which bound was not written (0 both
@@ -1438,7 +1485,8 @@ static void repeat_count(int64_t n, const char *what, const char *file, int64_t 
 
 MfoxStr *mfox_str_repeat(const MfoxStr *s, int64_t n, const char *file, int64_t line, int64_t column) {
     repeat_count(n, "a str", file, line, column);
-    if (s->len && n > (INT64_MAX - (int64_t)sizeof(MfoxStr) - 1) / s->len) out_of_memory();
+    if (s->len == 0 || n == 0) return str_new(0);    /* at once: "" * n would loop n times for nothing */
+    if (n > (INT64_MAX - (int64_t)sizeof(MfoxStr) - 1) / s->len) out_of_memory();
     MfoxStr *r = str_new(s->len * n);
     for (int64_t k = 0; k < n; k++) memcpy(r->bytes + k * s->len, s->bytes, (size_t)s->len);
     return r;
@@ -4586,6 +4634,13 @@ void mfox_net_serve(void *listener, void *fn, void *env, CopyEnv copy, ThreadEnt
 static const char *test_report;     /* NULL: the executable was run by hand, it writes the counts */
 static int64_t tests_passed, tests_failed;
 static struct { const char *file; int64_t line; } test_site;   /* the last try or return of the test */
+/* mfox test --timeout (§16.5): the limit of each test in seconds (0: none), its text for the
+   message, and the pipe where the pid of the test running goes (0 once it has ended), so that mfox
+   test, if it is stopped, kills the process group of that test too. With a limit, each test is
+   the leader of a process group, with the programs it starts: they are killed with it. */
+static double test_timeout;
+static const char *test_timeout_text;
+static int test_groups_fd = -1;
 
 static void json_text(FILE *out, const char *s, size_t n) {
     fputc('"', out);
@@ -4637,6 +4692,66 @@ void mfox_test_begin(void) {
         test_report = arguments[1];
         test_json = strcmp(arguments[2], "json") == 0;
     }
+    if (arg_count >= 4) {
+        char *end = NULL;
+        double t = strtod(arguments[3], &end);
+        if (end != arguments[3] && *end == 0 && t > 0 && isfinite(t)) {
+            test_timeout = t > 1e9 ? 1e9 : t;      /* as mfox test allows: test_wait counts in int64_t ns */
+            test_timeout_text = arguments[3];
+        }
+    }
+    if (arg_count >= 5 && test_timeout > 0) {
+        test_groups_fd = atoi(arguments[4]);
+        if (fcntl(test_groups_fd, F_SETFD, FD_CLOEXEC) < 0) test_groups_fd = -1;   /* not for os.run */
+    }
+}
+
+static void test_group_note(pid_t pid) {
+    if (test_groups_fd >= 0 && write(test_groups_fd, &pid, sizeof pid) < 0) {}
+}
+
+/* The monotonic clock in nanoseconds: integers only, so that the runtime, linked into every
+   program, does not need libm (tests/ll and the seed link without -lm). */
+static int64_t now_nanoseconds(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+/* Waits for the process of a test; with a limit, kills its process group once the limit is
+   passed. false if it was killed for that. */
+static bool test_wait(pid_t pid, int *status) {
+    if (test_timeout <= 0) {
+        while (waitpid(pid, status, 0) < 0 && errno == EINTR) {}
+        return true;
+    }
+    /* at most 1e9 seconds (checked by mfox test): 1e18 nanoseconds fit in an int64_t */
+    int64_t end = now_nanoseconds() + (int64_t)(test_timeout * 1e9);
+    int fd = (int)syscall(SYS_pidfd_open, pid, 0);   /* readable once the process ends (Linux 5.3) */
+    bool in_time = true;
+    for (;;) {
+        pid_t r = waitpid(pid, status, WNOHANG);
+        if (r == pid || (r < 0 && errno != EINTR)) break;
+        int64_t left = end - now_nanoseconds();
+        if (left <= 0) {
+            kill(-pid, SIGKILL);     /* the test and the programs it started */
+            kill(pid, SIGKILL);
+            while (waitpid(pid, status, 0) < 0 && errno == EINTR) {}
+            in_time = false;
+            break;
+        }
+        int64_t ms = (left + 999999) / 1000000;      /* rounded up: never wakes up early */
+        if (fd >= 0) {
+            struct pollfd w = {.fd = fd, .events = POLLIN};
+            poll(&w, 1, ms > 1000000 ? 1000000 : (int)ms);
+        } else {
+            struct timespec nap = {0, 10000000};     /* no pidfd: looked at every 10 ms */
+            if (ms < 10) nap.tv_nsec = (long)ms * 1000000;
+            nanosleep(&nap, NULL);
+        }
+    }
+    if (fd >= 0) close(fd);
+    return in_time;
 }
 
 void mfox_test_site(const char *file, int64_t line, int64_t column) {
@@ -4656,6 +4771,7 @@ bool mfox_test_start(const char *name, const char *file, int64_t line, int64_t c
            running once mfox test, or the executable, has stopped. The parent may already be gone. */
         prctl(PR_SET_PDEATHSIG, SIGKILL);
         if (getppid() != parent) _exit(MFOX_PANIC_CODE);
+        if (test_timeout > 0) setpgid(0, 0);    /* also done by the parent: either may come first */
         test_child.name = name;
         test_child.file = file;
         test_child.line = line;
@@ -4674,8 +4790,20 @@ bool mfox_test_start(const char *name, const char *file, int64_t line, int64_t c
         test_failure(name, file, line, "cannot start its process: ", why, strlen(why));
         return false;
     }
+    if (test_timeout > 0) {
+        setpgid(pid, pid);
+        test_group_note(pid);
+    }
     int status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    bool in_time = test_wait(pid, &status);
+    if (test_timeout > 0) test_group_note(0);
+    if (!in_time) {
+        tests_failed++;
+        char why[160];
+        snprintf(why, sizeof why, "timed out after %s s (--timeout %s)", test_timeout_text, test_timeout_text);
+        test_failure(name, file, line, "", why, strlen(why));
+        return false;
+    }
     if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
         tests_passed++;
         if (test_json) {
@@ -4721,10 +4849,27 @@ _Noreturn void mfox_test_end(const void *error) {
    (mfox_io_error gives the reason). */
 static volatile sig_atomic_t test_signal;
 static volatile pid_t test_running;
+static const char *run_timeout;     /* --timeout, as written by mfox (NULL: none) */
+static volatile int run_groups = -1; /* the read end of the pipe of the test pids (--timeout) */
+
+/* The process group of the test running, from the pipe where the executable writes its pid (0
+   once it has ended): killed with the executable when mfox test is stopped. */
+static void kill_test_group(void) {
+    if (run_groups < 0) return;
+    pid_t p, last = 0;
+    while (read(run_groups, &p, sizeof p) == (ssize_t)sizeof p) last = p;
+    if (last > 0) kill(-last, SIGKILL);
+}
 
 static void on_test_signal(int sig) {
     test_signal = sig;
     if (test_running > 0) kill(test_running, SIGKILL);
+    kill_test_group();
+}
+
+/* mfox test --timeout <seconds>: given to each executable that follows; "0" or NULL: no limit. */
+void mfox_test_timeout(const char *seconds) {
+    run_timeout = seconds && strcmp(seconds, "0") != 0 ? strdup(seconds) : NULL;
 }
 
 int64_t mfox_test_run(const char *exe, const char *file, const char *report, const char *mode) {
@@ -4749,6 +4894,10 @@ int64_t mfox_test_run(const char *exe, const char *file, const char *report, con
         for (int k = 0; k < 2; k++) sigaction(stops[k], &previous[k], NULL);
         return -1;
     }
+    int groups[2] = {-1, -1};               /* the pids of the tests, with --timeout */
+    if (run_timeout && pipe2(groups, O_CLOEXEC | O_NONBLOCK) < 0) groups[0] = groups[1] = -1;
+    char fd_text[16];
+    snprintf(fd_text, sizeof fd_text, "%d", groups[1]);
     pid_t parent = getpid();
     pid_t pid = fork();
     if (pid == 0) {
@@ -4757,18 +4906,25 @@ int64_t mfox_test_run(const char *exe, const char *file, const char *report, con
         sigprocmask(SIG_SETMASK, &mask, NULL);
         prctl(PR_SET_PDEATHSIG, SIGKILL);    /* kept by execv */
         if (getppid() != parent) _exit(127);
-        char *argv[] = {(char *)file, (char *)report, (char *)mode, NULL};
+        if (groups[1] >= 0) fcntl(groups[1], F_SETFD, 0);   /* kept by execv: the executable writes there */
+        char *argv[] = {(char *)file, (char *)report, (char *)mode, (char *)run_timeout, groups[1] >= 0 ? fd_text : NULL, NULL};
         execv(exe, argv);
         int e = errno;
         if (write(failure[1], &e, sizeof e) < 0) {}
         _exit(127);
     }
     int64_t code = -1;
+    if (groups[1] >= 0) close(groups[1]);
     if (pid < 0) {
         io_errno = errno;
+        if (groups[0] >= 0) close(groups[0]);
     } else {
         test_running = pid;
-        if (test_signal) kill(pid, SIGKILL);
+        run_groups = groups[0];
+        if (test_signal) {
+            kill(pid, SIGKILL);
+            kill_test_group();
+        }
     }
     sigprocmask(SIG_SETMASK, &mask, NULL);
     close(failure[1]);
@@ -4778,7 +4934,12 @@ int64_t mfox_test_run(const char *exe, const char *file, const char *report, con
         while ((n = read(failure[0], &e, sizeof e)) < 0 && errno == EINTR) {}
         int status = 0;
         while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        sigprocmask(SIG_BLOCK, &block, NULL);
         test_running = 0;
+        if (test_signal) kill_test_group();    /* a test pid written after the signal came */
+        if (run_groups >= 0) close(run_groups);
+        run_groups = -1;
+        sigprocmask(SIG_SETMASK, &mask, NULL);
         if (WIFEXITED(status)) code = WEXITSTATUS(status);
         else if (WIFSIGNALED(status)) code = 128 + WTERMSIG(status);
         if (n == (ssize_t)sizeof e) {

@@ -1,0 +1,240 @@
+// A fixed array given to a readonly T[] parameter (§4.10): the function receives the values of the
+// moment of the call. It is given a view of the cells, which costs nothing, unless it may keep the
+// array after the call (in a field, a variable, a capture, a value it returns…): it is then given a
+// copy, so that no view outlives the cells. The analysis is cautious: a parameter is only read when
+// each of its uses reads it at once (a cell, .len, a slice, a loop, ==, str(x), f"…", a method of an
+// array that changes nothing, io.print), or passes it to a parameter of a known function that only
+// reads it too; anything else keeps it. A method call counts for all its versions; a call through a
+// function value keeps it.
+import types;
+import ast;
+import fallible;
+from types import ClassInfo, FunctionInfo, Symbol, SymbolKind, TypeKind;
+from ast import Expr, NameExpr, MemberExpr, CallExpr, LambdaExpr, FStringExpr, TupleExpr, ArrayExpr, DictExpr;
+from ast import UnaryExpr, BinaryExpr, SliceExpr, IfExpr, IsExpr, IndexExpr;
+from ast import Stmt, BlockStmt, FunctionStmt, DestructStmt, VarStmt, ConstStmt, IfStmt, WhileStmt, MatchStmt;
+from ast import ForInStmt, ForStmt, ReturnStmt, AssignStmt, ExprStmt;
+from lexer import TokenKind;
+
+// A parameter of a function, and whether the function may keep the value it is given.
+class Param {
+    fn: FunctionInfo;
+    index: int;
+    kept: bool = false;
+    def __init__(self, fn: FunctionInfo, index: int) {
+        self.fn = fn;
+        self.index = index;
+    }
+}
+
+class Keeps {
+    classes: ClassInfo[];
+    params: Param[] = [];
+    index: int = 0;                // the parameter being looked at in the body walked
+    found: bool = false;           // one of its uses may keep it
+    def __init__(self, classes: ClassInfo[]) { self.classes = classes; }
+
+    def param(self, fn: FunctionInfo, index: int) -> Param {
+        for (p in self.params) {
+            if (p.fn == fn && p.index == index) return p;
+        }
+        p := Param(fn, index);
+        self.params.push(p);
+        return p;
+    }
+
+    // May a call of fn keep its argument `index`? Each version is a parameter to look at.
+    def call_keeps(self, fn: FunctionInfo, index: int) -> bool {
+        if (fn.indirect || fn.is_extern) return true;
+        for (v in fallible.versions(fn, self.classes)) {
+            if (v.f.body == null) return true;
+            if (self.param(v, index).kept) return true;
+        }
+        return false;
+    }
+
+    def is_param(self, e: Expr?) -> bool {
+        if (e is NameExpr) {
+            if (s := e.sym) return s.kind == SymbolKind.Param && s.index == self.index;
+        }
+        return false;
+    }
+
+    // e used for its value: the parameter itself there may be kept.
+    def expr(self, e: Expr?) {
+        if (e == null || self.found) return;
+        if (self.is_param(e)) {
+            self.found = true;
+            return;
+        }
+        if (e is NameExpr) return;
+        if (e is MemberExpr) {
+            if (!(self.is_param(e.object) && e.name.text == "len")) self.expr(e.object);
+            self.expr(e.lowered);
+            return;
+        }
+        if (e is IndexExpr) {
+            if (!self.is_param(e.object)) self.expr(e.object);
+            self.expr(e.index);
+            return;
+        }
+        if (e is SliceExpr) {
+            if (!self.is_param(e.object)) self.expr(e.object);
+            self.expr(e.low);
+            self.expr(e.high);
+            return;
+        }
+        if (e is CallExpr) {
+            self.call(e);
+            return;
+        }
+        if (e is LambdaExpr) {
+            for (o in e.origins) {          // a capture of the parameter keeps it
+                if (o.kind == SymbolKind.Param && o.index == self.index) self.found = true;
+            }
+            return;
+        }
+        if (e is FStringExpr) {
+            for (p in e.parts) {
+                if (!self.is_param(p.expr)) self.expr(p.expr);
+            }
+            return;
+        }
+        if (e is TupleExpr) {
+            for (x in e.elems) self.expr(x);
+            return;
+        }
+        if (e is ArrayExpr) {
+            for (x in e.elems) self.expr(x);
+            return;
+        }
+        if (e is DictExpr) {
+            for (x in e.keys) self.expr(x);
+            for (x in e.values) self.expr(x);
+            return;
+        }
+        if (e is UnaryExpr) {
+            self.expr(e.operand);
+            return;
+        }
+        if (e is BinaryExpr) {
+            compared := e.op == TokenKind.EqEq || e.op == TokenKind.NotEq;
+            if (!(compared && self.is_param(e.left))) self.expr(e.left);
+            if (!(compared && self.is_param(e.right))) self.expr(e.right);
+            return;
+        }
+        if (e is IfExpr) {
+            self.expr(e.cond);
+            self.expr(e.then);
+            self.expr(e.otherwise);
+            return;
+        }
+        if (e is IsExpr) {
+            self.expr(e.expr);
+            return;
+        }
+    }
+
+    def call(self, e: CallExpr) {
+        c := e.callee;
+        fn := e.fn;
+        if (c is MemberExpr && self.is_param(c.object) && fn == null) {
+            // t.contains(x), t.find(x), t.copy(): a method of the array, which keeps nothing
+            self.expr(c.lowered);
+        } else {
+            self.expr(c);
+        }
+        shown := false;
+        if (f := fn) shown = types.prints_shown(f);
+        if (c is NameExpr && fn == null && c.name.text == "str" && c.sym == null) shown = true;       // str(t)
+        offset := 0;
+        if (f := fn) offset = f.params.len - e.args.len;
+        for (k, a in e.args) {
+            if (!self.is_param(a)) {
+                self.expr(a);
+                continue;
+            }
+            if (shown) continue;
+            callee := fn;
+            if (callee == null || callee.variadic || offset < 0 || offset > 1 || self.call_keeps(callee, k + offset)) self.found = true;
+        }
+    }
+
+    def stmt(self, st: Stmt?) {
+        if (st == null || self.found) return;
+        if (st is BlockStmt) {
+            for (x in st.stmts) self.stmt(x);
+        } else if (st is ExprStmt) {
+            self.expr(st.expr);
+        } else if (st is VarStmt) {
+            self.expr(st.value);
+        } else if (st is ConstStmt) {
+            self.expr(st.value);
+        } else if (st is AssignStmt) {
+            self.expr(st.target);
+            self.expr(st.value);
+        } else if (st is DestructStmt) {
+            self.expr(st.value);
+            for (x in st.lhs) self.expr(x);
+            for (x in st.targets) self.expr(x);
+        } else if (st is ReturnStmt) {
+            self.expr(st.value);
+        } else if (st is IfStmt) {
+            if (d := st.decl) self.stmt(d);
+            self.expr(st.cond);
+            self.stmt(st.then);
+            self.stmt(st.otherwise);
+        } else if (st is WhileStmt) {
+            if (d := st.decl) self.stmt(d);
+            self.expr(st.cond);
+            self.stmt(st.body);
+        } else if (st is ForStmt) {
+            self.stmt(st.init);
+            self.expr(st.cond);
+            self.stmt(st.step);
+            self.stmt(st.body);
+        } else if (st is ForInStmt) {
+            if (!self.is_param(st.iterable)) self.expr(st.iterable);       // for (x in t): reads the cells
+            self.expr(st.range_end);
+            self.stmt(st.body);
+        } else if (st is MatchStmt) {
+            if (d := st.decl) self.stmt(d);
+            self.expr(st.subject);
+            for (arm in st.arms) {
+                for (p in arm.patterns) self.expr(p.value);
+                self.stmt(arm.body);
+            }
+        } else if (st is FunctionStmt) {
+            self.expr(st.lambda);
+        }
+    }
+
+    // Does the body of p.fn keep its parameter p.index, given what is known of the others?
+    def keeps(self, p: Param) -> bool {
+        self.index = p.index;
+        self.found = false;
+        self.stmt(p.fn.f.body);
+        return self.found;
+    }
+}
+
+// Marks each fixed array given to a readonly T[] whose function may keep it (Expr.kept). The
+// parameters start as only read, and become kept until nothing changes: a function that passes its
+// parameter to itself only reads it, if it does nothing else with it.
+def analyze(sites: (arg: Expr, fn: FunctionInfo, index: int)[], classes: ClassInfo[]) {
+    if (sites.len == 0) return;
+    k := Keeps(classes);
+    for (site in sites) k.call_keeps(site.fn, site.index);       // the parameters to look at
+    changed := true;
+    while (changed) {
+        changed = false;
+        for (j := 0; j < k.params.len; j += 1) {        // the list grows as calls are found
+            p := k.params[j];
+            if (!p.kept && k.keeps(p)) {
+                p.kept = true;
+                changed = true;
+            }
+        }
+    }
+    for (site in sites) site.arg.kept = k.call_keeps(site.fn, site.index);
+}

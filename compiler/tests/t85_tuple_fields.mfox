@@ -1,0 +1,84 @@
+// A field of a tuple is assigned in the place that holds the tuple (§4.8): a variable, a field
+// of an object, a cell of an array, the value of a key, a field of a tuple; "op=" too, and the
+// targets of a destructuring. Only that place changes: a copy keeps its value.
+import io;
+
+type V = (x: float, y: float);
+type Body = (pos: V, name: str, tags: str[]);
+
+class Fox {
+    at: V = (x: 0.0, y: 0.0);
+    body: Body = (pos: (x: 1.0, y: 1.0), name: "fox", tags: []);
+
+    def jump(self) {
+        self.at.y = 5.0;
+        self.at.x += 1.5;
+        self.body.pos.y -= 0.5;
+        self.body.name = "jumping";
+        self.body.tags.push("up");
+    }
+}
+
+static g: V = (x: 9.0, y: 9.0);
+
+def side() -> int {
+    io.print("side");
+    return 0;
+}
+
+def places() {
+    v: V = (x: 1.0, y: 2.0);
+    w := v;
+    v.x = 5.0;
+    v.y *= 3.0;
+    io.print(str(v) + " " + str(w));                   // w is a copy
+    f := Fox();
+    f.jump();
+    io.print(str(f.at) + " " + str(f.body.pos) + " " + f.body.name + " " + str(f.body.tags));
+    t: V[] = [(x: 1.0, y: 1.0), (x: 2.0, y: 2.0)];
+    t[side()].x = 7.0;                                 // side() runs once
+    t[1].y += 10.0;
+    for (k, p in t) t[k].x = p.x * 2.0;
+    io.print(str(t));
+    d: {str: Body} = {"a": (pos: (x: 0.0, y: 0.0), name: "a", tags: ["t"])};
+    d["a"].pos.x = 4.0;
+    d["a"].name = d["a"].name + "!";
+    d["a"].pos.y += 0.5;
+    io.print(str(d));
+    g.y = 1.0;
+    io.print(str(g));
+    o: V? = null;
+    if (o == null) o = (x: 3.0, y: 3.0);
+    if (o != null) {
+        o.x = 8.0;                                     // narrowed: the tuple in the T?
+        o.y += 1.0;
+        io.print(str(o));
+    }
+    io.print(str(o));
+    n: (a: int, b: int) = (a: 1, b: 2);
+    n.a += 41;
+    io.print(str(n));
+}
+
+def destructuring() {
+    t := [0, 0];
+    q := (a: 1, b: 2);
+    t[0], q.a = (7, 8);
+    io.print(str(t) + " " + str(q));
+    q.a, q.b = (q.b, q.a);                             // the old values are read first
+    io.print(str(q));
+    f := Fox();
+    f.at.x, f.at.y = (1.5, 2.5);
+    io.print(str(f.at));
+    l: V[] = [(x: 1.0, y: 2.0)];
+    l[0].y, q.a = (40.0, 50);
+    io.print(str(l) + " " + str(q));
+    d: {str: Body} = {"a": (pos: (x: 0.0, y: 0.0), name: "a", tags: [])};
+    d["a"].pos.x, d["a"].name = (6.0, "six");
+    io.print(str(d));
+}
+
+def main() {
+    places();
+    destructuring();
+}

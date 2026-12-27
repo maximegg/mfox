@@ -33,7 +33,7 @@ error: str(…) does not convert a T, which is not Printable
    |
 33 |     io.print(str(a));
    |                  ^ constrain it: [T: Printable] (mfox doc interfaces)
-error: '+' applies to numbers (int, float, byte) or to two str, not to a T
+error: '+' applies to numbers (int, float, byte, i32, u32, f32) or to two str, not to a T
   --> tests/t28_generic_functions_errors.mfox:34:12
    |
 34 |     x := a + b;

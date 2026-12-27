@@ -18,11 +18,6 @@ error: assignment of 'p.x': expected an int, but this value has type str
    |
 17 |     t[0], p.x = (a: 1, b: "x");             // a named tuple whose field does not fit
    |           ^^^
-error: the fields of a tuple cannot be modified: a tuple is a value (mfox doc collections)
-  --> tests/t54_assign_targets_errors.mfox:18:11
-   |
-18 |     t[0], q.a = (1, 2);                     // a field of a tuple cannot be modified
-   |           ^^^ build a new tuple: 'q = (a: …, b: q.b);'
 error: 'len' cannot be modified
   --> tests/t54_assign_targets_errors.mfox:19:11
    |

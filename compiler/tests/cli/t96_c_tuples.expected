@@ -1,0 +1,67 @@
+B2        2 bytes  C to mfox: (a: 10, b: 11)
+                   mfox to C: 1, and back: true
+B3        3 bytes  C to mfox: (a: 10, b: 11, c: 12)
+                   mfox to C: 1, and back: true
+Color     4 bytes  C to mfox: (r: 10, g: 11, b: 12, a: 13)
+                   mfox to C: 1, and back: true
+IB        8 bytes  C to mfox: (i: 10, b: 11)
+                   mfox to C: 1, and back: true
+F2        8 bytes  C to mfox: (x: 10.0, y: 11.0)
+                   mfox to C: 1, and back: true
+FI        8 bytes  C to mfox: (f: 10.0, i: 11)
+                   mfox to C: 1, and back: true
+CB        8 bytes  C to mfox: (c: '\n', ok: true)
+                   mfox to C: 1, and back: true
+Vector3  12 bytes  C to mfox: (x: 10.0, y: 11.0, z: 12.0)
+                   mfox to C: 1, and back: true
+I3       12 bytes  C to mfox: (a: 10, b: 11, c: 12)
+                   mfox to C: 1, and back: true
+DL       16 bytes  C to mfox: (d: 10.0, l: 11)
+                   mfox to C: 1, and back: true
+LD       16 bytes  C to mfox: (l: 10, d: 11.0)
+                   mfox to C: 1, and back: true
+F4       16 bytes  C to mfox: (a: 10.0, b: 11.0, c: 12.0, d: 13.0)
+                   mfox to C: 1, and back: true
+DF       16 bytes  C to mfox: (d: 10.0, f: 11.0)
+                   mfox to C: 1, and back: true
+FD       16 bytes  C to mfox: (f: 10.0, d: 11.0)
+                   mfox to C: 1, and back: true
+BD       16 bytes  C to mfox: (b: 10, d: 11.0)
+                   mfox to C: 1, and back: true
+PI       16 bytes  C to mfox: i = 11 1  mfox to C: 1
+V3T      16 bytes  C to mfox: (pos: (x: 10.0, y: 11.0, z: 12.0), tag: [13, 14, 15, 16])
+                   mfox to C: 1, and back: true
+D3       24 bytes  C to mfox: (a: 10.0, b: 11.0, c: 12.0)
+                   mfox to C: 1, and back: true
+Camera   44 bytes  C to mfox: (position: (x: 10.0, y: 11.0, z: 12.0), target: (x: 13.0, y: 14.0, z: 15.0), up: (x: 16.0, y: 17.0, z: 18.0), fovy: 19.0, projection: 20)
+                   mfox to C: 1, and back: true
+Matrix   64 bytes  C to mfox: (a: [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0], b: [18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0])
+                   mfox to C: 1, and back: true
+-- the registers run out
+1
+1
+1
+1
+(a: 15.0, b: 1.0, c: 0.0)
+(a: 1.0, b: 1.0, c: 1.0, d: 1.0)
+-- a literal argument takes the types of the parameter
+B2       1
+B3       1
+Color    1
+IB       1
+F2       1
+FI       1
+Vector3  1
+I3       1
+DL       1
+LD       1
+F4       1
+DF       1
+FD       1
+BD       1
+V3T      1
+D3       1
+Camera   1
+Matrix   1
+[exit 0]
+86 of 86 declarations as clang

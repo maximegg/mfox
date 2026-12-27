@@ -83,11 +83,11 @@ error: 55296 is not a Unicode character
    |
 21 | const H: char = char(55296);
    |                      ^^^^^ a char goes from 0 to 0x10FFFF, without 0xD800 to 0xDFFF
-error: constant: expected a byte, but this value has type int
-  --> tests/t7_errors.mfox:22:17
+error: in a constant expression: byte overflow (+)
+  --> tests/t7_errors.mfox:22:21
    |
 22 | const I: byte = 250 + 10;
-   |                 ^^^^^^^^ no implicit conversion: write byte(…) (mfox doc ref-types)
+   |                     ^ a constant is computed at compile time
 error: in a constant expression: a str cannot be repeated a negative number of times
   --> tests/t7_errors.mfox:23:20
    |
@@ -128,12 +128,12 @@ error: '*' between an int and a str
    |
 47 |     q := 3 * "a";
    |            ^ write the repeated value first: "ab" * 3, [0] * n (mfox doc ref-operators)
-error: '*' applies to numbers (int, float, byte), not to a str
+error: '*' applies to numbers (int, float, byte, i32, u32, f32), not to a str
   --> tests/t7_errors.mfox:48:14
    |
 48 |     r := "a" * "b";
    |              ^
-error: '*' applies to numbers (int, float, byte), not to an int[]
+error: '*' applies to numbers (int, float, byte, i32, u32, f32), not to an int[]
   --> tests/t7_errors.mfox:49:14
    |
 49 |     s := [1] * 2.0;
@@ -173,7 +173,7 @@ error: '<' compares numbers, chars or strs, not a Suit
    |
 56 |     if (Suit.Spades < Suit.Clubs) {}
    |                     ^
-error: '+' applies to numbers (int, float, byte) or to two str, not to a Suit
+error: '+' applies to numbers (int, float, byte, i32, u32, f32) or to two str, not to a Suit
   --> tests/t7_errors.mfox:57:22
    |
 57 |     n := Suit.Spades + 1;

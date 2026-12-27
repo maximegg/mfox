@@ -1,0 +1,61 @@
+$ mfox build main.mfox add.o lib/libmul.a -o prog
+[exit 0]
+5 20 []
+$ mfox build main.mfox add.o -Llib -lmul -o prog2
+[exit 0]
+5 20 []
+$ mfox run main.mfox -Llib add.o -lmul -- x y
+5 20 ["x", "y"]
+[exit 0]
+$ mfox test calc_test.mfox -Llib -lmul
+1 passed, 0 failed
+[exit 0]
+$ mfox build main.mfox add.o
+error: the link failed: see the messages of the linker above (a missing library or a C function that does not exist?)
+[exit 1]
+$ mfox test calc_test.mfox
+error: the link failed: see the messages of the linker above (a missing library or a C function that does not exist?)
+[exit 2]
+$ mfox build main.mfox -l
+error: '-l' expects a library name, written together: '-lX11'
+[exit 2]
+$ mfox build main.mfox -L
+error: '-L' expects a directory, written together: '-Lthird_party/lib'
+[exit 2]
+$ mfox build main.mfox -Lnothing
+error: '-Lnothing': not a directory
+[exit 2]
+$ mfox build main.mfox nothing.o
+error: 'nothing.o': no such file
+[exit 2]
+$ mfox build main.mfox add.c
+error: 'add.c': mfox does not compile C: build it into a .o first (cc -c add.c -o add.o)
+[exit 2]
+$ mfox build main.mfox lib/libmul.so
+error: 'lib/libmul.so': a shared library is linked with -l, and -L for its directory: '-lNAME -LDIR'
+[exit 2]
+$ mfox build main.mfox notes.txt
+error: 'notes.txt': only one source file is compiled ('main.mfox' is already given)
+[exit 2]
+$ mfox build main.mfox dir.o
+error: 'dir.o': this is a directory, not a C object or archive
+[exit 2]
+$ mfox check main.mfox add.o
+error: 'add.o' does not apply to check: it links nothing
+[exit 2]
+$ mfox check main.mfox -lm
+error: '-lm' does not apply to check: it links nothing
+[exit 2]
+$ mfox test calc_test.mfox -l
+error: '-l' expects a library name, written together: '-lX11'
+[exit 2]
+add.c
+add.o
+calc_test.mfox
+dir.o
+lib
+main.mfox
+mul.c
+mul.o
+prog
+prog2

@@ -1,0 +1,206 @@
+// Fixed arrays T[n] (§4.10): a value of n cells, copied whole by each assignment, each parameter
+// and each return; its cells are assigned in the place that holds it. Lent to a readonly T[] for
+// a call; sort and reverse in place; the other methods of an array that read it.
+import io;
+
+const N: int = 4;
+type Mat = float[N][N];
+type Vec = float[4];
+type Cell = (name: str, at: int[2]);
+
+class Body {
+    m: Mat = [[0.0] * 4] * 4;
+    tags: str[2] = ["a", "b"];
+
+    def scale(self, k: float) {
+        for (i := 0; i < N; i += 1) self.m[i][i] *= k;
+    }
+}
+
+def identity() -> Mat {
+    m: Mat = [[0.0] * 4] * 4;
+    for (i := 0; i < 4; i += 1) m[i][i] = 1.0;
+    return m;
+}
+
+// m (columns) times v.
+def times(m: Mat, v: Vec) -> Vec {
+    r: Vec = [0.0] * N;
+    for (i := 0; i < 4; i += 1) {
+        s := 0.0;
+        for (j := 0; j < 4; j += 1) s += m[j][i] * v[j];
+        r[i] = s;
+    }
+    return r;
+}
+
+def total(t: readonly float[]) -> float {
+    s := 0.0;
+    for (x in t) s += x;
+    return s;
+}
+
+def joined(t: readonly str[]) -> str {
+    return ", ".join(t);
+}
+
+saved: float[][] = [];
+
+def keep(t: readonly float[]) {
+    saved.push(t.copy());
+}
+
+static held: (readonly float[])? = null;
+static names: (readonly str[])? = null;
+
+def hold(t: readonly float[]) {
+    held = t;
+}
+
+def hold_names(t: readonly str[]) {
+    names = t;
+}
+
+// The parameter goes on to a function that keeps it: kept too.
+def pass_on(t: readonly float[]) {
+    hold(t);
+}
+
+def first_word(w: str[3]) -> str {
+    return w[0];
+}
+
+static grid: int[3][3] = [[0] * 3] * 3;
+
+// A cycle through a readonly T[]: the array kept by adopt, a copy of the cells, is collected.
+class Node {
+    kids: readonly Node[] = [];
+}
+
+def adopt(n: Node, t: readonly Node[]) {
+    n.kids = t;
+}
+
+def main() {
+    io.print("-- copies");
+    a: float[3] = [1.0, 2.0, 3.0];
+    b := a;
+    b[0] = 9.0;
+    io.print(f"{a} {b} {a == b} {a != b} {a.len}");
+    c := b;
+    c[2] += 0.5;
+    io.print(f"{b} {c}");
+
+    io.print("-- matrix");
+    m := identity();
+    m[0][3] = 2.0;
+    v: Vec = [1.0, 2.0, 3.0, 1.0];
+    io.print(times(m, v));
+    io.print(m);
+    row := m[0];
+    row[0] = 7.0;
+    io.print(f"{row} {m[0]}");
+
+    io.print("-- readonly T[]");
+    io.print(total(v) + total(a));
+    keep(v);
+    hold(v);
+    v[0] = 100.0;
+    if (h := held) io.print(f"held: {h}, now {v}");
+    pass_on(v);
+    v[1] = 200.0;
+    if (h := held) io.print(f"held: {h}, now {v}");
+    io.print(saved);
+
+    io.print("-- str cells");
+    w: str[3] = ["fox", "owl", "cat"];
+    w2 := w;
+    w2[1] = "bee";
+    io.print(f"{w} {w2} {first_word(w2)}");
+    io.print(joined(w));
+    hold_names(w);
+    w[0] = "elk";
+    if (n := names) io.print(f"names: {n}, now {w}");
+    w.sort();
+    io.print(w);
+    w.sort(def(x: str, y: str) => x > y);
+    io.print(w);
+    w.reverse();
+    io.print(f"{w} {w.contains("owl")} {w.find("owl") ?? -1} {w[1..]} {w.to_array()}");
+    for (k, x in w) {
+        if (k == 1) continue;
+        io.print(f"{k}: {x}");
+    }
+    for (x in w) {
+        if (x == "fox") break;
+        io.print(x);
+    }
+
+    io.print("-- objects");
+    o := Body();
+    o.m = identity();
+    o.scale(3.0);
+    io.print(o.m[2]);
+    o.tags[1] = "c";
+    o.tags.sort(def(x: str, y: str) => x > y);
+    io.print(o.tags);
+
+    io.print("-- ints");
+    t: int[5] = [5, 3, 1, 4, 2];
+    t.sort();
+    io.print(t);
+    t.reverse();
+    io.print(f"{t} {t.contains(4)} {t.find(4) ?? -1} {t[1..3]}");
+    u := t.to_array();
+    u.push(0);
+    io.print(f"{u} {t}");
+    t[0], t[1] = (t[1], t[0]);
+    io.print(t);
+    k := 2;
+    t[k] *= 10;
+    t[k + 1] -= 1;
+    io.print(t);
+
+    io.print("-- keys");
+    d: {int[2]: str} = {[1, 2]: "a"};
+    d[[3, 4]] = "b";
+    io.print(f"{d[[1, 2]]} {d[[3, 4]]} {d.contains([1, 2])} {d.contains([2, 1])}");
+    e: {str: int[2]} = {"x": [0, 0]};
+    e["x"][1] = 5;
+    e["x"][0] += 2;
+    io.print(e);
+
+    io.print("-- tuples");
+    p: (at: f32[3], name: str) = (at: [f32(1), f32(2), f32(3)], name: "p");
+    p.at[1] = f32(5);
+    io.print(p);
+    cells: Cell[2] = [(name: "a", at: [0, 1]), (name: "b", at: [2, 3])];
+    cells[1].at[0] = 9;
+    cells[0].name = "z";
+    io.print(cells);
+    l: Vec[] = [v, v];
+    l[1][2] = -1.0;
+    io.print(l);
+
+    io.print("-- globals, options");
+    grid[1][1] = 5;
+    grid[2] = [7, 8, 9];
+    io.print(grid);
+    q: int[3]? = null;
+    io.print(q ?? [0, 0, 0]);
+    if (q == null) q = [7, 8, 9];
+    io.print(f"{q} {q[2]} {q == [7, 8, 9]}");
+    q[1] = 0;
+    io.print(q);
+    z: str[2] = ["", ""];
+    z[0] = "a" + "b";
+    io.print(f"{z} {str(z).len} {z == ["ab", ""]} {["ab", "x"] != z}");
+
+    io.print("-- cycles");
+    for (j := 0; j < 3; j += 1) {
+        n := Node();
+        pair: Node[2] = [n, Node()];
+        adopt(n, pair);
+        io.print(n.kids.len);
+    }
+}

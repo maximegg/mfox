@@ -1,6 +1,6 @@
 // t.0 on a tuple (§4.8): the fields have names, the message names them, and the one at that
 // position when there is one. Read, called, assigned, out of the fields; a named field assigned
-// (the note rebuilds this tuple); a class keeps its message.
+// (fine since 1.2); a class keeps its message.
 import io;
 
 class Point {

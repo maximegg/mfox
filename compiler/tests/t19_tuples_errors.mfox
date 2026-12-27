@@ -36,7 +36,7 @@ def main() {
     v: (q: int, r: int) = (a: 1, b: 2);                // other names
     s: (q: int, r: int) = ("1", 2);                    // wrong field type
     res := divmod(7, 2);
-    res.q = 3;                                         // fields cannot be modified
+    res.q = 3;                                         // a field of a variable: fine (§4.8)
     io.print(str(res.s));                              // no such field
     fl := (x: 1.5, n: 2);
     io.print(str(fl == fl));                           // a float field: compared, NaN equals nothing (§4.8)

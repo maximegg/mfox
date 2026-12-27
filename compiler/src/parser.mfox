@@ -420,7 +420,8 @@ class Parser {
                 segments.push(self.name_of(self.advance()));
             }
             nt := NamedType(segments, TokenKind.Ident);
-            if (self.is_(TokenKind.LBracket) && self.peek(1).kind != TokenKind.RBracket) nt.args = self.type_args();
+            // Vec3[4] is a fixed array (§4.10); Pile[N] stays type arguments, sorted out by the checker
+            if (self.is_(TokenKind.LBracket) && self.peek(1).kind != TokenKind.RBracket && !self.literal_count()) nt.args = self.type_args();
             return self.done_type(nt, start);
         }
         if (cat == Category.BaseType || cat == Category.RawType) {
@@ -491,9 +492,10 @@ class Parser {
         return null;
     }
 
-    // ?, [] or ! after a type.
+    // ?, [], [n] or ! after a type.
     def type_suffix(self) -> bool {
-        return self.is_(TokenKind.Question) || self.is_(TokenKind.QuestionQuestion) || self.is_(TokenKind.Bang) || self.array_suffix();
+        return self.is_(TokenKind.Question) || self.is_(TokenKind.QuestionQuestion) || self.is_(TokenKind.Bang) || self.array_suffix()
+            || self.fixed_suffix();
     }
 
     // (int)? or ((int)): parentheses group only a function type or a readonly type (§4.3).
@@ -643,6 +645,10 @@ class Parser {
             }
             is FunctionType => return t.ret != null || t.params.len != 1 || self.only_a_type(t.params[0]);
             is ReadonlyType => return true;
+            is ArrayType => {
+                if (t.count != null) return self.only_a_type(t.elem);      // t[0], t[N]: a cell, unless float[3] (§4.10)
+                return true;
+            }
             else => return true;
         }
     }
@@ -685,6 +691,35 @@ class Parser {
         return self.is_(TokenKind.LBracket) && self.peek(1).kind == TokenKind.RBracket;
     }
 
+    // [3] after a type.
+    def literal_count(self) -> bool {
+        return self.is_(TokenKind.LBracket) && self.peek(1).kind == TokenKind.IntLit && self.peek(2).kind == TokenKind.RBracket;
+    }
+
+    // [3], [N] or [m.N] after a type: the length of a fixed array (§4.10).
+    def fixed_suffix(self) -> bool {
+        if (self.literal_count()) return true;
+        if (!self.is_(TokenKind.LBracket) || self.peek(1).kind != TokenKind.Ident) return false;
+        if (self.peek(2).kind == TokenKind.RBracket) return true;
+        return self.peek(2).kind == TokenKind.Dot && self.peek(3).kind == TokenKind.Ident && self.peek(4).kind == TokenKind.RBracket;
+    }
+
+    // The count of T[n], the "[" being the current token.
+    def fixed_count(self) -> Expr {
+        self.advance();
+        t := self.advance();
+        e: Expr = self.done_expr(NameExpr(self.name_of(t)), t.offset);
+        if (t.kind == TokenKind.IntLit) {
+            e = self.done_expr(IntExpr(t.integer), t.offset);
+        } else if (self.is_(TokenKind.Dot)) {
+            self.advance();
+            n := self.advance();
+            e = self.done_expr(MemberExpr(e, self.name_of(n)), t.offset);
+        }
+        self.advance();            // ]
+        return e;
+    }
+
     // type = simple_type { "[" "]" | "?" } [ "!" ]
     def type(self) -> TypeSyntax? {
         start := self.cur().offset;
@@ -702,6 +737,10 @@ class Parser {
                 self.advance();
                 self.advance();
                 t = self.done_type(ArrayType(t), start);
+            } else if (self.fixed_suffix()) {
+                a := ArrayType(t);
+                a.count = self.fixed_count();
+                t = self.done_type(a, start);
             } else if (self.is_(TokenKind.Question)) {
                 self.advance();
                 t = self.done_type(OptionType(t), start);
@@ -723,10 +762,16 @@ class Parser {
                 t = self.done_type(OptionType(t), start);
             }
             t = self.done_type(ResultType(t), start);
-            if (self.is_(TokenKind.Bang) || self.is_(TokenKind.Question) || self.is_(TokenKind.QuestionQuestion) || self.array_suffix()) {
+            if (self.is_(TokenKind.Bang) || self.is_(TokenKind.Question) || self.is_(TokenKind.QuestionQuestion) || self.array_suffix()
+                || self.fixed_suffix()) {
                 x := self.cur();
                 self.error(x.offset, x.length, null, "'!' must be the last suffix of a type (§4.3)");
-                while (self.is_(TokenKind.Bang) || self.is_(TokenKind.Question) || self.is_(TokenKind.QuestionQuestion) || self.array_suffix()) {
+                while (self.is_(TokenKind.Bang) || self.is_(TokenKind.Question) || self.is_(TokenKind.QuestionQuestion) || self.array_suffix()
+                       || self.fixed_suffix()) {
+                    if (self.fixed_suffix()) {
+                        self.fixed_count();
+                        continue;
+                    }
                     if (self.is_(TokenKind.LBracket)) self.advance();
                     self.advance();
                 }
@@ -846,8 +891,8 @@ class Parser {
             return self.done_expr(NameExpr(self.name_of(t)), start);
         }
         if (k == TokenKind.TInt || k == TokenKind.TFloat || k == TokenKind.TBool || k == TokenKind.TChar
-            || k == TokenKind.TByte || k == TokenKind.TStr) {
-            // Conversion: float(3), str(42) (§4.6); str.from_bytes(b) (§4.2), float.from_bits(n) (§4.6).
+            || k == TokenKind.TByte || k == TokenKind.TStr || k == TokenKind.TI32 || k == TokenKind.TU32 || k == TokenKind.TF32) {
+            // Conversion: float(3), str(42), i32(n) (§4.6); str.from_bytes(b) (§4.2), float.from_bits(n) (§4.6).
             dotted := k == TokenKind.TStr || k == TokenKind.TFloat;
             if (self.peek(1).kind == TokenKind.LParen || (dotted && self.peek(1).kind == TokenKind.Dot)) {
                 self.advance();

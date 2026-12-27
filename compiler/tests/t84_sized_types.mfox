@@ -1,0 +1,98 @@
+// i32, u32, f32 (§4.1, §4.6, §14): literals typed by the context, arithmetic, conversions, text, containers, keys, generics, extern.
+import io;
+import thread;
+import math;
+const RED: u32 = 0xFF0000FF;
+const HALF: f32 = 0.5;
+const BIG: i32 = 2147483647;
+const NEG: i32 = -2147483648;
+static extern def abs(n: i32) -> i32;
+static extern def printf(f: cstr, ...) -> i32;
+type V = (x: f32, y: f32, z: f32);
+def len(v: V) -> f32 { return f32(math.sqrt(float(v.x * v.x + v.y * v.y + v.z * v.z))); }
+def part1() {
+    a: i32 = 7;
+    b := a * 3 - 1;
+    io.print(str(b) + " " + str(-a) + " " + str(a / 2) + " " + str(-7 % 3) + " " + str(a >> 1) + " " + str(~a));
+    u: u32 = 0xA9D6EEFF;
+    io.print(f"{u} {u:x} {u >> 24} {u & 0xFF} {RED}");
+    f: f32 = 0.1;
+    g := f + 0.2;
+    io.print(str(f) + " " + str(g) + " " + str(float(f)) + " " + str(HALF * 3.0) + f" [{g:.3}] [{g:>8}] [{-f}]");
+    io.print(str(int(a) + 1) + " " + str(i32(3.9)) + " " + str(i32(-3.9)) + " " + str(u32(42)) + " " + str(f32(1) / f32(3)));
+    wide: int = abs(-3) + 1;        // a result of C stays an int, as in 1.1 (§14)
+    io.print(str(abs(-3)) + " " + str(abs(a)) + " " + str(i32(abs(-5)) + a) + " " + str(wide));
+    printf("printf: %d %u %.2f\n", a, u, f);
+    t: f32[] = [1.0, 2.5, -0.75];
+    k: i32[] = [3, 1, 2];
+    k.sort();
+    d: {i32: str} = {1: "one", -2: "minus two"};
+    io.print(str(t) + " " + str(k) + " " + str(d) + " " + str(d[-2]) + " " + str(k.contains(2)));
+    v: V = (x: 3.0, y: 4.0, z: 0.0);
+    io.print(str(len(v)) + " " + str(v));
+    o: i32? = null;
+    if (a > 5) o = a;
+    io.print(str(o ?? i32(0)) + " " + str(BIG) + " " + str(NEG) + " " + str(1e30 * 1.0) + " " + str(f32(1e30) * f32(1e10)));
+    io.print(str(f32(16777217)) + " " + str(f32(0.3)) + " " + str(f32(1.0e-45)) + " " + str(f32(3.4028235e38)) + " " + str(math.max(a, 9)));
+    for (i := i32(0); i < 3; i += 1) io.print(str(i));
+}
+const THIRD: f32 = f32(1.0) / 3.0;
+const MASK: u32 = ~u32(0) >> 8;
+const SHIFTED: i32 = i32(1) << 30;
+type P = (x: i32, y: i32);
+class Cell { v: i32 = 0; w: f32 = 0.0; }
+def first[T](t: T[]) -> T { return t[0]; }
+def show[T: Printable](x: T) -> str { return "<" + str(x) + ">"; }
+def biggest[T: Comparable](a: T, b: T) -> T { if (a < b) return b; return a; }
+def part2() {
+    x: f32 = -1.5;
+    y: i32 = -5;
+    t: i32[] = [0] * 4;
+    t[1] = y;
+    z := [i32(1), 2, 3];
+    io.print(str(THIRD) + " " + str(MASK) + " " + str(SHIFTED) + " " + str(x) + " " + str(t) + " " + str(z));
+    io.print(str(first(z)) + " " + show(x) + " " + show(u32(9)) + " " + str(biggest(i32(3), -4)));
+    d: {P: f32} = {(x: 1, y: 2): 0.5};
+    io.print(str(d) + " " + str(d[(x: 1, y: 2)]) + " " + str((x: i32(1), y: i32(2)) == (x: 1, y: 2)));
+    c := Cell();
+    c.v += 2;
+    c.w -= 0.25;
+    io.print(str(c.v) + " " + str(c.w) + " " + str(byte(i32(200))) + " " + str(i32(u32(5))));
+    o: i32? = 4;
+    io.print(str(o == 4) + " " + str(o == null));
+    ch := thread.Channel[f32](4);
+    th := thread.start(def() => ch.send(f32(2.5)));
+    th.join();
+    io.print(str(ch.receive() ?? f32(0.0)));
+    s := 0.0;
+    for (v in [f32(1.5), 2.5]) s += float(v);
+    io.print(str(s) + f" {x:+08.2} {y:+05} {MASK:X}");
+}
+def part3() {
+    t := [u32(4000000000), 1, 3000000000];
+    t.sort();
+    d: {u32: int} = {4000000000: 1};
+    m := [i32(-1), 5, -7];
+    m.sort();
+    n: f32 = -0.0;
+    io.print(str(t) + " " + str(d) + " " + str(d[4000000000]) + " " + str(m) + " " + str(n) + " " + str(f32(1e20)) + " " + str(f32(123456789.0)) + " " + str(u32(4000000000) > 1));
+    io.print(str(t.find(3000000000) ?? -1) + " " + str(u32(4000000000) / 3) + " " + str(i32(-7) / 2) + " " + str(i32(-7) % 2) + " " + str(i32(-8) >> 1) + " " + str(u32(4294967295) >> 28));
+}
+// An expression of literals takes the expected type (§4.1).
+def part4() {
+    a: f32 = 1.0 / 3.0;
+    x: i32 = 1 << 30;
+    b: byte = 255 - 1;
+    m: u32 = ~0 >> 8;
+    k: i32 = -(2 + 3) * 4;
+    y := 1.0 / 3.0;
+    c: u32 = 0xFF << 24 | 0x80;
+    s := x + (1 << 2);
+    io.print(f"{a} {x} {b} {m} {k} {y} {c} {s} {float(a) == float(f32(1.0) / f32(3.0))}");
+}
+def main() {
+    part1();
+    part2();
+    part3();
+    part4();
+}

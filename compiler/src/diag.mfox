@@ -117,7 +117,7 @@ static def article(s: str) -> str {
     from := 0;                                // start of the part not yet copied
     for (k := 0; k + 2 < s.len; k += 1) {
         if (char(s[k]) == 'a' && (k == 0 || char(s[k - 1]) == ' ') && char(s[k + 1]) == ' '
-            && "aeioAEIO".contains(s[k + 2..k + 3]) && !s[k + 2..].starts_with("is ")) {     // "a is a Dog": a variable
+            && ("aeioAEIO".contains(s[k + 2..k + 3]) || s[k + 2..].starts_with("f32")) && !s[k + 2..].starts_with("is ")) {     // "a is a Dog": a variable; "an f32"
             parts.push(s[from..k + 1]);
             parts.push("n");
             from = k + 1;

@@ -1,0 +1,64 @@
+$ a := i32(2147483647); a = a + i32(n)
+p.mfox:6:33: panic: i32 overflow (+)
+[exit 101]
+$ a := i32(-2147483648); a = a - i32(n)
+p.mfox:6:34: panic: i32 overflow (-)
+[exit 101]
+$ a := i32(65536); a = a * 65536 * i32(n)
+p.mfox:6:28: panic: i32 overflow (*)
+[exit 101]
+$ x: i32 = -2147483648; y := x / i32(-n)
+p.mfox:6:34: panic: i32 overflow (/)
+[exit 101]
+$ x: i32 = -2147483648; y := -(x * i32(n))
+p.mfox:6:32: panic: i32 overflow (-)
+[exit 101]
+$ u: u32 = 0; u = u - u32(n)
+p.mfox:6:23: panic: u32 overflow (-)
+[exit 101]
+$ u: u32 = 4294967295; u = u + u32(n)
+p.mfox:6:32: panic: u32 overflow (+)
+[exit 101]
+$ u: u32 = 65536; u = u * 65536 * u32(n)
+p.mfox:6:27: panic: u32 overflow (*)
+[exit 101]
+$ a := i32(7); b := a / i32(n - 1)
+p.mfox:6:25: panic: division by zero
+[exit 101]
+$ u := u32(7); b := u % u32(n - 1)
+p.mfox:6:25: panic: division by zero
+[exit 101]
+$ a := i32(1); s := a << i32(31 + n)
+p.mfox:6:25: panic: shift out of range (it must be between 0 and 31 for an i32)
+[exit 101]
+$ u := u32(1); s := u >> u32(31 + n)
+p.mfox:6:25: panic: shift out of range (it must be between 0 and 31 for a u32)
+[exit 101]
+$ k := i32(3000000000 * n)
+p.mfox:6:10: panic: impossible conversion: this number does not fit in an i32 (-2147483648 to 2147483647)
+[exit 101]
+$ k := u32(-1 * n)
+p.mfox:6:10: panic: impossible conversion: this number does not fit in a u32 (0 to 4294967295)
+[exit 101]
+$ k := i32(1e10 * float(n))
+p.mfox:6:10: panic: impossible conversion: this float does not fit in an i32
+[exit 101]
+$ k := u32(-1.5 * float(n))
+p.mfox:6:10: panic: impossible conversion: this float does not fit in a u32
+[exit 101]
+$ k := i32(math.NAN)
+p.mfox:6:10: panic: impossible conversion: this float does not fit in an i32
+[exit 101]
+$ k := i32(u32(4000000000) / u32(n))
+p.mfox:6:10: panic: impossible conversion: this number does not fit in an i32 (-2147483648 to 2147483647)
+[exit 101]
+$ k := u32(i32(-n))
+p.mfox:6:10: panic: impossible conversion: this number does not fit in a u32 (0 to 4294967295)
+[exit 101]
+$ b := byte(u32(7) * 100 * u32(n))
+p.mfox:6:10: panic: impossible conversion: this number does not fit in a byte (0 to 255)
+[exit 101]
+$ f := f32(1e30) * f32(1e10) * f32(n); io.print(str(f) + " " + str(-f) + " " + str(f - f))
+inf -inf nan
+no panic
+[exit 0]

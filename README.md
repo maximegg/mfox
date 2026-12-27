@@ -50,14 +50,15 @@ level 12
 ## What is inside
 
 - Static typing with inference, classes, interfaces (generic ones too), generics, `sealed` classes
-  and exhaustive `match`, enumerations, tuples, lambdas and closures.
+  and exhaustive `match`, enumerations, tuples, fixed-size arrays (`float[4][4]`), lambdas and closures.
 - Default values and named arguments: `def banner(text: str, width: int = 40)`,
   `random.int_between(low: 1, high: 6)`.
 - Read-only views (`readonly T[]`, `readonly self`) checked deeply through objects.
 - Text is always valid UTF-8; reading a badly encoded file is an error with its line number.
 - Threads with copied captures, channels, and `thread.Shared[T]` with lock-order checking.
 - A standard library: `io`, `os`, `math`, `time`, `random`, `json` (with the conversion of classes to JSON and back), `thread`, `net` (TCP, with servers that push messages to their clients), `testing`, `term` (keys, colors, screen size).
-- Calling C directly with `extern def`.
+- Fixed-size types `i32`, `u32` and `f32` for C and for compact data (`int` and `float` stay the defaults).
+- Calling C directly with `extern def`, structs passed by value as tuples, and linking your own C: `mfox build main.mfox build/r3d.o build/libraylib.a -lX11 -lm`.
 - The compiler is written in mfox and compiles itself, bit for bit.
 
 ## Install
@@ -73,6 +74,10 @@ mfox --version
 
 If `~/.local/bin` is not in your `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to
 `~/.bashrc`. To remove it: `make uninstall`.
+
+On Windows 10 or 11, use WSL: `wsl --install` in PowerShell (as administrator), then in
+Ubuntu `sudo apt update && sudo apt install clang make git`, clone this repository, and follow the
+steps above. See the "On Windows" section of the documentation for VS Code and graphical programs.
 
 ## Use
 
@@ -116,6 +121,7 @@ The [mfox extension for VS Code](https://github.com/maximegg/mfox-vscode) shows 
 
 ## Documentation
 
+- Online: <https://maximegg.github.io/mfox/>, in English or in French depending on your browser.
 - `mfox doc` opens the full documentation: a guide, the language reference and every module of the
   standard library, in English and in French. Every program in it is compiled and run, and its
   output checked.

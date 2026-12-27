@@ -13,6 +13,7 @@ from types import Type, Types, TypeKind, FunctionInfo, FieldInfo, ClassInfo, Enu
 from types import ErrorSources, Obligation, JsonGen;
 import fallible;
 import init_order;
+import keeps;
 import serial;
 from ast import Name, TypeSyntax, NamedType, ArrayType, OptionType, ResultType, FunctionType, DictType, TupleType, TupleExpr, DestructStmt, ReadonlyType;
 from ast import LambdaExpr, FunctionStmt;
@@ -27,6 +28,26 @@ const INT_MIN: int = -9223372036854775807 - 1;
 const INT_MAX: int = 9223372036854775807;
 // Strings built at compile time are limited, so that "x" * 1000000000 does not fill the memory.
 const CONST_STR_LIMIT: int = 1048576;
+// A fixed array, or a tuple that holds one, takes at most 4 KiB: it is copied like an int (§4.10).
+const FIXED_LIMIT: int = 4096;
+
+// 1 when the compiler runs on x86-64 Linux: the only C calling convention for tuples in 1.2 (§14).
+static extern def mfox_c_abi_sysv() -> i32;
+
+// Does t hold a fixed array in place (itself, in a tuple, a T?)? (§4.10)
+static def holds_fixed(t: Type) -> bool {
+    if (t.kind == TypeKind.Fixed) return true;
+    if (t.kind == TypeKind.Tuple) {
+        for (f in t.params) {
+            if (holds_fixed(f)) return true;
+        }
+        return false;
+    }
+    if (t.kind == TypeKind.Option || t.kind == TypeKind.Result) {
+        if (e := t.elem) return holds_fixed(e);
+    }
+    return false;
+}
 
 // The methods of an array (§4.2).
 static def is_array_method(m: str) -> bool {
@@ -53,6 +74,7 @@ static def array_method_usage(m: str) -> str {
 const NOTE_MEMBERS: str = "members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (§4.2); .to_bits() for a float; .checked_add(b) and the others for an int";
 const NOTE_READONLY_ARRAY_MEMBERS: str = "a readonly array is only read: .len, t[i], t[a..b], .contains(x), .find(x), and .copy() for a copy that can change (§4.9)";
 const NOTE_READONLY_DICT_MEMBERS: str = "a readonly dictionary is only read: .len, d[k], .get(k), .contains(k), .keys(), and .copy() for a copy that can change (§4.9)";
+const NOTE_FIXED_MEMBERS: str = "a fixed array has .len, a[i], a[a..b], .contains(x), .find(x), .sort(), .sort(less), .reverse() and .to_array() (§4.10)";
 const NOTE_INT_MEMBERS: str = "an int has .checked_add(b), .checked_sub(b), .checked_mul(b), .checked_div(b), .checked_neg() and .checked_abs(), which give null instead of a panic (§4.1)";
 const NOTE_FLOAT_MEMBERS: str = "a float has .to_bits(), its 64 IEEE bits (§4.6)";
 const NOTE_BUILDER_MEMBERS: str = "a StrBuilder has .len, .add(x), .add_line(x) and .clear(); str(b) gives its text (§4.2)";
@@ -340,6 +362,9 @@ static def is_ptr(t: Type) -> bool { return t.kind == TypeKind.Raw && t.raw == T
 // Types without a neutral value (§5.1): an object, an enumeration value, a function, a T!, and a
 // tuple holding one of them.
 static def without_neutral(t: Type) -> bool {
+    if (t.kind == TypeKind.Fixed) {
+        if (e := t.elem) return without_neutral(e);
+    }
     if (t.kind == TypeKind.Tuple) {
         for (f in t.params) {
             if (without_neutral(f)) return true;
@@ -455,7 +480,31 @@ static def interface_value(t: Type) -> bool {
     }
     return t.kind == TypeKind.Interface;
 }
-static def is_number(t: Type) -> bool { return t.kind == TypeKind.Int || t.kind == TypeKind.Float || t.kind == TypeKind.Byte; }
+static def is_number(t: Type) -> bool {
+    k := t.kind;
+    return k == TypeKind.Int || k == TypeKind.Float || k == TypeKind.Byte || k == TypeKind.I32 || k == TypeKind.U32 || k == TypeKind.F32;
+}
+
+// The fixed-size types (§4.1): a literal takes them from the context, as for byte.
+static def is_sized(t: Type) -> bool { return t.kind == TypeKind.Byte || t.kind == TypeKind.I32 || t.kind == TypeKind.U32 || t.kind == TypeKind.F32; }
+
+def is_sized_kind(t: Type) -> bool { return is_sized(t); }
+
+// e is made only of number literals and of arithmetic and bit operators (§4.1): no name, no call.
+static def only_literals(e: Expr) -> bool {
+    if (e is IntExpr || e is FloatExpr) return true;
+    if (e is UnaryExpr) return (e.op == TokenKind.Minus || e.op == TokenKind.Tilde) && only_literals(e.operand);
+    if (e is BinaryExpr) {
+        op := e.op;
+        arith := op == TokenKind.Plus || op == TokenKind.Minus || op == TokenKind.Star || op == TokenKind.Slash
+            || op == TokenKind.Percent || op == TokenKind.Shl || op == TokenKind.Shr || op == TokenKind.Amp || op == TokenKind.Bar
+            || op == TokenKind.Caret;
+        return arith && only_literals(e.left) && only_literals(e.right);
+    }
+    return false;
+}
+
+static def is_floating(t: Type) -> bool { return t.kind == TypeKind.Float || t.kind == TypeKind.F32; }
 
 // Types between which one could believe in an implicit conversion (§4.6).
 static def is_scalar(t: Type) -> bool { return is_number(t) || t.kind == TypeKind.Char; }
@@ -513,6 +562,13 @@ static def object_view(t: Type) -> bool {
     return false;
 }
 
+// A T[n] whose cells fit in the cells of the array `expected` (§4.10).
+static def fixed_cells_fit(expected: Type, received: Type) -> bool {
+    ee := expected.elem;
+    re := received.elem;
+    return ee != null && re != null && same_shape(ee, re);
+}
+
 // Does a value of type `received` have exactly the shape of an `expected`? A Mage is a Joueur; a Mage?
 // is a Joueur?; a Mage! is a Joueur!.
 static def same_shape(expected: Type, received: Type) -> bool {
@@ -524,6 +580,11 @@ static def same_shape(expected: Type, received: Type) -> bool {
     cr := received.cls;
     // a view of an object is never an object that can change; the reverse is allowed (§4.9)
     if (ce != null && cr != null) return is_subclass(cr, ce);
+    if (expected.kind == TypeKind.Fixed && received.kind == TypeKind.Fixed) {    // a value: copied, cell by cell (§4.10)
+        ef := expected.elem;
+        rf := received.elem;
+        return ef != null && rf != null && expected.count == received.count && same_shape(ef, rf);
+    }
     if (expected.kind == TypeKind.Tuple && received.kind == TypeKind.Tuple) {    // a value: copied, field by field
         if (expected.names != received.names) return false;
         for (k, f in expected.params) {
@@ -608,7 +669,7 @@ static def literal_target(t: Type) -> Type? {
     if (t.kind == TypeKind.Option) {
         if (e := t.elem) c = e;
     }
-    if (c.kind == TypeKind.Tuple) return c;
+    if (c.kind == TypeKind.Tuple || c.kind == TypeKind.Fixed) return c;        // t == (1, 2), a == [1, 2] (§4.10)
     return null;
 }
 
@@ -623,13 +684,13 @@ static def array_or_dict(t: Type) -> Type? {
 }
 
 static def is_container(t: Type) -> bool {
-    return t.kind == TypeKind.Array || t.kind == TypeKind.Dict || t.kind == TypeKind.Tuple;
+    return t.kind == TypeKind.Array || t.kind == TypeKind.Dict || t.kind == TypeKind.Tuple || t.kind == TypeKind.Fixed;
 }
 
 // The literal 0.0 or math.INF (and their opposites): exact values, often compared on purpose (§7.3).
 static def exact_float(e: Expr) -> bool {
     if (c := e.constant) {
-        if (c.type.kind != TypeKind.Float) return false;
+        if (!is_floating(c.type)) return false;
         v := c.f;
         if (v == 0.0 && (e is FloatExpr || e is UnaryExpr)) return true;
         return v == 1.0 / 0.0 || v == -1.0 / 0.0;
@@ -682,14 +743,14 @@ static def is_comparison(op: TokenKind) -> bool {
 // The base types that are Hashable (and Printable) by decree (§9.8); float is not (NaN).
 static def key_type(t: Type) -> bool {
     return t.kind == TypeKind.Int || t.kind == TypeKind.Str || t.kind == TypeKind.Char || t.kind == TypeKind.Bool
-        || t.kind == TypeKind.Byte || t.kind == TypeKind.Enum;
+        || t.kind == TypeKind.Byte || t.kind == TypeKind.Enum || types.is_int32(t);
 }
 
 // Types a constant can have (§5.2): a base type, a str or an enumeration.
 static def constant_type(t: Type) -> bool {
     k := t.kind;
     return k == TypeKind.Int || k == TypeKind.Float || k == TypeKind.Bool || k == TypeKind.Char || k == TypeKind.Byte
-        || k == TypeKind.Str || k == TypeKind.Enum || k == TypeKind.Error;
+        || k == TypeKind.Str || k == TypeKind.Enum || k == TypeKind.Error || k == TypeKind.I32 || k == TypeKind.U32 || k == TypeKind.F32;
 }
 
 static def note_members(t: Type) -> str {
@@ -699,6 +760,7 @@ static def note_members(t: Type) -> str {
     if (t.kind == TypeKind.Builder) return NOTE_BUILDER_MEMBERS;
     if (t.kind == TypeKind.Int) return NOTE_INT_MEMBERS;
     if (t.kind == TypeKind.Float) return NOTE_FLOAT_MEMBERS;
+    if (t.kind == TypeKind.Fixed) return NOTE_FIXED_MEMBERS;
     return NOTE_MEMBERS;
 }
 
@@ -1157,28 +1219,33 @@ static def builtin_method_info(t: Type, m: Name, ty: Types) -> StrMethod? {
     return null;
 }
 
-// int(x), float(x), str(x), char(x), byte(x) (§4.6): the kinds each accepts.
+// int(x), float(x), str(x), char(x), byte(x), i32(x), u32(x), f32(x) (§4.6): the kinds each accepts.
 static def conversion_accepts(to: str, k: TypeKind) -> bool {
+    sized := k == TypeKind.I32 || k == TypeKind.U32 || k == TypeKind.F32;
     if (to == "int")
-        return k == TypeKind.Int || k == TypeKind.Float || k == TypeKind.Char || k == TypeKind.Byte || k == TypeKind.Enum;
-    if (to == "float") return k == TypeKind.Int || k == TypeKind.Float;
+        return k == TypeKind.Int || k == TypeKind.Float || k == TypeKind.Char || k == TypeKind.Byte || k == TypeKind.Enum || sized;
+    if (to == "float" || to == "f32") return k == TypeKind.Int || k == TypeKind.Float || sized;
+    if (to == "i32" || to == "u32") return k == TypeKind.Int || k == TypeKind.Float || k == TypeKind.Byte || sized;
     if (to == "str")
         return k == TypeKind.Int || k == TypeKind.Float || k == TypeKind.Bool || k == TypeKind.Char || k == TypeKind.Byte
-            || k == TypeKind.Str || k == TypeKind.Enum || k == TypeKind.Builder;
+            || k == TypeKind.Str || k == TypeKind.Enum || k == TypeKind.Builder || sized;
     if (to == "char") return k == TypeKind.Int || k == TypeKind.Char || k == TypeKind.Byte;
-    return k == TypeKind.Int || k == TypeKind.Byte || k == TypeKind.Char;
+    return k == TypeKind.Int || k == TypeKind.Byte || k == TypeKind.Char || k == TypeKind.I32 || k == TypeKind.U32;
 }
 
 static def conversion_list(to: str) -> str {
-    if (to == "int") return "a float, a char, a byte or an enumeration value";
-    if (to == "float") return "an int";
-    if (to == "str") return "an int, a float, a bool, a char, a byte, an enumeration value, a StrBuilder, a Printable object, or an array, dictionary or tuple of them";
+    if (to == "int") return "a float, a char, a byte, an i32, a u32, an f32 or an enumeration value";
+    if (to == "float") return "an int, an i32, a u32 or an f32";
+    if (to == "f32") return "an int, a float, an i32 or a u32";
+    if (to == "i32" || to == "u32") return "an int, a float, a byte, an i32, a u32 or an f32";
+    if (to == "str") return "an int, a float, a bool, a char, a byte, an i32, a u32, an f32, an enumeration value, a StrBuilder, a Printable object, or an array, dictionary or tuple of them";
     if (to == "char") return "an int or a byte";
-    return "an int or a char";
+    return "an int, a char, an i32 or a u32";
 }
 
 static def is_conversion_name(n: str) -> bool {
-    return n == "int" || n == "float" || n == "bool" || n == "str" || n == "char" || n == "byte";
+    return n == "int" || n == "float" || n == "bool" || n == "str" || n == "char" || n == "byte" || n == "i32" || n == "u32"
+        || n == "f32";
 }
 
 // ======================================================================
@@ -1242,6 +1309,8 @@ class Shared {
     obligations: Obligation[] = [];    // the "r is …" series to check against them
     thread_starts: ThreadStart[] = []; // the functions run by thread.start, checked for globals (§13.5)
     view_calls: ViewCall[] = [];       // views that call a method without "readonly self" (§9.4)
+    // Fixed arrays given to a readonly T[] parameter, for keeps.analyze (§4.10).
+    fixed_args: (arg: Expr, fn: FunctionInfo, index: int)[] = [];
 }
 
 // The views that call a method without "readonly self" (§9.4), once every body is checked: the
@@ -1819,7 +1888,24 @@ class Sema {
     def resolve_type(self, ts: TypeSyntax?, in_extern: bool) -> Type {
         ty := self.ty;
         if (ts == null) return ty.error;       // already reported by the parser
-        if (ts is NamedType) return self.named_type(ts, in_extern);
+        if (ts is NamedType) {
+            // Vec3[N], N a constant: a fixed array, read as type arguments by the parser (§4.10)
+            if (ts.args.len == 1) {
+                if (x := ts.args[0]) {
+                    if (count := self.count_constant(x)) {
+                        base := NamedType(ts.segments, ts.keyword);
+                        base.start = ts.start;
+                        base.end = x.start - 1;
+                        return self.fixed_type(self.named_type(base, in_extern), count, ts.start, ts.end, in_extern);
+                    }
+                }
+            }
+            return self.named_type(ts, in_extern);
+        }
+        if (ts is ArrayType && ts.count != null) {
+            elem := self.resolve_type(ts.elem, false);
+            if (c := ts.count) return self.fixed_type(elem, c, ts.start, ts.end, in_extern);
+        }
         if (ts is ArrayType) {
             if (in_extern) {
                 self.err(ts.start, ts.end, null, "an array cannot be passed to a C function (§14)");
@@ -1915,9 +2001,15 @@ class Sema {
             return ty.function(params, ret);
         }
         if (ts is TupleType) {
-            if (in_extern) {
-                self.err(ts.start, ts.end, null, "a tuple cannot be passed to a C function (§14)");
-                return ty.error;
+            if (in_extern) {      // a C struct, passed by value (§14): its fields are types of mfox
+                for (k, f in ts.types) {
+                    if (f is NamedType && f.keyword == TokenKind.TCstr) {
+                        self.err(f.start, f.end, "a text in a C struct: declare the field ptr",
+                                 "the field '" + ts.names[k].text + "' is a cstr: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (§14)");
+                        return ty.error;
+                    }
+                }
+                return self.c_tuple(self.resolve_type(ts, false), ts.start, ts.end);
             }
             names: str[] = [];
             fields: Type[] = [];
@@ -1949,7 +2041,9 @@ class Sema {
                 fields.push(f);
             }
             if (bad || names.len < 2) return ty.error;
-            return ty.tuple(names, fields);
+            r := ty.tuple(names, fields);
+            if (!self.fits_in_place(r, ts.start, ts.end)) return ty.error;
+            return r;
         }
         if (ts is DictType) {
             if (in_extern) {
@@ -2010,8 +2104,12 @@ class Sema {
                 return ty.str_t;
             }
             if (k == TokenKind.TPtr) return ty.raw(k);      // also outside extern (§14)
+            // i32, u32, f32: types of mfox (§4.1); in an extern, the C types, converted at the call (§14)
+            if (!in_extern && k == TokenKind.TI32) return ty.i32_t;
+            if (!in_extern && k == TokenKind.TU32) return ty.u32_t;
+            if (!in_extern && k == TokenKind.TF32) return ty.f32_t;
             if (!in_extern) {
-                self.err(t.start, t.end, "elsewhere, use int or float",
+                self.err(t.start, t.end, "elsewhere, use int, float, i32, u32 or f32",
                          "raw types (" + token_text(k) + "…) are only written in an extern declaration (§14)");
                 return ty.error;
             }
@@ -2076,6 +2174,9 @@ class Sema {
                 }
                 if (s.kind == SymbolKind.Alias) {
                     if (in_extern) {
+                        at := self.resolve_alias(s);
+                        if (at.kind == TypeKind.Tuple) return self.c_tuple(at, t.start, t.end);      // a C struct (§14)
+                        if (at.kind == TypeKind.Error) return at;
                         self.err(t.start, t.end, "write the raw type itself", "a type alias is not used in an extern declaration (§14)");
                         return ty.error;
                     }
@@ -2102,6 +2203,135 @@ class Sema {
             self.err(t.start, t.end, null, "unknown type '" + name + "'");
         }
         return ty.error;
+    }
+
+    // N or m.N written as the type argument of Vec3[N]: the expression of the count of a fixed array
+    // when it names a constant (§4.10); otherwise null.
+    def count_constant(self, x: TypeSyntax) -> Expr? {
+        if (!(x is NamedType) || x.args.len > 0 || x.keyword != TokenKind.Ident) return null;
+        if (x.segments.len == 1) {
+            s := self.lookup(x.segments[0]);
+            if (s == null || s.kind != SymbolKind.Const) return null;
+            return NameExpr(x.segments[0]);
+        }
+        if (x.segments.len != 2) return null;
+        m := self.lookup_global(x.segments[0]);
+        if (m == null || m.kind != SymbolKind.Module) return null;
+        if (mm := m.module) {
+            k := mm.by_name.get(x.segments[1].text);
+            if (k == null || k.kind != SymbolKind.Const) return null;
+            o := NameExpr(x.segments[0]);
+            o.start = x.start;
+            o.end = x.segments[0].offset + x.segments[0].text.len;
+            return MemberExpr(o, x.segments[1]);
+        }
+        return null;
+    }
+
+    // T[n] (§4.10): n is a literal or an int constant, at least 1; the whole value takes at most 4 KiB.
+    def fixed_type(self, elem: Type, c: Expr, start: int, end: int, in_extern: bool) -> Type {
+        ty := self.ty;
+        if (elem.kind == TypeKind.Error) return ty.error;
+        if (in_extern) {
+            self.err(start, end, "in C, an array parameter is a pointer: a T[n] goes to C as the field of a tuple",
+                     "a fixed array cannot be passed to a C function (§14)");
+            return ty.error;
+        }
+        if (elem.kind == TypeKind.NullType) {
+            self.err(start, end, null, "an array cannot hold Null values");
+            return ty.error;
+        }
+        n := 0;
+        if (c is IntExpr) {
+            n = c.value;
+        } else {
+            s: Symbol? = null;
+            what := "";
+            if (c is NameExpr) {
+                s = self.lookup(c.name);
+                what = q(c.name);
+            } else if (c is MemberExpr) {
+                o := c.object;
+                if (o is NameExpr) {
+                    if (m := self.lookup_global(o.name)) {
+                        if (mm := m.module) s = self.module_member(mm, c.name, start, end);
+                    }
+                    what = "'" + o.name.text + "." + c.name.text + "'";
+                }
+            }
+            if (s == null) {
+                self.err(c.start, c.end, null, "unknown name " + what);
+                return ty.error;
+            }
+            if (s.kind != SymbolKind.Const) {
+                self.err(c.start, c.end, "use a " + ty.array(elem).name + " for a length known when the program runs",
+                         "the length of a fixed array is a constant: " + what + " is a variable");
+                return ty.error;
+            }
+            if (s.decl != null) self.resolve_const(s);
+            k := s.constant;
+            if (k == null || s.get_type(ty).kind == TypeKind.Error) return ty.error;
+            if (k.type.kind != TypeKind.Int) {
+                self.err(c.start, c.end, null, "the length of a fixed array is an int: " + what + " is a " + k.type.name);
+                return ty.error;
+            }
+            n = k.i;
+        }
+        if (n < 1) {
+            self.err(start, end, null, "a fixed array has at least one cell");
+            return ty.error;
+        }
+        if (n > FIXED_LIMIT || types.ll_size(elem) * n > FIXED_LIMIT) {
+            shown := elem.name + "[" + str(n) + "]";
+            self.err(start, end, null, "a " + shown + " takes " + str(types.ll_size(elem) * n) + " bytes, more than 4 KiB: use a "
+                     + ty.array(elem).name);
+            return ty.error;
+        }
+        return ty.fixed(elem, n);
+    }
+
+    // A tuple passed to C by value (§14): its fields are C values, and the platform knows how to
+    // pass it. t, or the error type after a message.
+    def c_tuple(self, t: Type, start: int, end: int) -> Type {
+        if (t.kind == TypeKind.Error) return t;
+        if (mfox_c_abi_sysv() == 0) {
+            self.err(start, end, null, "passing a tuple to C is only supported on x86-64 Linux for now (§14)");
+            return self.ty.error;
+        }
+        if (!self.c_fields(t, "", start, end)) return self.ty.error;
+        return t;
+    }
+
+    // The fields of a tuple passed to C: numbers, ptr, tuples and fixed arrays of them (§14).
+    def c_fields(self, t: Type, path: str, start: int, end: int) -> bool {
+        ok := true;
+        for (k, f in t.params) {
+            name := path + t.names[k];
+            x := f;
+            while (x.kind == TypeKind.Fixed) x = x.elem ?? x;
+            if (x.kind == TypeKind.Tuple) {
+                if (!self.c_fields(x, name + ".", start, end)) ok = false;
+                continue;
+            }
+            k2 := x.kind;
+            if (k2 == TypeKind.I32 || k2 == TypeKind.U32 || k2 == TypeKind.F32 || k2 == TypeKind.Byte || k2 == TypeKind.Bool
+                || k2 == TypeKind.Char || k2 == TypeKind.Int || k2 == TypeKind.Float || is_ptr(x)) continue;
+            note: str? = null;
+            if (k2 == TypeKind.Str) note = "a text in a C struct: declare the field ptr";
+            else if (k2 == TypeKind.Enum) note = "use i32, and pass int(value)";
+            self.err(start, end, note, "the field '" + name + "' is a " + f.name
+                     + ": a tuple passed to C holds numbers, ptr, tuples and fixed arrays (§14)");
+            ok = false;
+        }
+        return ok;
+    }
+
+    // A tuple that holds a fixed array takes at most 4 KiB, measured whole (§4.10).
+    def fits_in_place(self, t: Type, start: int, end: int) -> bool {
+        if (!holds_fixed(t) || types.ll_size(t) <= FIXED_LIMIT) return true;
+        self.err(start, end, "it is copied whole, like a fixed array: keep the large arrays in a T[]",
+                 "the tuple " + t.name + " takes " + str(types.ll_size(t)) + " bytes, more than 4 KiB (§4.10)");
+        return false;
     }
 
     // T, a type parameter in scope (§4.5).
@@ -2228,7 +2458,11 @@ class Sema {
             return;
         }
         n: str? = null;
-        if (is_scalar(expected) && is_scalar(received)) {
+        if (expected.kind == TypeKind.Fixed && received.kind == TypeKind.Array && received.elem == expected.elem) {
+            n = "declare it with its type: 'v: " + expected.name + " = …' (§4.10)";
+        } else if (expected.kind == TypeKind.Array && received.kind == TypeKind.Fixed && fixed_cells_fit(expected, received)) {
+            n = "make an array of it: '" + self.src.text[e.start..e.end] + ".to_array()' (§4.10)";
+        } else if (is_scalar(expected) && is_scalar(received)) {
             n = "no implicit conversion: write " + expected.name + "(…) (§4.6)";
         } else if (expected.kind == TypeKind.Str && is_scalar(received)) {
             n = "no implicit conversion: write str(…) (§4.6)";
@@ -2284,17 +2518,119 @@ class Sema {
         return self.ty.byte_t;
     }
 
+    // A literal of a fixed-size type t, taken from the context (§4.1): 7 as a byte, an i32 or a u32,
+    // -7 as an i32, 1.5 or -1.5 as an f32. Out of range: an error here rather than at run time. null
+    // if e is not such a literal (it is then checked as usual).
+    def sized_literal(self, e: Expr, t: Type) -> Type? {
+        if (t.kind == TypeKind.Byte) {
+            if (e is IntExpr) return self.byte_literal(e);
+            return null;
+        }
+        negative := false;
+        x := e;
+        if (e is UnaryExpr && e.op == TokenKind.Minus) {
+            negative = true;
+            x = e.operand;
+        }
+        r: Type? = null;
+        if (x is IntExpr && types.is_int32(t)) {
+            v := x.value;
+            fits := false;
+            if (t.kind == TypeKind.I32) fits = !beyond(v, types.I32_MAX) || (negative && v == types.I32_MAX + 1);
+            else fits = !beyond(v, types.U32_MAX) && (!negative || v == 0);
+            if (!fits) {
+                text := unsigned_text(v);
+                if (negative) text = "-" + text;
+                note := "an i32 goes from -2147483648 to 2147483647";
+                if (t.kind == TypeKind.U32) note = "a u32 goes from 0 to 4294967295";
+                self.err(e.start, e.end, note, text + " does not fit in a " + t.name);
+                r = self.ty.error;
+            } else {
+                r = t;
+            }
+        } else if (x is FloatExpr && t.kind == TypeKind.F32) {
+            v := x.value;
+            if (types.f32_round(v) != v && types.f32_round(v) * 0.0 != 0.0 && v * 0.0 == 0.0) {      // finite, rounded to an infinity
+                text := self.src.text[e.start..e.end];
+                self.err(e.start, e.end, "an f32 goes up to about 3.4e38", text + " does not fit in an f32");
+                r = self.ty.error;
+            } else {
+                r = t;
+            }
+        }
+        if (r == null) return null;
+        x.value_type = r;
+        e.value_type = r;
+        return r;
+    }
+
+    // An expression made only of number literals and of the operators + - * / % << >> & | ^, unary
+    // - and ~ (and parentheses), without any name, used where a fixed-size type t is expected:
+    // a: f32 = 1.0 / 3.0, x: i32 = 1 << 30, b: byte = 255 - 1 (§4.1). It takes the type t, as in Go:
+    // each part is typed t, and the whole is computed at compile time in t (an overflow is a compile
+    // error). No value is converted. null if e is not such an expression (or is a literal alone).
+    def literal_expression(self, e: Expr, t: Type) -> Type? {
+        if (!(e is BinaryExpr || e is UnaryExpr) || !only_literals(e)) return null;
+        if (e is UnaryExpr && (e.operand is IntExpr || e.operand is FloatExpr)) return null;     // -5: a literal alone
+        r := self.typed_literals(e, t);
+        if (r.kind == TypeKind.Error) return r;
+        self.culprit = null;
+        if (self.fold(e) < 0) {
+            e.value_type = self.ty.error;
+            return self.ty.error;
+        }
+        if (c := e.constant) {
+            // an f32 that becomes an infinity (or NaN): out of range, like the literal 1e39
+            if (r.kind == TypeKind.F32 && c.f * 0.0 != 0.0) {
+                self.err(e.start, e.end, "an f32 goes up to about 3.4e38", self.src.text[e.start..e.end] + " does not fit in an f32");
+                e.value_type = self.ty.error;
+                return self.ty.error;
+            }
+        }
+        return r;
+    }
+
+    def typed_literals(self, e: Expr, t: Type) -> Type {
+        r := self.ty.error;
+        if (e is IntExpr || e is FloatExpr) {
+            r = self.sized_literal(e, t) ?? self.value(e);       // 2.5 for an i32: its own type, refused below
+        } else if (e is UnaryExpr) {
+            x := e.operand;
+            xt := self.ty.error;
+            done := false;
+            if (e.op == TokenKind.Minus && (x is IntExpr || x is FloatExpr)) {        // -5 as an i32
+                if (lit := self.sized_literal(e, t)) {
+                    xt = lit;
+                    done = true;
+                }
+            }
+            if (!done) {
+                xt = self.typed_literals(x, t);
+                if (xt.kind != TypeKind.Error) xt = self.unary_on(e, xt);
+            }
+            r = xt;
+        } else if (e is BinaryExpr) {
+            g := self.typed_literals(e.left, t);
+            d := self.typed_literals(e.right, t);
+            r = self.operation(e.op, e.op_offset, g, d);
+        }
+        e.value_type = r;
+        return r;
+    }
+
     // [a, b, c]: the type comes from the context if it is known (x: int[] = []), otherwise from the first cell.
     def array_literal(self, e: ArrayExpr, expected: Type?) -> Type {
         if (expected?.kind == TypeKind.Error) {       // the written type is already wrong
             for (elem in e.elems) self.expr(elem);
             return self.ty.error;
         }
-        if (expected != null && expected.kind == TypeKind.Array) {
+        if (expected != null && (expected.kind == TypeKind.Array || expected.kind == TypeKind.Fixed)) {
             ee := expected.elem;
             for (x in e.elems) {
                 if (ee != null) self.check_compatible(ee, self.expected_value(x, ee), x, "array cell");
             }
+            if (expected.kind == TypeKind.Fixed && e.elems.len != expected.count)        // a fixed array: all its cells (§4.10)
+                self.err(e.start, e.end, null, "expected " + str(expected.count) + " values, found " + str(e.elems.len));
             return expected;
         }
         if (e.elems.len == 0) {
@@ -2468,7 +2804,9 @@ class Sema {
             return ty.error;
         }
         if (bad) return ty.error;
-        return ty.tuple(names, fields);
+        r := ty.tuple(names, fields);
+        if (!self.fits_in_place(r, e.start, e.end)) return ty.error;
+        return r;
     }
 
     // A value whose expected type is known: it is used to type [] and byte literals.
@@ -2490,7 +2828,10 @@ class Sema {
             e.value_type = t;
             return t;
         }
-        if (e is IntExpr && expected.kind == TypeKind.Byte) return self.byte_literal(e);
+        if (is_sized(expected)) {
+            if (r := self.sized_literal(e, expected)) return r;
+            if (r := self.literal_expression(e, expected)) return r;
+        }
         if (e is BinaryExpr && (e.op == TokenKind.Star || e.op == TokenKind.Plus) && e.left is ArrayExpr) {      // [null] * 64, [] + t
             t := self.binary(e.op, e.op_offset, e.left, e.right, expected);
             e.value_type = t;
@@ -2571,6 +2912,7 @@ class Sema {
             numbers := (g.kind == TypeKind.Int || g.kind == TypeKind.Float) && (d.kind == TypeKind.Int || d.kind == TypeKind.Float);
             note := "convert one of the two, for example with int(…)";
             if (numbers) note = "write float(n) or int(x) to convert";
+            else if (is_floating(g) && is_floating(d)) note = "convert one of the two, for example with float(…)";
             self.err(op_offset, end, note, "'" + o + "' between a " + g.name + " and a " + d.name + ": no implicit conversion (§4.6)");
             return result_if_error;
         }
@@ -2607,9 +2949,9 @@ class Sema {
             culprit := g;
             if (is_number(g)) culprit = d;
             if (op == TokenKind.Plus) {
-                self.err(op_offset, end, null, "'+' applies to numbers (int, float, byte) or to two str, not to a " + culprit.name);
+                self.err(op_offset, end, null, "'+' applies to numbers (int, float, byte, i32, u32, f32) or to two str, not to a " + culprit.name);
             } else {
-                self.err(op_offset, end, null, "'" + o + "' applies to numbers (int, float, byte), not to a " + culprit.name);
+                self.err(op_offset, end, null, "'" + o + "' applies to numbers (int, float, byte, i32, u32, f32), not to a " + culprit.name);
             }
             return self.ty.error;
         }
@@ -2669,10 +3011,10 @@ class Sema {
             return self.ty.bool_t;
         }
         // & | ^ << >>
-        if (g == d && (g.kind == TypeKind.Int || g.kind == TypeKind.Byte)) return g;
+        if (g == d && types.is_integer(g)) return g;
         culprit := g;
-        if (g.kind == TypeKind.Int || g.kind == TypeKind.Byte) culprit = d;
-        self.err(op_offset, end, null, "'" + o + "' applies to two ints or two bytes, not to a " + culprit.name);
+        if (types.is_integer(g)) culprit = d;
+        self.err(op_offset, end, null, "'" + o + "' applies to two integers of the same type (int, byte, i32, u32), not to a " + culprit.name);
         return self.ty.error;
     }
 
@@ -3034,6 +3376,8 @@ class Sema {
     // `expected`: type expected for the result, which types [x] in [x] * n (null: none).
     def binary(self, op: TokenKind, op_offset: int, eg: Expr, ed: Expr, expected: Type?) -> Type {
         g := self.ty.error;
+        if (op == TokenKind.Star && eg is ArrayExpr && expected != null && expected.kind == TypeKind.Fixed)
+            return self.fixed_repeat(eg, ed, expected);
         if ((op == TokenKind.Star || op == TokenKind.Plus) && eg is ArrayExpr && expected != null && expected.kind == TypeKind.Array) {
             g = self.expected_value(eg, expected);
         } else if (op == TokenKind.Plus && eg is ArrayExpr && eg.elems.len == 0) {
@@ -3061,8 +3405,8 @@ class Sema {
             d = self.value(ed);
             self.state.bases = saved.bases;
             self.state.narrowed = saved.narrowed;
-        } else if (g.kind == TypeKind.Byte || is_option_of(g, TypeKind.Byte) || (op == TokenKind.Plus && g.kind == TypeKind.Array)) {
-            d = self.expected_value(ed, g);      // t + [] or t + [x]: typed by t
+        } else if (is_sized(g) || (g.kind == TypeKind.Option && is_sized(g.elem ?? g)) || (op == TokenKind.Plus && g.kind == TypeKind.Array)) {
+            d = self.expected_value(ed, g);      // b + 1, x * 2.0 for an f32; t + [] or t + [x]: typed by t
         } else if ((op == TokenKind.EqEq || op == TokenKind.NotEq) && is_container_literal(ed) && literal_target(g) != null) {
             gc := literal_target(g) ?? g;
             d = self.expected_value(ed, gc);     // t == [], t == [1, null]: typed by t
@@ -3072,11 +3416,17 @@ class Sema {
         // x == null: x is read again as a T?, even if it is narrowed (§7.3)
         if ((op == TokenKind.EqEq || op == TokenKind.NotEq) && ed is NullExpr) g = self.widen(eg, TypeKind.Option);
         if ((op == TokenKind.EqEq || op == TokenKind.NotEq) && eg is NullExpr) d = self.widen(ed, TypeKind.Option);
-        if ((d.kind == TypeKind.Byte || is_option_of(d, TypeKind.Byte)) && eg is IntExpr && g.kind == TypeKind.Int) g = self.byte_literal(eg);
+        // 1 + b, 2.0 * x: the literal on the left takes the fixed-size type of the right
+        dt := d;
+        if (d.kind == TypeKind.Option) dt = d.elem ?? d;
+        if (is_sized(dt) && (g.kind == TypeKind.Int || g.kind == TypeKind.Float)) {
+            if (r := self.sized_literal(eg, dt)) g = r;
+            else if (r := self.literal_expression(eg, dt)) g = r;
+        }
         r := self.operation(op, op_offset, g, d);
         self.check_repetition(op, r, eg, eg.start, ed.end);
         // == between two floats: a trap of binary rounding; with --strict only (§7.3)
-        if (diag.strict && (op == TokenKind.EqEq || op == TokenKind.NotEq) && g.kind == TypeKind.Float && d.kind == TypeKind.Float
+        if (diag.strict && (op == TokenKind.EqEq || op == TokenKind.NotEq) && is_floating(g) && g == d
             && !self.module.in_library && !exact_float(eg) && !exact_float(ed)) {
             note := "math.is_close(a, b) compares with a tolerance; 0.0 and math.INF are compared exactly (§7.3)";
             a := name_expr(eg);
@@ -3089,6 +3439,42 @@ class Sema {
             self.warn(op_offset, op_offset + 2, note, message);
         }
         return r;
+    }
+
+    // [x] * N for a fixed array (§4.10): N is a constant, and the cells fill it exactly.
+    def fixed_repeat(self, eg: ArrayExpr, ed: Expr, expected: Type) -> Type {
+        elem := expected.elem;
+        if (elem == null) return self.ty.error;
+        for (x in eg.elems) self.check_compatible(elem, self.expected_value(x, elem), x, "array cell");
+        t := self.value(ed);
+        if (t.kind == TypeKind.Error) return expected;
+        if (t.kind != TypeKind.Int) {
+            self.err(ed.start, ed.end, null, "the count of a repetition is an int, not a " + t.name);
+            return expected;
+        }
+        if (self.fold(ed) < 0) return expected;
+        c := ed.constant;
+        if (c == null) {
+            self.err(ed.start, ed.end, "use a " + self.ty.array(elem).name + " for a length known when the program runs",
+                     "the count of a fixed array is a constant: '" + self.src.text[ed.start..ed.end] + "' is a variable");
+            return expected;
+        }
+        if (c.i < 0 || c.i * eg.elems.len != expected.count) {
+            found := "";
+            if (c.i < 0) found = str(c.i) + " times";
+            else found = str(c.i * eg.elems.len);
+            self.err(eg.start, ed.end, null, "expected " + str(expected.count) + " values, found " + found);
+        }
+        x := elem;          // the same reference in each cell, as for a T[] (§7.2)
+        if (x.kind == TypeKind.Option) x = x.elem ?? x;
+        if (!only_null(eg) && (x.kind == TypeKind.Class || x.kind == TypeKind.Array || x.kind == TypeKind.Dict)) {
+            what := "dictionary";
+            if (x.kind == TypeKind.Class) what = "object";
+            else if (x.kind == TypeKind.Array) what = "array";
+            self.warn(eg.start, ed.end, "for distinct cells, assign each cell in a loop (§4.10)",
+                      "all the cells hold the same " + what + ": repeating copies the reference, not the " + what);
+        }
+        return expected;
     }
 
     // int(x), float(x), str(x), char(x), byte(x) (§4.6). bool(x) does not exist.
@@ -3116,6 +3502,9 @@ class Sema {
         else if (n == "float") target = self.ty.float_t;
         else if (n == "str") target = self.ty.str_t;
         else if (n == "char") target = self.ty.char_t;
+        else if (n == "i32") target = self.ty.i32_t;
+        else if (n == "u32") target = self.ty.u32_t;
+        else if (n == "f32") target = self.ty.f32_t;
         if (t.kind == TypeKind.Error) return target;
         if (n == "str" && t.kind == TypeKind.Param) {
             if (!self.printable(t))
@@ -3144,6 +3533,18 @@ class Sema {
             self.err(x.start, x.end, "a byte goes from 0 to 255", unsigned_text(x.value) + " does not fit in a byte");
             return self.ty.error;
         }
+        if ((types.is_int32(target) && (x is IntExpr || x is UnaryExpr)) || (target.kind == TypeKind.F32 && (x is FloatExpr || x is UnaryExpr))) {
+            // i32(3000000000), u32(-1), f32(1e39): an out-of-range literal, seen at compile time
+            inner := x;
+            if (x is UnaryExpr) inner = x.operand;
+            inner_type := inner.value_type;
+            probe := self.sized_literal(x, target);
+            if (probe != null) {
+                x.value_type = t;          // still converted at run time, from its own type
+                inner.value_type = inner_type;
+                if (probe.kind == TypeKind.Error) return self.ty.error;
+            }
+        }
         if (x is IntExpr && n == "char" && (beyond(x.value, 0x10FFFF) || (x.value >= 0xD800 && x.value <= 0xDFFF))) {
             self.err(x.start, x.end, "a char goes from 0 to 0x10FFFF, without 0xD800 to 0xDFFF",
                      unsigned_text(x.value) + " is not a Unicode character");
@@ -3154,6 +3555,12 @@ class Sema {
 
     // Argument of an extern function: automatic conversions at the boundary (§14).
     def extern_argument(self, arg: Expr, p: Type, ctx: str) {
+        if (p.kind == TypeKind.Tuple) {
+            // a tuple passed to C (§14): a literal takes the field types, as for a mfox function
+            at := self.expected_value(arg, p);
+            if (at.kind != TypeKind.Error) self.check_compatible(p, at, arg, ctx);
+            return;
+        }
         t := self.value(arg);
         if (t.kind == TypeKind.Error) return;
         if (types.option_is_pointer(p)) {
@@ -3163,10 +3570,23 @@ class Sema {
             if (t.kind == TypeKind.Option && e?.kind == TypeKind.Str) self.report_unchecked(arg, t);
             else if (t.kind != TypeKind.Str)
                 self.err(arg.start, arg.end, null, ctx + ": expected a string (cstr), but this value has type " + t.name);
-        } else if (p.kind == TypeKind.Raw && types.raw_int_bits(p.raw) != 0) {
-            if (t.kind != TypeKind.Char && t.kind != TypeKind.Byte) self.check_compatible(self.ty.int_t, t, arg, ctx);
-        } else if (p.kind == TypeKind.Raw && types.raw_float(p.raw)) {
-            self.check_compatible(self.ty.float_t, t, arg, ctx);
+        } else if (p.kind == TypeKind.Raw && (types.raw_int_bits(p.raw) != 0 || types.raw_float(p.raw))) {
+            // the C type itself (i32, u32, f32), or an int or a float, converted at the call (§14)
+            own := self.ty.error;
+            if (p.raw == TokenKind.TI32) own = self.ty.i32_t;
+            else if (p.raw == TokenKind.TU32) own = self.ty.u32_t;
+            else if (p.raw == TokenKind.TF32) own = self.ty.f32_t;
+            wide := self.ty.int_t;
+            if (types.raw_float(p.raw)) wide = self.ty.float_t;
+            if (t == own || t == wide || (wide == self.ty.int_t && (t.kind == TypeKind.Char || t.kind == TypeKind.Byte))) return;
+            if (unchecked(t)) {
+                self.check_compatible(wide, t, arg, ctx);
+            } else if (own.kind != TypeKind.Error && is_scalar(t)) {
+                self.err(arg.start, arg.end, "no implicit conversion: write " + own.name + "(…) (§4.6)",
+                         ctx + ": expected a " + own.name + " or a " + wide.name + ", but this value has type " + t.name);
+            } else {
+                self.check_compatible(wide, t, arg, ctx);
+            }
         } else {
             self.check_compatible(p, t, arg, ctx);
         }
@@ -3211,7 +3631,15 @@ class Sema {
                 } else if (types.prints_shown(fn)) {
                     self.shown_one(arg, fn.f.name.text, "io");      // any Printable, like w.print (§13.3)
                 } else {
-                    self.check_compatible(p, self.expected_value(arg, p), arg, "argument " + str(k + 1) + " of " + q(fn.f.name));
+                    t := self.expected_value(arg, p);
+                    if (p.is_readonly && p.kind == TypeKind.Array && t.kind == TypeKind.Fixed && fixed_cells_fit(p, t)) {
+                        // a fixed array given to a readonly T[]: its cells, for the call (§4.10)
+                        arg.value_type = t;
+                        add_wrap(arg, p);
+                        self.shared.fixed_args.push((arg: arg, fn: fn, index: k + offset_params));
+                    } else {
+                        self.check_compatible(p, t, arg, "argument " + str(k + 1) + " of " + q(fn.f.name));
+                    }
                 }
             } else if (fn.variadic) {
                 // Extra arguments of a variadic C function: base types or str (passed as cstr).
@@ -3222,6 +3650,10 @@ class Sema {
                     what := "object";
                     if (t.kind == TypeKind.Array) what = "array";
                     self.err(arg.start, arg.end, null, "a " + what + " cannot be passed to a C function (§14)");
+                } else if (t.kind == TypeKind.Tuple || t.kind == TypeKind.Fixed) {
+                    what := "a tuple";
+                    if (t.kind == TypeKind.Fixed) what = "a fixed array";
+                    self.err(arg.start, arg.end, "a tuple goes to C as a declared parameter, by value", what + " cannot be passed through '...' (§14)");
                 }
             } else {
                 self.expr(arg);
@@ -3813,7 +4245,7 @@ class Sema {
             if (e.args.len == 0) {        // t.sort(): the order of the cells, which must be Comparable (§4.5)
                 if (!self.comparable(elem)) {
                     note := "give the order: t.sort(def(a, b) => …)";
-                    if (elem.kind == TypeKind.Float) note = "NaN has no place in an order: t.sort(def(a, b) => a < b) (§9.8)";
+                    if (is_floating(elem)) note = "NaN has no place in an order: t.sort(def(a, b) => a < b) (§9.8)";
                     else if (elem.kind == TypeKind.Class) note = "implement Comparable, or give the order: t.sort(def(a, b) => …)";
                     else if (elem.kind == TypeKind.Param) note = "constrain it: [" + elem.name + ": Comparable] (§4.5)";
                     self.err(e.start, e.end, note, "t.sort() without a function sorts Comparable cells, not " + elem.name + " cells");
@@ -3887,6 +4319,40 @@ class Sema {
             self.check_compatible(elem, self.expected_value(x, elem), x, "argument of " + m);
         }
         return ret;
+    }
+
+    // The methods of a fixed array (§4.10): those of an array that keep its length; sort and reverse
+    // change its cells, in the place that holds it.
+    def fixed_method(self, e: CallExpr, t: Type, m: Name) -> Type {
+        ty := self.ty;
+        elem := t.elem;
+        if (elem == null) return ty.error;
+        o := receiver_of(e);
+        text := self.src.text[o.start..o.end];
+        if (m.text == "to_array") {
+            if (e.args.len != 0) {
+                self.err(e.start, e.end, null, "to_array() takes no argument");
+                self.skip_arguments(e);
+            }
+            return ty.array(elem);
+        }
+        if (m.text == "copy") {
+            self.err_name(m, "'b := " + text + "' copies it; for an array: '" + text + ".to_array()'",
+                          "a " + t.name + " has no 'copy': it is a value, copied by each assignment");
+            self.skip_arguments(e);
+            return ty.error;
+        }
+        if (m.text == "sort" || m.text == "reverse") {
+            self.fixed_place(o, "sorting it", e);
+            return self.array_method(e, ty.array(elem), m.text);
+        }
+        if (changes_array(m.text)) {
+            self.err_name(m, "for an array that grows: '" + text + ".to_array()'",
+                          "a " + t.name + " has a fixed length: it has no '" + m.text + "'");
+            self.skip_arguments(e);
+            return ty.error;
+        }
+        return self.array_method(e, ty.array(elem), m.text);
     }
 
     // array.generate(count, make) -> T[]: count cells, cell k being make(k) (§4.2).
@@ -4016,6 +4482,7 @@ class Sema {
             return self.ty.error;
         }
         if (t.kind == TypeKind.Array && is_array_method(m.text)) return self.array_method(e, t, m.text);
+        if (t.kind == TypeKind.Fixed && (is_array_method(m.text) || m.text == "to_array")) return self.fixed_method(e, t, m);
         if (t.kind == TypeKind.Tuple) {
             // r.f(…), where f is a field holding a function (§4.8, §8.2)
             k := tuple_index(t, m.text);
@@ -4222,7 +4689,7 @@ class Sema {
     // T); null if t is Printable.
     def unprintable_part(self, t: Type) -> Type? {
         k := t.kind;
-        if (k == TypeKind.Array) return self.unprintable_cell(t.elem);
+        if (k == TypeKind.Array || k == TypeKind.Fixed) return self.unprintable_cell(t.elem);
         if (k == TypeKind.Dict) return self.unprintable_cell(t.key) ?? self.unprintable_cell(t.elem);
         if (k == TypeKind.Tuple) {
             for (p in t.params) {
@@ -4357,19 +4824,19 @@ class Sema {
             return;
         }
         k := t.kind;
-        number := k == TypeKind.Int || k == TypeKind.Byte || k == TypeKind.Float;
-        if (part.precision >= 0 && k != TypeKind.Float) {
+        number := is_number(t);
+        if (part.precision >= 0 && !is_floating(t)) {
             note := "only a float has decimals (§7.7)";
             if (is_container(t)) note = "the format applies to the whole text: format each cell, {\", \".join(…)} (annex D, point 30)";
-            if (k == TypeKind.Int || k == TypeKind.Byte) note = "convert it first: {float(x):.2} (§7.7)";
+            if (types.is_integer(t)) note = "convert it first: {float(x):.2} (§7.7)";
             self.err(part.format_start, whole_end, note, "decimals in the format of a " + t.name);
             return;
         }
-        if (part.kind == int('e') && k != TypeKind.Float) {
+        if (part.kind == int('e') && !is_floating(t)) {
             self.err(part.format_start, whole_end, "only a float is written with an exponent (§7.7)", "'e' in the format of a " + t.name);
             return;
         }
-        if ((part.kind == int('x') || part.kind == int('X') || part.kind == int('b')) && k != TypeKind.Int && k != TypeKind.Byte) {
+        if ((part.kind == int('x') || part.kind == int('X') || part.kind == int('b')) && !types.is_integer(t)) {
             self.err(part.format_start, whole_end, "only an int is written in hexadecimal or binary (§7.7)",
                      "'" + str(char(part.kind)) + "' in the format of a " + t.name);
             return;
@@ -4872,6 +5339,15 @@ class Sema {
         }
         if (t.kind == TypeKind.Str) return self.ty.byte_t;
         if (t.kind == TypeKind.Array && tv != null) return tv;
+        if (t.kind == TypeKind.Fixed && tv != null) {
+            // a constant index out of bounds: refused here rather than at run time (§4.10)
+            if (ti.kind == TypeKind.Int && self.fold(i) < 0) return tv;
+            if (c := i.constant) {
+                if (c.type.kind == TypeKind.Int && (c.i < 0 || c.i >= t.count))
+                    self.err(i.start, i.end, null, "index " + str(c.i) + " out of bounds for a " + t.name + " (0 to " + str(t.count - 1) + ")");
+            }
+            return tv;
+        }
         if (unchecked(t)) {
             self.report_unchecked(e.object, t);
             return self.ty.error;
@@ -5035,8 +5511,8 @@ class Sema {
             self.no_tuple_field(m, t);
             return self.ty.error;
         }
-        if ((t.kind == TypeKind.Array || t.kind == TypeKind.Str || t.kind == TypeKind.Dict || t.kind == TypeKind.Builder)
-            && m.text == "len") return self.ty.int_t;
+        if ((t.kind == TypeKind.Array || t.kind == TypeKind.Str || t.kind == TypeKind.Dict || t.kind == TypeKind.Builder
+             || t.kind == TypeKind.Fixed) && m.text == "len") return self.ty.int_t;
         if (t.kind == TypeKind.Builder) {
             if (m.text == "build") {
                 self.err_name(m, "a StrBuilder is Printable: str(b) gives its text (§4.2)", "there is no method 'build': use str(b)");
@@ -5050,8 +5526,10 @@ class Sema {
             return self.ty.error;
         }
         sm := builtin_method_info(t, m, self.ty);
-        if (t.kind == TypeKind.Array && is_array_method(m.text)) {
+        if ((t.kind == TypeKind.Array || t.kind == TypeKind.Fixed) && is_array_method(m.text)) {
             self.err(e.start, e.end, "write '" + array_method_usage(m.text) + "'", m.text + " is a method: it must be called");
+        } else if (t.kind == TypeKind.Fixed && m.text == "to_array") {
+            self.err(e.start, e.end, "write 'a.to_array()'", "to_array is a method: it must be called");
         } else if (sm != null) {
             self.err(e.start, e.end, "write '" + sm.usage + "'", sm.name + " is a method: it must be called");
         } else if (!self.removed_slice(m, t)) {
@@ -5281,6 +5759,9 @@ class Sema {
             if (b := x) self.check_compatible(self.ty.int_t, self.value(b), b, "bound of the slice");
         }
         if (t.kind == TypeKind.Array || t.kind == TypeKind.Str || t.kind == TypeKind.Error) return t;
+        if (t.kind == TypeKind.Fixed) {         // the cells copied into an array (§4.10)
+            if (te := t.elem) return self.ty.array(te);
+        }
         if (unchecked(t)) {
             self.report_unchecked(o, t);
             return self.ty.error;
@@ -5353,6 +5834,14 @@ class Sema {
         return 1;
     }
 
+    // An f32: the float it holds, rounded (§4.1).
+    def set_f32(self, e: Expr, f: float) -> int {
+        c := Const(self.ty.f32_t);
+        c.f = types.f32_round(f);
+        e.constant = c;
+        return 1;
+    }
+
     def set_str(self, e: Expr, s: str) -> int {
         c := Const(self.ty.str_t);
         c.s = s;
@@ -5406,14 +5895,21 @@ class Sema {
             if (compare_result(op, c)) r = 1;
             return self.set_int(e, self.ty.bool_t, r);
         }
-        if (t.kind == TypeKind.Float) {
+        if (is_floating(t)) {
             a := gc.f;
             b := dc.f;
-            if (op == TokenKind.Plus) return self.set_float(e, a + b);
-            if (op == TokenKind.Minus) return self.set_float(e, a - b);
-            if (op == TokenKind.Star) return self.set_float(e, a * b);
-            if (op == TokenKind.Slash) return self.set_float(e, a / b);
-            if (op == TokenKind.Percent) return self.set_float(e, a % b);
+            // an f32: the operation on the floats, then rounded once, which is exact for + - * / (§4.1)
+            single := t.kind == TypeKind.F32;
+            x := 0.0;
+            done := true;
+            if (op == TokenKind.Plus) x = a + b;
+            else if (op == TokenKind.Minus) x = a - b;
+            else if (op == TokenKind.Star) x = a * b;
+            else if (op == TokenKind.Slash) x = a / b;
+            else if (op == TokenKind.Percent) x = a % b;
+            else done = false;
+            if (done && single) return self.set_f32(e, x);
+            if (done) return self.set_float(e, x);
             // NaN: only != is true
             v := false;
             if (op == TokenKind.EqEq) v = a == b;
@@ -5436,6 +5932,7 @@ class Sema {
             if (compare_result(op, c)) r = 1;
             return self.set_int(e, self.ty.bool_t, r);
         }
+        if (types.is_int32(t)) return self.fold_int32(e, t, a, b);
         if (t.kind == TypeKind.Byte) {
             r := 0;
             match (op) {
@@ -5517,12 +6014,71 @@ class Sema {
         return self.set_int(e, self.ty.int_t, r);
     }
 
-    // int(x), float(x), str(x), char(x), byte(x) of a constant (§4.6).
+    // "a op b" on two i32 or two u32 constants (§4.1): the overflows of the run time.
+    def fold_int32(self, e: BinaryExpr, t: Type, a: int, b: int) -> int {
+        op := e.op;
+        o := e.op_offset;
+        oe := o + token_text(op).len;
+        signed := t.kind == TypeKind.I32;
+        r := 0;
+        match (op) {
+            TokenKind.Plus => r = a + b;
+            TokenKind.Minus => r = a - b;
+            TokenKind.Star => {
+                if (mul_overflows(a, b)) r = types.U32_MAX + 1;        // beyond both: an overflow below
+                else r = a * b;
+            }
+            TokenKind.Slash, TokenKind.Percent => {
+                if (b == 0) {
+                    self.const_error(o, oe, "division by zero");
+                    return -1;
+                }
+                if (op == TokenKind.Slash) r = a / b;
+                else r = a % b;
+            }
+            TokenKind.Shl, TokenKind.Shr => {
+                if (b < 0 || b >= 32) {
+                    self.const_error(o, oe, "shift out of range (it must be between 0 and 31 for a " + t.name + ")");
+                    return -1;
+                }
+                if (op == TokenKind.Shr) r = a >> b;         // >> keeps the sign of an i32, a u32 is never negative
+                else if (signed) {
+                    r = (a << b) & 0xFFFFFFFF;               // the bits shifted out are lost, as at run time
+                    if (r > types.I32_MAX) r -= types.U32_MAX + 1;
+                } else {
+                    r = (a << b) & 0xFFFFFFFF;
+                }
+            }
+            TokenKind.Amp => r = a & b;
+            TokenKind.Bar => r = a | b;
+            else => {
+                r = a ^ b;
+                if (!signed) r = r & 0xFFFFFFFF;
+            }
+        }
+        low := 0;
+        high := types.U32_MAX;
+        if (signed) {
+            low = types.I32_MIN;
+            high = types.I32_MAX;
+        }
+        if (r < low || r > high) {
+            self.const_error(o, oe, t.name + " overflow (" + token_text(op) + ")");
+            return -1;
+        }
+        return self.set_int(e, t, r);
+    }
+
+    // int(x), float(x), str(x), char(x), byte(x), i32(x), u32(x), f32(x) of a constant (§4.6).
     def fold_conversion(self, e: CallExpr, to: Type, x: Const) -> int {
         from := x.type;
         if (to.kind == TypeKind.Str) {
             if (from.kind == TypeKind.Str) return self.set_str(e, x.s);
-            if (from.kind == TypeKind.Int || from.kind == TypeKind.Byte) return self.set_str(e, str(x.i));
+            if (from.kind == TypeKind.Int || from.kind == TypeKind.Byte || types.is_int32(from)) return self.set_str(e, str(x.i));
+            if (from.kind == TypeKind.F32) {        // its shortest text is the runtime's (mfox_str_f32)
+                self.culprit = e;
+                return 0;
+            }
             if (from.kind == TypeKind.Float) return self.set_str(e, str(x.f));
             if (from.kind == TypeKind.Bool) {
                 if (x.i != 0) return self.set_str(e, "true");
@@ -5538,18 +6094,39 @@ class Sema {
             return self.set_str(e, utf8_text(x.i));       // char: UTF-8
         }
         if (to.kind == TypeKind.Float) {
-            if (from.kind == TypeKind.Float) return self.set_float(e, x.f);
+            if (is_floating(from)) return self.set_float(e, x.f);
             return self.set_float(e, float(x.i));
         }
-        if (from.kind == TypeKind.Float) {       // int(float)
+        if (to.kind == TypeKind.F32) {
+            if (is_floating(from)) return self.set_f32(e, x.f);
+            return self.set_f32(e, types.f32_of_int(x.i));
+        }
+        i := x.i;
+        if (is_floating(from)) {       // int(float), i32(float)…: truncated
             f := x.f;
-            if (!(f >= -9223372036854775808.0 && f < 9223372036854775808.0)) {
-                self.const_error(e.start, e.end, "impossible conversion: this float does not fit in an int");
+            if (!(f >= -9223372036854775808.0 && f < 9223372036854775808.0)
+                || (to.kind == TypeKind.I32 && !(f > -2147483649.0 && f < 2147483648.0))
+                || (to.kind == TypeKind.U32 && !(f > -1.0 && f < 4294967296.0))) {
+                what := "an int";
+                if (types.is_int32(to)) what = "a" + (if (to.kind == TypeKind.I32) "n " else " ") + to.name;
+                self.const_error(e.start, e.end, "impossible conversion: this float does not fit in " + what);
                 return -1;
+            }
+            if (types.is_int32(to)) return self.set_int(e, to, int(f));
+            if (to.kind != TypeKind.Int) {
+                self.culprit = e;
+                return 0;
             }
             return self.set_int(e, self.ty.int_t, int(f));
         }
-        i := x.i;
+        if (to.kind == TypeKind.I32 && (i < types.I32_MIN || i > types.I32_MAX)) {
+            self.const_error(e.start, e.end, "impossible conversion: this number does not fit in an i32 (-2147483648 to 2147483647)");
+            return -1;
+        }
+        if (to.kind == TypeKind.U32 && (i < 0 || i > types.U32_MAX)) {
+            self.const_error(e.start, e.end, "impossible conversion: this number does not fit in a u32 (0 to 4294967295)");
+            return -1;
+        }
         if (to.kind == TypeKind.Char && (i < 0 || i > 0x10FFFF || (i >= 0xD800 && i <= 0xDFFF))) {
             self.const_error(e.start, e.end, "impossible conversion: this number is not a Unicode character");
             return -1;
@@ -5572,16 +6149,25 @@ class Sema {
         if (e is TrueExpr) return self.set_int(e, self.ty.bool_t, 1);
         if (e is FalseExpr) return self.set_int(e, self.ty.bool_t, 0);
         if (e is CharExpr) return self.set_int(e, self.ty.char_t, e.cp);
+        if (e is FloatExpr && t.kind == TypeKind.F32) return self.set_f32(e, e.value);
         if (e is FloatExpr) return self.set_float(e, e.value);
         if (e is StringExpr) return self.set_str(e, e.value);
         if (e is UnaryExpr && e.op != TokenKind.Try) {
             x := e.operand;
-            if (e.op == TokenKind.Minus && x is IntExpr) return self.set_int(e, self.ty.int_t, neg(x.value));      // -9223372036854775808
+            if (e.op == TokenKind.Minus && x is IntExpr) return self.set_int(e, t, neg(x.value));      // -9223372036854775808, -2147483648 for an i32
             r := self.fold(x);
             if (r <= 0) return r;
             xc := const_of(x);
             if (xc == null) return -1;
             if (e.op == TokenKind.Minus && xc.type.kind == TypeKind.Float) return self.set_float(e, -xc.f);
+            if (e.op == TokenKind.Minus && xc.type.kind == TypeKind.F32) return self.set_f32(e, -xc.f);
+            if (e.op == TokenKind.Minus && xc.type.kind == TypeKind.I32) {
+                if (xc.i == types.I32_MIN) {
+                    self.const_error(e.op_offset, e.op_offset + 1, "i32 overflow (-)");
+                    return -1;
+                }
+                return self.set_int(e, xc.type, -xc.i);
+            }
             if (e.op == TokenKind.Minus) {
                 if (xc.i == INT_MIN) {
                     self.const_error(e.op_offset, e.op_offset + 1, "integer overflow (-)");
@@ -5596,6 +6182,7 @@ class Sema {
             }
             // ~
             if (xc.type.kind == TypeKind.Byte) return self.set_int(e, xc.type, ~xc.i & 0xFF);
+            if (xc.type.kind == TypeKind.U32) return self.set_int(e, xc.type, ~xc.i & 0xFFFFFFFF);
             return self.set_int(e, xc.type, ~xc.i);
         }
         if (e is BinaryExpr && e.op != TokenKind.Catch && e.op != TokenKind.QuestionQuestion && t.kind != TypeKind.Array && !(e.left is NullExpr) && !(e.right is NullExpr)) {
@@ -5916,10 +6503,7 @@ class Sema {
                 x.value_type = self.ty.int_t;
                 return self.ty.int_t;
             }
-            t := self.value(x);
-            if (t.kind == TypeKind.Error || t.kind == TypeKind.Int || t.kind == TypeKind.Float) return t;
-            self.err(e.op_offset, op_end, null, "'-' applies to an int or a float, not to a " + t.name);
-            return self.ty.error;
+            return self.unary_on(e, self.value(x));
         }
         if (e.op == TokenKind.Bang) {
             t := self.value(x);
@@ -5930,10 +6514,20 @@ class Sema {
             }
             return self.ty.bool_t;
         }
-        // ~
-        t := self.value(x);
-        if (t.kind == TypeKind.Error || t.kind == TypeKind.Int || t.kind == TypeKind.Byte) return t;
-        self.err(e.op_offset, op_end, null, "'~' applies to an int or a byte, not to a " + t.name);
+        return self.unary_on(e, self.value(x));       // ~
+    }
+
+    // The type of -x or ~x, x of type t (already checked).
+    def unary_on(self, e: UnaryExpr, t: Type) -> Type {
+        op_end := e.op_offset + token_text(e.op).len;
+        if (e.op == TokenKind.Minus) {
+            if (t.kind == TypeKind.Error || t.kind == TypeKind.Int || t.kind == TypeKind.Float || t.kind == TypeKind.I32
+                || t.kind == TypeKind.F32) return t;
+            self.err(e.op_offset, op_end, null, "'-' applies to an int, a float, an i32 or an f32, not to a " + t.name);
+            return self.ty.error;
+        }
+        if (t.kind == TypeKind.Error || types.is_integer(t)) return t;
+        self.err(e.op_offset, op_end, null, "'~' applies to an int, a byte, an i32 or a u32, not to a " + t.name);
         return self.ty.error;
     }
 
@@ -6048,6 +6642,14 @@ class Sema {
                 return ty.error;
             }
             if (o := ot) {
+                if (o.kind == TypeKind.Fixed) {
+                    // a[i] = v: the cell of the fixed array held by an assignable place (§4.10)
+                    if (!self.fixed_place(c.object, "assigning a cell", c)) {
+                        c.value_type = ty.error;
+                        return ty.error;
+                    }
+                    return t;
+                }
                 if (o.is_readonly) {
                     what := "assigning a cell";
                     if (o.kind == TypeKind.Dict) what = "assigning a key";
@@ -6094,17 +6696,13 @@ class Sema {
                 return ch.type;
             }
             if (t.kind == TypeKind.Tuple) {
+                // v.x = 5.0: the field of the tuple held by an assignable place, which alone changes (§4.8)
                 k := tuple_index(t, c.name.text);
                 if (k < 0) {
                     self.no_tuple_field(c.name, t);
-                } else {
-                    // the note rebuilds this tuple: 't = (q: …, r: t.r);'
-                    whole := if (o is NameExpr) o.name.text else "t";
-                    parts: str[] = [];
-                    for (j in 0..t.names.len)
-                        parts.push(t.names[j] + ": " + (if (j == k) "…" else whole + "." + t.names[j]));
-                    self.err(c.start, c.end, "build a new tuple: '" + whole + " = (" + ", ".join(parts) + ");'",
-                             "the fields of a tuple cannot be modified: a tuple is a value (§4.8)");
+                } else if (self.tuple_place(o, c)) {
+                    c.value_type = t.params[k];
+                    return t.params[k];
                 }
             } else if (t.kind == TypeKind.Str || t.kind == TypeKind.Array || t.kind == TypeKind.Dict || t.kind == TypeKind.Builder) {
                 self.err(c.start, c.end, null, q(c.name) + " cannot be modified");
@@ -6115,6 +6713,94 @@ class Sema {
             return ty.error;
         }
         return ty.error;       // already reported by the parser
+    }
+
+    // The tuple o, whose field c.name is assigned, is held by a place that can be assigned (§4.8).
+    def tuple_place(self, o: Expr, c: MemberExpr) -> bool {
+        return self.value_place(o, c, "its field " + q(c.name), "assigning its field " + q(c.name), "." + c.name.text);
+    }
+
+    // The fixed array o, whose cells change (a[i] = v, a.sort()), is held by a place that can be
+    // assigned (§4.10).
+    def fixed_place(self, o: Expr, doing: str, c: Expr) -> bool {
+        return self.value_place(o, c, "its cells", doing, "[i]");
+    }
+
+    // The value o (a tuple, a fixed array), a part of which changes at c, is held by a place that can
+    // be assigned (§4.8, §4.10): a local or global variable, a field of an object, a cell of an array,
+    // a value of a dictionary, or a part of such a value. Otherwise an error, and false. `part` names
+    // what changes ("its field 'x'", "its cells"), `doing` the change ("assigning a cell"), `access`
+    // how the notes write it (".x", "[i]").
+    def value_place(self, o: Expr, c: Expr, part: str, doing: str, access: str) -> bool {
+        if (n := name_expr(o)) {
+            s := self.symbol_of(o) ?? sym_of(o);       // the variable itself, not its read in a lambda
+            if (s == null) return false;
+            base := s.origin ?? s;
+            if (base.loop_note != null) {
+                self.err(o.start, c.end, "to change the array, write 't[k]" + access + " = …' with 'for (k, " + n.text + " in t)'",
+                         q(n) + " is a variable of a for (… in …) loop: " + part + " cannot be changed (§6.4)");
+                return false;
+            }
+            if (base.kind == SymbolKind.Param) {
+                self.err(o.start, c.end, "copy it into a local variable: '" + n.text + "2 := " + n.text + ";'",
+                         q(n) + " is a parameter: " + part + " cannot be changed (§8.1)");
+                return false;
+            }
+            if (self.is_outer(s) || self.is_outer(base)) {
+                self.err(o.start, c.end, "copy it into a variable of the lambda: '" + n.text + "2 := " + n.text + ";'",
+                         q(n) + " is captured: " + part + " can never be changed (§8.3)");
+                return false;
+            }
+            if (base.kind == SymbolKind.Local) {
+                if (base.captured_at >= 0 && !base.for_index) {
+                    self.err(o.start, c.end, "copy it: '" + n.text + "2 := " + n.text + ";', and capture the copy",
+                             q(n) + " is captured on line " + str(self.line_of(base.captured_at)) + ": " + part + " can never be changed (§8.3)");
+                    return false;
+                }
+                if (base.assigned_at < 0) {
+                    base.assigned_at = o.start;
+                    base.assigned_part = part;
+                }
+                return true;
+            }
+            return base.kind == SymbolKind.Global;
+        }
+        if (o is MemberExpr && !o.safe) {
+            ot := type_of(o.object);
+            if (ot == null) return false;
+            if (ot.kind == TypeKind.Tuple) return self.value_place(o.object, c, part, doing, access);
+            if (ot.kind == TypeKind.Class || ot.kind == TypeKind.SelfType) {
+                if (ot.is_readonly) {
+                    self.readonly_change(o, ot, "assigning its field " + q(o.name));
+                    return false;
+                }
+                self.capture_change(o, o.object, "assigning its field " + q(o.name));
+                self.note_self_change(c, c, "assigns " + self.src.text[c.start..c.end]);
+                return true;
+            }
+        }
+        if (o is IndexExpr) {
+            ot := type_of(o.object);
+            if (ot != null && ot.kind == TypeKind.Fixed) return self.value_place(o.object, c, part, doing, access);
+            if (ot != null && (ot.kind == TypeKind.Array || ot.kind == TypeKind.Dict)) {
+                if (ot.is_readonly) {
+                    self.readonly_change(o, ot, "assigning a cell");
+                    return false;
+                }
+                self.note_self_change(c, c, "assigns " + self.src.text[c.start..c.end]);
+                return true;
+            }
+        }
+        if (o is CallExpr) {
+            self.err(c.start, c.end, "keep it in a variable first: 'v := …; v" + access + " = …;'",
+                     "the result of a call is a copy: " + doing + " would change nothing (§4.8)");
+            return false;
+        }
+        what := "this tuple";
+        if (type_of(o)?.kind == TypeKind.Fixed) what = "this fixed array";
+        self.err(c.start, c.end, "keep it in a variable first",
+                 what + " is not held by a variable, a field or a cell: " + doing + " would change nothing (§4.8)");
+        return false;
     }
 
     def assignment(self, i: AssignStmt) {
@@ -6149,7 +6835,7 @@ class Sema {
                 }
             }
             tv := self.ty.error;
-            if (t.kind == TypeKind.Byte) tv = self.expected_value(v, t);
+            if (is_sized(t)) tv = self.expected_value(v, t);
             else tv = self.value(v);
             if (i.op == TokenKind.PlusEq && t.kind == TypeKind.Array) {
                 // Python adds in place, other languages build a new array: refused, to choose explicitly.
@@ -6332,7 +7018,7 @@ class Sema {
         what := "t[k] = …' with 'for (k, x in t)'";
         e := t.elem;
         k := t.key;
-        if (t.kind == TypeKind.Array && e != null) {
+        if ((t.kind == TypeKind.Array || t.kind == TypeKind.Fixed) && e != null) {
             if (i.second != null) first = ty.int_t;
             else first = e;
             second = e;
@@ -6514,9 +7200,9 @@ class Sema {
         if (t.kind == TypeKind.Result) {
             self.err(s0.start, s0.end, "handle the error first: 'try …'", "match needs a value, not a " + t.name + " (§6.9)");
             valid = false;
-        } else if (t.kind == TypeKind.Float || (t.kind == TypeKind.Option && te?.kind == TypeKind.Float)) {
+        } else if (is_floating(t) || (t.kind == TypeKind.Option && is_floating(te ?? t))) {
             self.err(s0.start, s0.end, "compare with if",
-                     "match does not apply to a float: strict equality of floats is a trap, and NaN equals nothing (§6.9)");
+                     "match does not apply to a " + (te ?? t).name + ": strict equality of floats is a trap, and NaN equals nothing (§6.9)");
             valid = false;
         }
 
@@ -7200,6 +7886,12 @@ class Sema {
         if (s.for_index) {
             self.err(at, at + s.name.text.len, "copy it, or use 'for (k, x in t)'",
                      q(s.name) + " is the index of a for: its step reassigns it, so it cannot be captured (§8.3)");
+        } else if (s.assigned_at >= 0 && s.assigned_part != "") {      // v.x = …, t[i] = … (§4.8, §4.10)
+            verb := " is changed";
+            if (s.assigned_part == "its cells") verb = " are changed";
+            self.err(at, at + s.name.text.len, "copy it: '" + s.name.text + "2 := " + s.name.text + ";', and capture the copy",
+                     q(s.name) + " is captured, and " + s.assigned_part + verb + " on line " + str(self.line_of(s.assigned_at))
+                     + ": a captured variable never changes (§8.3)");
         } else if (s.assigned_at >= 0) {
             self.err(at, at + s.name.text.len, "copy it: '" + s.name.text + "2 := " + s.name.text + ";', and capture the copy",
                      q(s.name) + " is reassigned on line " + str(self.line_of(s.assigned_at)) + ": a captured variable can never be reassigned (§8.3)");
@@ -7875,6 +8567,11 @@ class Sema {
             }
             return true;
         }
+        // a fixed array is a value, like a tuple: Hashable too when its cells are (§4.10)
+        if (t.kind == TypeKind.Fixed) {
+            if (e := t.elem) return self.comparable_by_value(e, iface);
+            return false;
+        }
         c := t.cls;
         i := self.standard(iface);
         if (t.kind == TypeKind.Param && i != null) {
@@ -7899,7 +8596,7 @@ class Sema {
     // §7.3), or null: what t.contains(x) and t.find(x) accept (§4.2).
     def equality_refused(self, t: Type) -> str? {
         k := t.kind;
-        if (k == TypeKind.Array || k == TypeKind.Dict) {
+        if (k == TypeKind.Array || k == TypeKind.Dict || k == TypeKind.Fixed) {
             if (bad := self.unequal_part(t)) return self.equality_refused(bad);
             return null;
         }
@@ -7923,7 +8620,7 @@ class Sema {
         if (c.kind == TypeKind.Option) {
             if (x := c.elem) c = x;
         }
-        if (c.kind == TypeKind.Array || c.kind == TypeKind.Dict) return self.unequal_part(c);
+        if (c.kind == TypeKind.Array || c.kind == TypeKind.Dict || c.kind == TypeKind.Fixed) return self.unequal_part(c);
         if (c.kind == TypeKind.Tuple) return self.unequal_field(c);
         if (self.equality_refused(c) != null) return c;
         return null;
@@ -7937,7 +8634,7 @@ class Sema {
             if (c.kind == TypeKind.Option) {
                 if (x := c.elem) c = x;
             }
-            if (c.kind == TypeKind.Array || c.kind == TypeKind.Dict) {
+            if (c.kind == TypeKind.Array || c.kind == TypeKind.Dict || c.kind == TypeKind.Fixed) {
                 if (bad := self.unequal_part(c)) return bad;
             } else if (c.kind == TypeKind.Tuple) {
                 if (bad := self.unequal_field(c)) return bad;
@@ -7954,9 +8651,12 @@ class Sema {
                 if (!self.hashable(f)) return "its field " + f.name + " is not a key: " + self.key_note(f);
             }
         }
+        if (t.kind == TypeKind.Fixed) {          // its cells are not keys
+            if (e := t.elem) return "its cells are " + e.name + ", not keys: " + self.key_note(e);
+        }
         if (t.kind == TypeKind.Array || t.kind == TypeKind.Dict)
             return "an array or a dictionary is never Hashable: changed after serving as a key, it would break the dictionary (§9.8)";
-        if (t.kind == TypeKind.Float) return "a float is not Hashable: NaN equals nothing, a dictionary would lose it (§9.8)";
+        if (is_floating(t)) return "a " + t.name + " is not Hashable: NaN equals nothing, a dictionary would lose it (§9.8)";
         if (t.kind == TypeKind.Class) return "a key is Hashable: make " + t.name + " implement Hashable, never by identity (§9.8)";
         return "a key is Hashable: an int, a str, a char, a bool, a byte, an enumeration, a tuple of keys, or an object whose class implements Hashable (§9.8)";
     }
@@ -8575,7 +9275,8 @@ class Sema {
         if (n == "Hashable") return self.hashable(t);
         if (n == "Printable") return self.printable(t);
         if (n == "Sendable") return self.sendable(t);
-        if (n == "Comparable") return t.kind == TypeKind.Int || t.kind == TypeKind.Str || t.kind == TypeKind.Char || t.kind == TypeKind.Byte;
+        if (n == "Comparable") return t.kind == TypeKind.Int || t.kind == TypeKind.Str || t.kind == TypeKind.Char || t.kind == TypeKind.Byte
+            || types.is_int32(t);
         return false;
     }
 
@@ -8596,13 +9297,13 @@ class Sema {
     def unsendable_in(self, t: Type) -> Type? {
         k := t.kind;
         if (k == TypeKind.Int || k == TypeKind.Float || k == TypeKind.Bool || k == TypeKind.Char || k == TypeKind.Byte
-            || k == TypeKind.Str || k == TypeKind.Enum || k == TypeKind.Builder || k == TypeKind.Error) return null;
+            || k == TypeKind.Str || k == TypeKind.Enum || k == TypeKind.Builder || k == TypeKind.Error || is_sized(t)) return null;
         e := t.elem;
-        if ((k == TypeKind.Option || k == TypeKind.Array) && e != null) return self.unsendable_in(e);
+        if ((k == TypeKind.Option || k == TypeKind.Array || k == TypeKind.Fixed) && e != null) return self.unsendable_in(e);
         if (k == TypeKind.Dict && e != null) {
             if (key := t.key) {
                 if (key.kind != TypeKind.Int && key.kind != TypeKind.Str && key.kind != TypeKind.Char && key.kind != TypeKind.Bool
-                    && key.kind != TypeKind.Byte && key.kind != TypeKind.Enum) {
+                    && key.kind != TypeKind.Byte && key.kind != TypeKind.Enum && !types.is_int32(key)) {
                     self.bad_key = true;
                     return key;
                 }
@@ -8821,7 +9522,7 @@ class Sema {
         k := t.kind;
         if (is_container(t)) return self.unprintable_part(t) == null;
         if (k == TypeKind.Int || k == TypeKind.Float || k == TypeKind.Bool || k == TypeKind.Char || k == TypeKind.Byte
-            || k == TypeKind.Str || k == TypeKind.Enum || k == TypeKind.Builder) return true;
+            || k == TypeKind.Str || k == TypeKind.Enum || k == TypeKind.Builder || is_sized(t)) return true;
         if (k == TypeKind.Class || k == TypeKind.Interface || k == TypeKind.Param || k == TypeKind.SelfType) {
             p := self.standard("Printable");
             if (p == null) return false;
@@ -8843,7 +9544,7 @@ class Sema {
             for (b in p.bounds) {
                 if (self.satisfies(a, b)) continue;
                 note := tps[k].name.text + " of " + what + " is constrained by " + b.type.name + " (§4.5)";
-                if (a.kind == TypeKind.Float && (b.type.name == "Hashable" || b.type.name == "Equatable" || b.type.name == "Comparable"))
+                if (is_floating(a) && (b.type.name == "Hashable" || b.type.name == "Equatable" || b.type.name == "Comparable"))
                     note = "NaN equals nothing: a float is neither Equatable, Hashable nor Comparable (§9.8)";
                 else if (b.module.builtin && b.type.name == "Sendable")
                     note = self.unsendable_note(self.unsendable_part(a) ?? a);
@@ -9773,6 +10474,10 @@ class Sema {
         match (t.kind) {
             TypeKind.Int, TypeKind.Float, TypeKind.Bool, TypeKind.Str, TypeKind.Byte, TypeKind.Char => return null;
             TypeKind.Error => return null;
+            TypeKind.I32, TypeKind.U32, TypeKind.F32 =>
+                return (why: t.name + " is not converted by JSON yet", note: "use float (or int) for a field saved as JSON");
+            TypeKind.Fixed =>
+                return (why: "a fixed array is not converted by JSON yet", note: "use a " + self.ty.array(e ?? t).name + " for a field saved as JSON");
             TypeKind.Enum => {
                 en := t.en;
                 if (en != null && en.names.len == 0) return (why: t.name + " has no value", note: null);
@@ -10119,6 +10824,16 @@ class Sema {
                 aliases.push(sa);
             }
         }
+        k3 := next;           // the constants, before the aliases: the length of a T[N] (§4.10)
+        for (d in decls) {
+            if (d is ConstDecl) {
+                self.check_free_name(d.name);
+                self.add_global(p[k3]);
+                k3 += 1;
+            } else if (d is FunctionDecl || d is VarDecl) {
+                k3 += 1;
+            }
+        }
         for (sa in aliases) {
             t := self.resolve_alias(sa);
             d := sa.decl;
@@ -10153,8 +10868,6 @@ class Sema {
             } else if (d is ConstDecl) {
                 sk := p[next];
                 next += 1;
-                self.check_free_name(d.name);
-                self.add_global(sk);
                 self.var_decls.push(d);
                 self.var_syms.push(sk);
             } else if (d is VarDecl) {
@@ -10402,6 +11115,7 @@ def check_program(prelude: Module, mods: Module[], require_main: bool, ignore_er
     fallible.resolve(shared.error_sets, classes);
     fallible.check_obligations(shared.obligations);
     report_view_calls(shared.view_calls);
+    keeps.analyze(shared.fixed_args, classes);
     for (s in all) {
         if (s.module.builtin || s.module.in_library) continue;
         mine: FunctionInfo[] = [];

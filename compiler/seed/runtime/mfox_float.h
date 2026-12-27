@@ -218,12 +218,8 @@ static inline int mfox_float_digits(double d, char digits[24], int *exponent, in
     return mfox_shortest_digits(d, digits, exponent);
 }
 
-static inline int mfox_format_float(double d, char buffer[MFOX_FLOAT_TEXT]) {
-    if (isnan(d)) return snprintf(buffer, MFOX_FLOAT_TEXT, "nan");
-    if (isinf(d)) return snprintf(buffer, MFOX_FLOAT_TEXT, d > 0 ? "inf" : "-inf");
-    char digits[24];
-    int exponent, negative;
-    int count = mfox_float_digits(d, digits, &exponent, &negative);
+/* The text of ±0.d1 d2 d3… x 10^(exponent + 1), as str(x) writes a float. Returns the length. */
+static inline int mfox_layout_float(const char *digits, int count, int exponent, int negative, char buffer[MFOX_FLOAT_TEXT]) {
     int k = 0;
     if (negative) buffer[k++] = '-';
     if (exponent < -4 || exponent >= 16) {
@@ -247,6 +243,40 @@ static inline int mfox_format_float(double d, char buffer[MFOX_FLOAT_TEXT]) {
     }
     buffer[k] = '\0';
     return k;
+}
+
+static inline int mfox_format_float(double d, char buffer[MFOX_FLOAT_TEXT]) {
+    if (isnan(d)) return snprintf(buffer, MFOX_FLOAT_TEXT, "nan");
+    if (isinf(d)) return snprintf(buffer, MFOX_FLOAT_TEXT, d > 0 ? "inf" : "-inf");
+    char digits[24];
+    int exponent, negative;
+    int count = mfox_float_digits(d, digits, &exponent, &negative);
+    return mfox_layout_float(digits, count, exponent, negative, buffer);
+}
+
+/* An f32 (§4.1), written like a float, with the shortest digits that give back the same f32:
+   str(f32(0.1)) is "0.1", not the 0.10000000149011612 of the float it holds. The smallest
+   precision p (at most 9) such that %.{p-1}e reads back as f, with strtof. */
+static inline int mfox_format_f32(float f, char buffer[MFOX_FLOAT_TEXT]) {
+    if (isnan(f)) return snprintf(buffer, MFOX_FLOAT_TEXT, "nan");
+    if (isinf(f)) return snprintf(buffer, MFOX_FLOAT_TEXT, f > 0 ? "inf" : "-inf");
+    char digits[24];
+    int count = 1, exponent = 0, negative = signbit(f) != 0;
+    digits[0] = '0';
+    if (f != 0.0f) {
+        char text[40];
+        for (int p = 1; p <= 9; p++) {
+            snprintf(text, sizeof text, "%.*e", p - 1, (double)f);
+            if (strtof(text, NULL) == f || p == 9) break;
+        }
+        const char *c = text + (text[0] == '-');
+        count = 0;
+        for (; *c && *c != 'e'; c++)
+            if (*c != '.') digits[count++] = *c;
+        exponent = *c == 'e' ? atoi(c + 1) : 0;
+        while (count > 1 && digits[count - 1] == '0') count--;
+    }
+    return mfox_layout_float(digits, count, exponent, negative, buffer);
 }
 
 #endif

@@ -12,7 +12,7 @@ Pages: a line "@page id | Group | Title" opens a page.
 Blocks: ```mfox (example), ```mfox run (complete program, compiled and run by verify.py),
         ```mfox check (complete program, compiled only), ```mfox test (a test file, run by mfox test),
         ```out (expected output of the previous program), ```sh, ```text.
-The rest: # ## ###, paragraphs, lists "- " (two spaces = level 2), tables "|",
+The rest: # ## ###, paragraphs, lists "- " (two spaces = level 2), numbered steps "1. " (one level), tables "|",
 > note, `code`, **bold**, *italic*, [text](#page).
 """
 import html, os, pathlib, re, shutil, sys
@@ -105,8 +105,18 @@ def render(lines, page, ui):
             while depth >= 0:
                 out.append('</li></ul>'); depth -= 1
             h.append(''.join(out).replace('<ul><li></li><li>', '<ul><li>')); continue
+        if re.match(r'^\d+\. ', l):
+            items = []
+            while i < n and (re.match(r'^\d+\. ', lines[i]) or (lines[i].startswith('    ') and items)):
+                m2 = re.match(r'^\d+\. (.*)', lines[i])
+                if m2:
+                    items.append(m2.group(1))
+                else:
+                    items[-1] += ' ' + lines[i].strip()
+                i += 1
+            h.append('<ol>' + ''.join(f'<li>{inline(t)}</li>' for t in items) + '</ol>'); continue
         p = []
-        while i < n and lines[i].strip() and not re.match(r'^(```|#|\||> |\s*- )', lines[i]):
+        while i < n and lines[i].strip() and not re.match(r'^(```|#|\||> |\s*- |\d+\. )', lines[i]):
             p.append(lines[i].strip()); i += 1
         h.append('<p>' + inline(' '.join(p)) + '</p>')
     return '\n'.join(h)

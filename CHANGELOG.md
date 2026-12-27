@@ -4,6 +4,82 @@ mfox follows `MAJOR.MINOR.PATCH`: **minor** for new features, **patch** for bug 
 **major** for a change that could break code. Each version has a git tag `vX.Y.Z`. What 1.x
 promises is described in `mfox doc stability`.
 
+## [1.2.0] — 2026-12-27
+
+mfox talks to C: new features, added without breaking anything. Every program that compiles with
+1.1 compiles with 1.2 and does the same thing.
+
+### Added
+
+- **Linking C code.** `mfox build`, `run` and `test` take C code on the command line, as clang
+  does: `.o` and `.a` files, `-lNAME` and `-LDIR` (`mfox build main.mfox build/r3d.o
+  build/libraylib.a -lX11 -lm`). mfox does not compile C: build it into a `.o` first.
+- **Tuples passed to C by value.** A tuple is a C struct, as an `extern` parameter or result:
+  `extern def DrawCube(position: Vector3, width: f32, height: f32, length: f32, color: Color);`.
+  - Fields: `i32`, `u32`, `f32`, `byte`, `bool`, `char`, `int`, `float`, `ptr`, tuples, and
+    fixed-size arrays of these. A `str` field, and any field C cannot hold, is refused with a
+    message that names it.
+  - The layout is C's, in the order of the fields: matching the C header is up to the program.
+  - The calling convention is clang's on x86-64 Linux, the only platform supported for now. It is
+    checked against `clang -emit-llvm`.
+  - A literal written as the argument takes the types of the parameter:
+    `ClearBackground((r: 255, g: 128, b: 0, a: 255))`.
+  - Not accepted: a tuple through `...`. Pointers to structs and callbacks are not supported yet.
+- **The fixed-size types `i32`, `u32` and `f32`**, for C and for compact data; `int` and `float`
+  stay the defaults.
+  - A literal takes the expected type (`x: f32 = 1.5`). There is no hidden conversion (`f32(x)`,
+    `float(y)`), and an overflow panics.
+  - An `extern` parameter of these types takes them as they are, or an `int` or a `float` as
+    before; results are still `int` and `float`.
+- **Expressions of literals typed by the context**, as in Go: an expression made only of literals
+  takes the expected type and is computed at compile time in that type (`a: f32 = 1.0 / 3.0` is
+  rounded once, `b: byte = 255 - 1`). An overflow is a compile error; without an expected type,
+  nothing changes.
+- **Assigning a field of a tuple**: `v.x = 5.0;`, `self.at.y += 1.0;`, `t[k].pos.x = 0.0;`, also as
+  a target of a destructuring.
+  - Only the tuple held by that variable, field, cell or key changes.
+  - Parameters, `for (… in …)` loop variables, captured variables, readonly views and call results
+    are refused, with a message that names the field.
+- **Fixed-size arrays `T[n]`**: a value of `n` cells, without a separate allocation, copied whole by
+  each assignment, argument and `return` (`type Mat = float[4][4];`).
+  - `n` is a literal or an `int` constant, and the value takes at most 4 KiB.
+  - A cell is changed in the place that holds the array (`m[i][j] = 0.0`), with the refusals of
+    tuple fields.
+  - Allowed: `.len`, `for`, `==`, `str`, dictionary keys, slices, `contains`, `find`, `sort`,
+    `reverse`, `to_array()`. `push` and the other methods that change the length are refused.
+  - A `T[n]` is passed where a `readonly T[]` is expected, with the values of the moment of the
+    call: it is copied only when the function may keep it.
+  - A `T[n]` goes to C as the field of a tuple.
+- **`mfox test --timeout <seconds>`** (such as `10` or `2.5`): a test that runs longer is killed and
+  fails, `timed out after 2.5 s (--timeout 2.5)`, with the status `failed` in JSON.
+  - The programs it started (`os.run`, and what they start in the background) are killed with it,
+    as one process group, also when `mfox test` is stopped.
+  - There is no limit by default, nor with `--timeout 0`.
+- **On Windows**: a section of the documentation, after the installation, and three lines in the
+  README explain how to use mfox in WSL on Windows 10 or 11 (Ubuntu, VS Code, graphical programs
+  through WSLg).
+
+### Changed
+
+- The promise of 1.x (`mfox doc stability`) also covers the C to link (`.o`, `.a`, `-l`, `-L`),
+  `mfox test --timeout` with its text and JSON output, and the C layout of the tuples passed to
+  `extern`.
+- A failed link is reported as an error of the program (`the link failed: see the messages of the
+  linker above`), no longer as an internal error of mfox.
+- When a captured variable had a field or a cell changed, the error says so, with the line of the
+  change (`'w' is captured, and its field 'y' is changed on line 41`); it spoke of a reassignment.
+
+### Fixed
+
+- An array kept in a `readonly T[]` field could be left out of the cycle detector, and a cycle
+  through it was never freed; arrays and their readonly views are now one kind of object for it.
+- `mfox build prog`, for a source file without `.mfox`, wrote the executable over the source; it
+  is now refused, with a note to choose another name with `-o`.
+
+### Security
+
+- `"" * n` with a huge `n` looped without end; it now returns at once.
+
 ## [1.1.1] — 2026-12-24
 
 Security fixes. No change to the language or the library's names: a program that compiles with

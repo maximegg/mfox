@@ -13,7 +13,7 @@ error: declaration: expected a float, but this value has type int
   |
 9 |     c: float = 2;
   |                ^ no implicit conversion: write float(…) (mfox doc ref-types)
-error: '+' applies to numbers (int, float, byte) or to two str, not to a bool
+error: '+' applies to numbers (int, float, byte, i32, u32, f32) or to two str, not to a bool
   --> tests/t1_type_errors.mfox:10:15
    |
 10 |     d := true + 1;
@@ -33,7 +33,7 @@ error: '!' applies to a bool, not to an int
    |
 13 |     h := !5;
    |          ^ write 'n == 0'
-error: '-' applies to an int or a float, not to a bool
+error: '-' applies to an int, a float, an i32 or an f32, not to a bool
   --> tests/t1_type_errors.mfox:14:10
    |
 14 |     i := -true;
@@ -68,7 +68,7 @@ error: there is no conversion to bool (mfox doc control-flow)
    |
 21 |     n := bool(1);
    |          ^^^^^^^ write 'x != 0'
-error: float(…) converts an int, not a bool
+error: float(…) converts an int, an i32, a u32 or an f32, not a bool
   --> tests/t1_type_errors.mfox:22:16
    |
 22 |     o := float(true);

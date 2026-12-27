@@ -1,0 +1,26 @@
+error: 'w' is captured, and its field 'y' is changed on line 7: a captured variable never changes (mfox doc functions)
+ --> tests/t87_capture_changes_errors.mfox:8:19
+  |
+8 |     f := def() => w.x;
+  |                   ^ copy it: 'w2 := w;', and capture the copy
+error: 'a' is captured, and its cells are changed on line 11: a captured variable never changes (mfox doc functions)
+  --> tests/t87_capture_changes_errors.mfox:12:19
+   |
+12 |     g := def() => a[0];
+   |                   ^ copy it: 'a2 := a;', and capture the copy
+error: 'n' is reassigned on line 15: a captured variable can never be reassigned (mfox doc functions)
+  --> tests/t87_capture_changes_errors.mfox:16:19
+   |
+16 |     h := def() => n;
+   |                   ^ copy it: 'n2 := n;', and capture the copy
+error: 'v' is captured on line 19: its field 'x' can never be changed (mfox doc functions)
+  --> tests/t87_capture_changes_errors.mfox:20:5
+   |
+20 |     v.x = 4;
+   |     ^^^ copy it: 'v2 := v;', and capture the copy
+error: 'm' is captured on line 23: it can never be reassigned (mfox doc functions)
+  --> tests/t87_capture_changes_errors.mfox:24:5
+   |
+24 |     m = 3;
+   |     ^ copy it: 'm2 := m;', and capture the copy
+[exit code: 1]

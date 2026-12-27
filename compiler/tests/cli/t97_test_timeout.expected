@@ -1,0 +1,43 @@
+$ mfox test slow_test.mfox --timeout 2
+FAIL slow_test.mfox:8: test_loop: timed out after 2 s (--timeout 2)
+FAIL slow_test.mfox:14: test_spawn: timed out after 2 s (--timeout 2)
+1 passed, 2 failed
+[exit code: 1]
+child.pid: gone
+grandchild.pid: gone
+$ mfox test slow_test.mfox --timeout 2 --json
+{"kind":"test","file":"slow_test.mfox","line":4,"name":"test_quick","status":"passed","message":null}
+{"kind":"test","file":"slow_test.mfox","line":8,"name":"test_loop","status":"failed","message":"timed out after 2 s (--timeout 2)"}
+{"kind":"test","file":"slow_test.mfox","line":14,"name":"test_spawn","status":"failed","message":"timed out after 2 s (--timeout 2)"}
+[exit code: 1]
+child.pid: gone
+grandchild.pid: gone
+$ mfox test spawn_test.mfox --timeout 60, then kill -TERM
+[exit code: 143]
+child.pid: gone
+grandchild.pid: gone
+output: []
+$ mfox test quick_test.mfox --timeout 0
+2 passed, 0 failed
+[exit code: 0]
+$ mfox test quick_test.mfox --timeout 10
+2 passed, 0 failed
+[exit code: 0]
+$ mfox test quick_test.mfox --timeout 1.5
+2 passed, 0 failed
+[exit code: 0]
+$ mfox test quick_test.mfox --timeout -1
+error: --timeout expects a number of seconds, such as 10 or 2.5
+[exit code: 2]
+$ mfox test quick_test.mfox --timeout abc
+error: --timeout expects a number of seconds, such as 10 or 2.5
+[exit code: 2]
+$ mfox test quick_test.mfox --timeout nan
+error: --timeout expects a number of seconds, such as 10 or 2.5
+[exit code: 2]
+$ mfox test quick_test.mfox --timeout inf
+error: --timeout expects a number of seconds, such as 10 or 2.5
+[exit code: 2]
+$ mfox test quick_test.mfox --timeout
+error: --timeout expects a number of seconds, such as 10 or 2.5
+[exit code: 2]

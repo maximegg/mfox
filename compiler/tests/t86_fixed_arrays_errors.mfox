@@ -1,0 +1,65 @@
+// The refusals of fixed arrays (§4.10): the length, the size, the literals, the conversions, the
+// cells of a value that is not a place, the methods that change the length, C, JSON.
+import io;
+import json;
+
+const S: str = "a";
+type Big = float[32][32];
+type Pair = (a: float[300], b: float[300]);
+type Nothing = Null[3];
+type Unknown = float[M];
+type Empty = int[0];
+type Named = float[S];
+
+extern def c_sum(t: float[3]) -> float;
+extern def c_make() -> int[2];
+
+class Point(json.Serializable) {
+    at: float[3] = [0.0] * 3;
+}
+
+class Plain {}
+
+class Holder {
+    view: readonly float[] = [];
+}
+
+def change(p: int[3]) {
+    p[0] = 1.0;
+    p.sort();
+}
+
+def make() -> float[3] {
+    return [1.0, 2.0, 3.0];
+}
+
+def main() {
+    n := 3;
+    a: float[n] = [1.0, 2.0, 3.0];
+    v: float[3] = [1.0, 2.0];
+    w: float[3] = [0.0] * n;
+    x: float[3] = [0.0] * 2.0;
+    y: float[3] = [0.0] * 4;
+    t: float[] = [1.0, 2.0, 3.0];
+    z: float[3] = t;
+    u: float[] = z;
+    io.print(z[3]);
+    z.push(4.0);
+    z.clear();
+    b := z.copy();
+    make()[0] = 5.0;
+    l: float[3][] = [z];
+    for (c in l) c[1] = 2.0;
+    r: readonly float[] = z;
+    h := Holder();
+    h.view = z;
+    f := def() {
+        z[0] = 1.0;
+    };
+    d: {float[2]: int} = {};
+    o: Plain[2] = [Plain(), Plain()];
+    io.print(o);
+    io.print(z == [1.0, 2.0]);
+    same: Plain[3] = [Plain()] * 3;
+    rows: int[][2] = [[0]] * 2;
+}

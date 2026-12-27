@@ -1,0 +1,27 @@
+// A captured variable never changes (§8.3): the message says what changed, and on which line,
+// for a field of a tuple, a cell of a fixed array, a reassignment, and a change after the capture.
+import io;
+
+def main() {
+    w := (x: 1.0, y: 2.0);
+    w.y = 3.0;
+    f := def() => w.x;
+
+    a: int[3] = [1, 2, 3];
+    a[1] += 5;
+    g := def() => a[0];
+
+    n := 1;
+    n = 2;
+    h := def() => n;
+
+    v := (x: 1, y: 2);
+    k := def() => v.y;
+    v.x = 4;
+
+    m := 1;
+    c := def() => m;
+    m = 3;
+
+    io.print(f() + float(g() + h() + k() + c()));
+}

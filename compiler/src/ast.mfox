@@ -36,9 +36,10 @@ class NamedType(TypeSyntax) {
     }
 }
 
-// T[], T? and T!
+// T[], T? and T!; T[n] (§4.10) is an ArrayType with its count: a literal, a constant N or m.N
 class ArrayType(TypeSyntax) {
     elem: TypeSyntax;
+    count: Expr? = null;
     def __init__(self, elem: TypeSyntax) { self.elem = elem; }
 }
 
@@ -104,6 +105,9 @@ sealed class Expr {
     // The value wrapped into a T? or a T! where one is expected (T -> T?, null -> T?, T -> T!, an
     // error -> T!): the type of each wrap, the innermost first; null: not wrapped.
     wraps: Type[]? = null;
+    // A fixed array given as a readonly T[] (§4.10) to a function that may keep it (in a field, a
+    // capture…): it gets a copy in an array; otherwise a view of the cells, for the call only.
+    kept: bool = false;
 }
 
 // An unreadable expression (the error is already reported).
@@ -680,7 +684,16 @@ static def print_type(p: Printer, t: TypeSyntax?) {
         }
         is ArrayType => {
             print_grouped(p, t.elem);
-            p.w("[]");
+            p.w("[");
+            c := t.count;
+            if (c is IntExpr) p.w(str(c.value));
+            else if (c is NameExpr) p.w(c.name.text);
+            else if (c is MemberExpr) {
+                o := c.object;
+                if (o is NameExpr) p.w(o.name.text + ".");
+                p.w(c.name.text);
+            }
+            p.w("]");
         }
         is OptionType => {
             print_grouped(p, t.elem);

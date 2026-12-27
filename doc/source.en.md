@@ -29,13 +29,13 @@ Ayla   100 HP
 Bran   100 HP
 ```
 
-This documentation is for **version 1.1.1** of the language. It has three parts:
+This documentation is for **version 1.2.0** of the language. It has three parts:
 
 - **The guide**: learn mfox chapter by chapter, with complete programs. Start with [Install and run](#getting-started).
 - **The reference**: the exact rules of the language, to check a detail.
 - **The standard library**: every module, every function.
 
-Every complete program in this documentation (those followed by an output) was compiled and run with mfox 1.1.1, and its output is the one shown.
+Every complete program in this documentation (those followed by an output) was compiled and run with mfox 1.2.0, and its output is the one shown.
 
 ## The ideas behind the language
 
@@ -56,10 +56,22 @@ You need `clang` (version 17 or later) and `make`. From the mfox repository:
 cd compiler
 make            # builds the compiler
 make install    # installs it in ~/.local, without sudo
-mfox --version  # mfox 1.1.1
+mfox --version  # mfox 1.2.0
 ```
 
 `make install` puts the `mfox` command in `~/.local/bin`, and its library in `~/.local/lib/mfox`. If `~/.local/bin` is not in your `PATH`, add the line `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`. To uninstall: `make uninstall`, from the same folder.
+
+## On Windows
+
+mfox runs on Linux. On Windows 10 or 11, use WSL (Windows Subsystem for Linux), which runs a real Linux inside Windows:
+
+1. In PowerShell, opened as administrator: `wsl --install`, then restart. This installs Ubuntu (24.04 or newer: its `clang` is recent enough).
+2. Open Ubuntu from the Start menu, and install the tools: `sudo apt update && sudo apt install clang make git`.
+3. In Ubuntu, clone the repository (`git clone https://github.com/maximegg/mfox.git`), then follow the steps above.
+
+Keep your projects in the Linux files (`~/…`), not in `/mnt/c/…`, where compiling is much slower. For VS Code, install Microsoft's WSL extension, open your folder from Ubuntu with `code .`, then install the mfox extension in WSL.
+
+The programs that mfox builds are Linux programs: they run in WSL, and the graphical ones (raylib, for example) open a window thanks to WSLg on recent versions of Windows. A native Windows version may come later.
 
 ## A first program
 
@@ -158,6 +170,7 @@ Ayla: 75 HP, total 0.0
 | `bool` | true or false | `true`, `false` |
 | `char` | a Unicode character | `'a'`, `'é'`, `'\n'`, `'\u{1F600}'` |
 | `byte` | a byte from 0 to 255 | `byte(65)` |
+| `i32`, `u32`, `f32` | fixed-size types, 32 bits: for C, or to save memory (see [Types](#ref-types)) | `x: f32 = 1.5` |
 | `str` | UTF-8 text, immutable | `"Hello\n"` |
 
 The basic types (`int`, `float`, `bool`, `char`, `byte`) are **copied** when assigned. Strings, arrays, dictionaries and objects are **references**: an assignment copies the reference, not the contents.
@@ -599,9 +612,44 @@ from 1 to 9
 2 1
 ```
 
-- A tuple has at least two fields, all named. It is a **value** (copied like an `int`): its fields cannot be changed.
-- `a, b := f();` declares new variables; `a, b = …;` assigns existing targets: variables, fields (`p.x`) or cells (`t[i]`, `d[k]`). `_` ignores a field.
+- A tuple has at least two fields, all named. It is a **value** (copied like an `int`).
+- `a, b := f();` declares new variables; `a, b = …;` assigns existing targets: variables, fields (`p.x`), cells (`t[i]`, `d[k]`) or tuple fields (`v.x`). `_` ignores a field.
 - A field is read by its name: `t.0` is refused, and the message gives the name of the field.
+- A field can be assigned (`v.x = 5.0;`, `+=` too) when the tuple is held by a variable, a field, a cell or the value of a key: only that tuple changes, a copy keeps its value. A parameter, the variable of a `for (… in …)` loop, a captured variable, a readonly view and the result of a call are refused: copy the value into a local variable first.
+
+```mfox run
+import io;
+
+type V = (x: float, y: float);
+
+class Fox {
+    at: V = (x: 0.0, y: 0.0);
+
+    def jump(self) {
+        self.at.y = 2.0;                   // only the field of this fox changes
+        self.at.x += 0.5;
+    }
+}
+
+def main() {
+    v: V = (x: 1.0, y: 2.0);
+    w := v;                                // a copy
+    v.x = 5.0;
+    io.print(f"{v} {w}");
+    f := Fox();
+    f.jump();
+    io.print(f.at);
+    t: V[] = [(x: 1.0, y: 1.0)];
+    t[0].y *= 3.0;
+    io.print(t);
+}
+```
+
+```out
+(x: 5.0, y: 2.0) (x: 1.0, y: 2.0)
+(x: 0.5, y: 2.0)
+[(x: 1.0, y: 3.0)]
+```
 
 ```mfox run
 import io;
@@ -670,6 +718,60 @@ error: a.log() is a readonly str[]: push would change it
 - `T[]` becomes `readonly T[]` by itself (`def total(t: readonly int[])` promises to change nothing); the reverse is refused: `.copy()` gives a copy you can change, deep through containers. Objects are not copied: the copy of a `readonly Point[]` is a `(readonly Point)[]`, a new array whose objects are still views.
 - A `Dog[]` can be passed where a `readonly Animal[]` is expected.
 - A changeable array of views is written with parentheses: `(readonly int[])[]`.
+
+## Fixed-size arrays: T[n]
+
+When the size is part of the meaning (a matrix, a vector, a color), `T[n]` holds exactly `n` cells, without a separate allocation. Like a tuple, it is a **value**: each assignment, argument and `return` copies it.
+
+```mfox run
+import io;
+
+type Mat = float[4][4];                    // 4 rows of float[4]
+type Vec = float[4];
+
+def identity() -> Mat {
+    m: Mat = [[0.0] * 4] * 4;
+    for (i := 0; i < 4; i += 1) m[i][i] = 1.0;
+    return m;
+}
+
+def times(m: Mat, v: Vec) -> Vec {
+    r: Vec = [0.0] * 4;
+    for (i := 0; i < 4; i += 1) {
+        for (j := 0; j < 4; j += 1) r[i] += m[i][j] * v[j];
+    }
+    return r;
+}
+
+def total(t: readonly float[]) -> float {
+    s := 0.0;
+    for (x in t) s += x;
+    return s;
+}
+
+def main() {
+    m := identity();
+    m[0][3] = 10.0;                        // a translation of 10 along x
+    v: Vec = [1.0, 2.0, 3.0, 1.0];
+    io.print(times(m, v));
+    w := v;                                // a copy
+    w[0] = 0.0;
+    io.print(f"{v} {w} {v == w}");
+    io.print(f"{total(v)} {v.len}");
+}
+```
+
+```out
+[11.0, 2.0, 3.0, 1.0]
+[1.0, 2.0, 3.0, 1.0] [0.0, 2.0, 3.0, 1.0] false
+7.0 4
+```
+
+- **`T[n]` when the size is part of the meaning (a matrix, a vector), `T[]` otherwise.** `n` is an integer literal or an `int` constant (`float[N]`), at least 1; the whole value takes at most 4 KiB (a `float[512]`).
+- `float[4][4]` is 4 cells of `float[4]`. A literal is a `T[n]` where that type is expected, and gives every cell: `[[0.0] * 4] * 4` gives 4 distinct rows, since each row is a value.
+- A cell is changed in the place that holds the array, as the field of a tuple: `m[i][j] = 0.0`, `self.m[1][2] += 1.0`, `t[k][0] = 5`. A parameter, a loop variable, a captured variable and the result of a call are refused.
+- Allowed: `a.len`, `for`, `==`, `str`, a slice `a[1..3]` (a new `T[]`), `contains`, `find`, `sort`, `reverse`, and `a.to_array()`, a `T[]` of the same cells. Refused: `push`, `pop`, `insert`, `remove`, `clear`, `extend`: the length is fixed.
+- A `T[n]` is passed where a `readonly T[]` is expected: the function reads the values of the moment of the call. Nothing is copied unless the function may keep the array. A variable of type `T[]` or `readonly T[]` does not take a `T[n]`: write `a.to_array()`.
 
 @page strings | Guide | 6. Strings and formatting
 
@@ -1177,11 +1279,11 @@ start
 | `Printable` | `__str__(readonly self) -> str` | `str(x)`, `f"{x}"`, `b.add(x)` |
 | `Equatable` | `__eq__(readonly self, other: readonly Self) -> bool` | `==`, `!=`, `t.contains(x)` |
 | `Hashable` (includes `Equatable`) | `__hash__(readonly self) -> int` | dictionary key |
-| `Comparable` | `__cmp__(readonly self, other: readonly Self) -> int` (built in for `int`, `str`, `char`, `byte`) | `<`, `>`, `math.max`, `t.sort()` without a function |
+| `Comparable` | `__cmp__(readonly self, other: readonly Self) -> int` (built in for `int`, `str`, `char`, `byte`, `i32`, `u32`) | `<`, `>`, `math.max`, `t.sort()` without a function |
 | `Iterable[T]` | `__iter__(self) -> Iterator[T]` | `for (x in object)` |
 | `Iterator[T]` (includes `Iterable[T]`) | `__next__(self) -> T?` | one value after another; can also be looped over directly |
 
-`int`, `str`, `char`, `bool`, `byte` and enumerations are `Printable` and `Hashable` by default. `float` is only `Printable`: `NaN` equals nothing, it would break a dictionary.
+`int`, `str`, `char`, `bool`, `byte`, `i32`, `u32` and enumerations are `Printable` and `Hashable` by default. `float` and `f32` are only `Printable`: `NaN` equals nothing, it would break a dictionary.
 
 ## Generics
 
@@ -2005,6 +2107,13 @@ mfox looks like Python, but a few differences catch you out at first.
 | `class A(B):` | `class A(B) { … }` | a single parent class |
 | `obj.new_field = 1` | refused | fields are declared in the class |
 | an empty `{}` | `{}` with a type: `d: {str: int} = {};` | an empty value needs a type |
+| `MAX = 100` or `MAX: Final = 100` | `const MAX: int = 100;` | the compiler refuses any change, not only a type checker like mypy |
+| `def f(t: Sequence[float])` | `def f(t: readonly float[])` | the function cannot change the array: checked by the compiler |
+| `Mapping[str, int]` | `readonly {str: int}` | the same, for a dictionary |
+| `MappingProxyType(d)` | `v: readonly {str: int} = d;` | a view: it sees the changes of `d`, but cannot make any |
+| `tuple`, `NamedTuple` | a named tuple: `type Point = (x: float, y: float);` | a value, copied like an `int`: `q := p; q.x = 5.0;` leaves `p` unchanged (a Python object would be shared) |
+
+Constants in UPPER_CASE, as in Python, are a convention, not a rule: `const max: int = 100;` is accepted too, even with `--strict`.
 
 What you gain: a fast native executable (no interpreter to install), type errors found before running, and no `None` or surprise exception.
 
@@ -2033,7 +2142,7 @@ What you gain: a fast native executable (no interpreter to install), type errors
 | Modules | `import` `from` `as` |
 | Objects | `self` `super` |
 | Constants | `true` `false` `null` |
-| Types | `int` `float` `bool` `char` `byte` `str` `Null` |
+| Types | `int` `float` `bool` `char` `byte` `i32` `u32` `f32` `str` `Null` |
 | Raw types (C) | `ptr` `cstr` `i8` … `u64` `usize` `f32` `f64` |
 
 `type`, `from`, `as`, `in`, `sealed`, `open` and `interface` are keywords only in their place: elsewhere, they are ordinary names (a field can be called `type`).
@@ -2118,11 +2227,42 @@ An alias is **another name** for the same type, not a new type: `Transform` and 
 | `int(c)`, `int(b)`, `char(b)` | never |
 | `char(n)` | panics outside `0..0x10FFFF` and on surrogates |
 | `byte(n)`, `byte(c)` | panics outside `0..255` |
+| `i32(x)`, `u32(x)` (from an `int`, a `float`, a `byte`…) | panics out of range |
+| `f32(x)`, `float(f)` | never (`f32(x)` rounds; beyond its range, an infinity) |
 | `s.to_int()`, `s.to_float()` | returns an `int!`, `float!` (`ParseError`) |
 | `f.to_bits()`, `float.from_bits(n)` | never |
 
 - `str(byte(65))` gives `"65"` (the number). For the character: `str(char(b))`.
-- An integer literal becomes a `byte` if the context expects one: `b: byte = 200`.
+- An integer literal becomes a `byte` if the context expects one: `b: byte = 200`, and so does an expression made only of literals: `b: byte = 255 - 1` (computed at compile time; `255 + 1` is refused).
+
+## Fixed-size types: i32, u32, f32
+
+**`int` and `float` by default; the fixed-size types for C or to save memory.** `i32`, `u32` and `f32` (32 bits) work like `byte`:
+
+```mfox run
+import io;
+
+def main() {
+    x: f32 = 0.1;            // a literal takes the expected type
+    y := x * 3.0;            // an f32
+    n: i32 = -5;
+    c: u32 = 0xA9D6EEFF;
+    io.print(f"{y} {float(x)} {n * 2} {c >> 24} {c:x}");
+    io.print(int(n) + 1);    // an i32 does not mix with an int: convert it
+}
+```
+
+```out
+0.3 0.10000000149011612 -10 169 a9d6eeff
+-4
+```
+
+- They are never chosen by inference: `y := 1.5` is a `float`. A literal takes the expected type (`x: f32 = 1.5`, `a + 1` with `a: i32`); out of range, it is refused: `3000000000 does not fit in an i32`.
+- An expression made only of literals takes the expected type too, and is computed at compile time in that type: `a: f32 = 1.0 / 3.0` is rounded once, `m: u32 = ~0 >> 8`. An overflow is a compile error (`in a constant expression: i32 overflow (*)`). Without an expected type, nothing changes: `y := 1.0 / 3.0` is a `float`.
+- No hidden conversion: `'+' between an f32 and a float: no implicit conversion`. Write `float(x)`, `f32(y)`, `int(n)`, `i32(m)`.
+- An overflow panics (`i32 overflow (+)`); `-u` is refused on a `u32`; `>>` keeps the sign of an `i32` and fills a `u32` with zeros. An `f32` never panics.
+- `str(f32(0.1))` gives `"0.1"`: the shortest text that gives back the same `f32`.
+- An `i32[]` or an `f32[]` takes 4 bytes per cell. The standard library stays in `int` and `float`: `math.sqrt(float(x))`. JSON does not convert them yet.
 
 ## Default value
 
@@ -2278,10 +2418,42 @@ from C
 
 - **Raw types** (`ptr`, `cstr`, `i8` to `i64`, `u8` to `u64`, `usize`, `f32`, `f64`) are written only in `extern` declarations, except `ptr`, which can also be a field or a variable (to keep a C resource in an object).
 - At the call, mfox converts: `str` → `cstr` (without a copy), `int` → `i32`… (panics if the value does not fit), `float` → `f32`/`f64`. On return: `cstr` → `str` (a copy).
+- A parameter `i32`, `u32` or `f32` also takes the mfox type of the same name, as it is. A result stays as before: an `i32` or a `u32` returned by C is an `int`, an `f32` a `float`, wherever the call is; for an `i32`, write `i32(width())`.
 - `-> cstr` promises a string: a returned `NULL` panics, as does a text that is not valid UTF-8 (a `str` always is). If the C function can return `NULL`, declare `-> cstr?`.
 - A `ptr` is opaque: you keep it, compare it to `null`, pass it back to C.
 - `extern def name as local(…)` gives the C function another local name.
+- The C library and the math library are always linked. Give the rest of your C to `mfox build`, `run` or `test`: `.o` and `.a` files, `-lNAME` and `-LDIR`, as with clang. mfox does not compile C: build it into a `.o` first.
+
+```sh
+cc -c native/r3d.c -o build/r3d.o
+mfox build main.mfox -o build/fox build/r3d.o build/libraylib.a -lX11 -lm
+```
 - The recommended use is to wrap the C code in safe mfox functions, as the standard library does.
+
+## Tuples: C structs by value
+
+A tuple is a C `struct`, passed and returned by value. Here, `DrawCube` of raylib, called directly:
+
+```mfox
+type Vector3 = (x: f32, y: f32, z: f32);
+type Color = (r: byte, g: byte, b: byte, a: byte);
+
+extern def DrawCube(position: Vector3, width: f32, height: f32, length: f32, color: Color);
+
+def draw_box(at: Vector3) {
+    DrawCube(at, 2.0, 2.0, 2.0, (r: 255, g: 140, b: 0, a: 255));
+}
+```
+
+```sh
+mfox build cube.mfox -o cube libraylib.a -lX11 -lm
+```
+
+- Fields: `i32`, `u32`, `f32`, `byte` (`uint8_t`), `bool`, `char` (an `int32_t`), `int` (an `int64_t`), `float` (a `double`), `ptr`, other tuples and fixed arrays of them (`params: f32[4]`). A `str` field is refused: declare it `ptr`.
+- A literal written as the argument takes the types of the parameter, as for a mfox function: `(r: 255, g: 140, b: 0, a: 255)` is a `Color`, and `256` there is a compile error. A variable of another type is refused.
+- The layout is the one of C, in the order of the fields. **It is up to you to match the C header**: mfox does not read it. A C struct with a single field cannot be written (a tuple has at least two).
+- The convention is the one of clang on x86-64 Linux, the only platform for tuples in 1.2. A tuple does not go through `...`.
+- A fixed array goes to C only as the field of a tuple: a `T[n]` parameter is refused (in C, it would be a pointer).
 
 @page std-prelude | Standard library | Prelude (no import)
 
@@ -2389,6 +2561,19 @@ x = 42
 | `[x] * n` | `n` copies of `x` |
 | `array.generate(count, make)` | cell `k` is `make(k)` |
 | `==`, `!=` | comparison of the contents |
+
+## Fixed arrays: T[n]
+
+| Operation | Result |
+|---|---|
+| `a.len` | `n`, known when compiling |
+| `a[i]`, `a[i] = x` | read, write in the place that holds `a`; panics out of bounds |
+| `a[i..j]` | a new `T[]` of some cells |
+| `a.to_array() -> T[]` | a `T[]` of the same cells |
+| `a.sort()`, `a.sort(less)`, `a.reverse()` | in place, as for a `T[]` |
+| `a.contains(x) -> bool`, `a.find(x) -> int?` | search, with the cells' `==` |
+| `[x] * n` | `n` copies of `x`; `n` is a constant |
+| `==`, `!=` | comparison of the cells |
 
 ## Dictionaries: {K: V}
 
@@ -2747,7 +2932,7 @@ refused at level: level: expected an int, found a string
 | `json.encode(value) -> Json` | an object, one key per field |
 | `json.decode[T](value) -> T!` | the object that `value` describes; error: `json.DecodeError` |
 
-- **Fields**: all of them, `_x` and `__x` included, under their written names. Converted: `int`, `float`, `bool`, `str`; `byte` as a number; `char` as a one-character string; an enumeration by the **name** of its value; `T?` (`null`); `T[]`; `{str: V}`; a named tuple (an object); another `Serializable` class; a `json.Json`, **as it is** (free data in a save). A generic class is checked for each of its instances.
+- **Fields**: all of them, `_x` and `__x` included, under their written names. Converted: `int`, `float`, `bool`, `str`; `byte` as a number; `char` as a one-character string; an enumeration by the **name** of its value; `T?` (`null`); `T[]`; `{str: V}`; a named tuple (an object); another `Serializable` class; a `json.Json`, **as it is** (free data in a save). A generic class is checked for each of its instances. An `i32`, `u32` or `f32` field is refused for now: use `float` or `int`.
 - **Refused at compile time**, with a note: a function, an interface, a class that is not `Serializable`, `{int: V}` (JSON keys are strings), a subclass of `json.Json` such as `JObj` (use `json.Json`).
 - **Reading** does not call `__init__`: the object gets the default values of its fields, then the values of the JSON. A missing field takes its default value; without one, it is an error. A key the class does not have is an error. The `DecodeError` says where, in its field `path` and at the start of its message: `bag[1].heal: expected an int, found a string`.
 - **Sealed classes**: in a field whose type is a sealed class, the object gets the key `"type"`, the name of its class, which chooses the class when reading. For a class that is not sealed, the value must be of that exact class: a subclass panics, with the advice to make the class `sealed`.
@@ -3050,6 +3235,7 @@ not in a terminal: plain text
 | `--errors` (with `check`) | the list of possible errors of each function |
 | `--json` (with `check` or `test`) | diagnostics, error lists and test results in JSON Lines, for tools |
 | `--allow-ignored-errors` | prototyping only: ignored errors no longer panic |
+| `file.o`, `lib.a`, `-lNAME`, `-LDIR` (with `build`, `run` or `test`) | C to link with the program, in the order given (see [Calling C](#ref-ffi)); with `run`, before `--` |
 
 ## Environment variables
 
@@ -3124,6 +3310,14 @@ FAIL score_test.mfox:10: test_level: the level starts above 0
 
 The imports of a test file are searched from its folder, as with `mfox run`; `--root <folder>` chooses another root. `--strict` turns warnings into errors.
 
+`--timeout <seconds>` gives each test a limit, such as `--timeout 10` or `--timeout 2.5`. A test that runs longer is stopped and fails, at the line of its name, and the next tests run:
+
+```
+FAIL slow_test.mfox:8: test_loop: timed out after 2.5 s (--timeout 2.5)
+```
+
+The programs the test started (with `os.run`, and what they start in the background) are stopped with it: nothing is left running. There is no limit by default, nor with `--timeout 0`.
+
 The output gives one line `FAIL file:line: test_name: message` per failure, then the counts. Exit code: **0** if every test passes, **1** if one fails, **2** if a file does not compile or the command line is wrong.
 
 With `--json`, each test gives a JSON line, and errors of compilation are given as with `mfox check --json`:
@@ -3155,15 +3349,16 @@ The setting `mfox.compiler.path` gives the compiler (by default, `mfox` from the
 
 From 1.0 on, mfox follows one rule: **a program that compiles with a 1.x version compiles with every later 1.x version, and keeps the same meaning.** Changes are made by **additions**. A change that would break code waits for an announced 2.0.
 
-From 1.1 on, the promise also covers the names of the library's parameters and the `mfox test` command: they are marked *from 1.1* below.
+From 1.1 on, the promise also covers the names of the library's parameters and the `mfox test` command: they are marked *from 1.1* below. From 1.2 on, it also covers the C to link, `mfox test --timeout` and the C layout of the tuples passed to `extern`: they are marked *from 1.2*.
 
 ## What is promised
 
 - **Your code.** A program accepted by 1.0 compiles with any 1.x and does the same thing. Three exceptions, each announced in the changelog: a **safety hole** fixed (code the language refuses, but that the compiler accepted by mistake), **new warnings** (a program built with `--strict` can stop compiling: `--strict` is not covered by the promise), and one **security limit** in 1.1.1 (a line read from a connection, a pipe or a device is at most 1 MiB, see below).
 - **The behaviour the language fixes**: the text of `str(x)` for numbers and containers, the insertion order of dictionaries, the draws of `random` after `random.seed(value)`, the exit code **101** of a panic and its form `file:line:column: panic: …`, and the UTF-8 rules (a `str` is always valid UTF-8, a badly encoded text read is an error with its line, a slice that cuts a character panics).
 - **The standard library**: its names and signatures are frozen; a version can **add** to it. *From 1.1*, the names of its parameters are frozen too, since a named call uses them (`random.int_between(low: 1, high: 6)`). A name of your program hides a prelude name, and a module of your project hides a standard module of the same name: a name or a module added to the library never clashes with your code. The standard interfaces (`Printable`, `Iterable`…) only ever gain `__x__` names, so they never clash with your methods. An `open enum` such as `io.FileProblem` can gain values: a `match` on it always has an `else`.
-- **The command line**: `build`, `run`, `check`, `doc`, *from 1.1* `test`, and their options (see [The mfox command](#tools)). Commands and options can be added.
-- **The output of `mfox test`** (*from 1.1*), which scripts and CI jobs rely on: one line `FAIL file:line: name: message` per failure, then `N passed, M failed`; with `--json`, one line per test with the keys `kind` (`"test"`), `file`, `line`, `name`, `status` (`"passed"` or `"failed"`) and `message` (`null` when it passed), as in [Tests](#testing); the exit codes **0** (every test passes), **1** (a test fails) and **2** (a file does not compile, or the command line is wrong). The `--json` lines only grow, like those of `check --json`.
+- **The command line**: `build`, `run`, `check`, `doc`, *from 1.1* `test`, and their options (see [The mfox command](#tools)). *From 1.2*, the C to link given to `build`, `run` and `test` (`.o` and `.a` files, `-lNAME`, `-LDIR`), and `test --timeout <seconds>` (an integer or a decimal; `0` and no option: no limit). Commands and options can be added.
+- **The output of `mfox test`** (*from 1.1*), which scripts and CI jobs rely on: one line `FAIL file:line: name: message` per failure, then `N passed, M failed`; with `--json`, one line per test with the keys `kind` (`"test"`), `file`, `line`, `name`, `status` (`"passed"` or `"failed"`) and `message` (`null` when it passed), as in [Tests](#testing); the exit codes **0** (every test passes), **1** (a test fails) and **2** (a file does not compile, or the command line is wrong). The `--json` lines only grow, like those of `check --json`. *From 1.2*, a test stopped by `--timeout` fails at the line of its name, with the message `timed out after 2.5 s (--timeout 2.5)` (the value as given), in the text line `FAIL …` and as `message` with the status `"failed"` in JSON.
+- **The C layout of tuples passed to `extern`** (*from 1.2*): such a tuple is a C struct with the same fields in the same order, each of the C type given in [Calling C](#ref-ffi), with natural alignment, padding and a size rounded up to the largest alignment, passed and returned by the calling convention of clang on x86-64 Linux. Field types and platforms can be added.
 - **The `check --json` format**: its kinds, keys, types and meaning. It only grows: a tool ignores what it does not know. The `"doc"` key gives the page of this documentation, with stable ids.
 - **Errors stay errors.** Code that is refused can become accepted later, never the other way round.
 
@@ -3173,7 +3368,7 @@ From 1.1 on, the promise also covers the names of the library's parameters and t
 - the text of **panics**, beyond their form and code 101;
 - the text format of `--errors` (for a tool: `--json`);
 - the language and contents of this documentation;
-- the LLVM code produced by `--emit-ll`, and **performance**;
+- the LLVM code produced by `--emit-ll`, the layout of values in memory (apart from the tuples passed to C), and **performance**;
 - the behaviour of C code called through `extern` (see [Calling C](#ref-ffi)).
 
 ## Choices that are final
@@ -3191,6 +3386,7 @@ mfox follows the numbering `MAJOR.MINOR.PATCH`: **minor** for new features, **pa
 
 | Version | Main additions |
 |---|---|
+| **1.2.0** | mfox talks to C: linking C code with `build`, `run` and `test`, tuples passed to C by value (C structs), the types `i32`, `u32` and `f32`, expressions of literals typed by the context, assigning a field of a tuple, fixed-size arrays `T[n]`, `mfox test --timeout` |
 | **1.1.1** | security fixes: the descriptors are no longer inherited by the programs `os.run` starts, a line read from a connection or a pipe is at most 1 MiB, the hash of dictionaries is keyed at random for each process |
 | **1.1.0** | default values and named arguments, `mfox test` and the `testing` module, JSON conversion of objects (`json.Serializable`), `c.split()` on a connection, the `term` module |
 | **1.0.0** | **first stable release** |

@@ -1,0 +1,22 @@
+$ d["b"].x = 3
+p.mfox:7:5: panic: key "b" not found in the dictionary
+[exit 101]
+$ d["b"].x += n
+p.mfox:7:5: panic: key "b" not found in the dictionary
+[exit 101]
+$ d["a"].y, d["b"].x = (3, 4)
+p.mfox:7:15: panic: key "b" not found in the dictionary
+[exit 101]
+$ t[n].x = 3
+p.mfox:7:5: panic: index 1 out of bounds (length 1)
+[exit 101]
+$ t[n].y -= 1
+p.mfox:7:5: panic: index 1 out of bounds (length 1)
+[exit 101]
+$ t[0].x, t[n].y = (3, 4)
+p.mfox:7:13: panic: index 1 out of bounds (length 1)
+[exit 101]
+$ d["a"].x += n; io.print(str(d))
+{"a": (x: 2, y: 2)}
+no panic
+[exit 0]

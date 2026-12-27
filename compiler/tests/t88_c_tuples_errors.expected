@@ -1,0 +1,81 @@
+error: the field 'name' is a str: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:13:24
+   |
+13 | extern def with_str(v: (name: str, n: i32));
+   |                        ^^^^^^^^^^^^^^^^^^^ a text in a C struct: declare the field ptr
+error: the field 'name' is a cstr: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:14:32
+   |
+14 | extern def with_cstr(v: (name: cstr, n: i32));
+   |                                ^^^^ a text in a C struct: declare the field ptr
+error: the field 't' is an int[]: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:15:26
+   |
+15 | extern def with_array(v: (t: int[], n: i32));
+   |                          ^^^^^^^^^^^^^^^^^^
+error: the field 'o' is a Thing: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:16:27
+   |
+16 | extern def with_object(v: (o: Thing, n: i32));
+   |                           ^^^^^^^^^^^^^^^^^^
+error: the field 'x' is an f32?: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:17:27
+   |
+17 | extern def with_option(v: (x: f32?, n: i32));
+   |                           ^^^^^^^^^^^^^^^^^
+error: the field 'm' is a Mode: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:18:25
+   |
+18 | extern def with_enum(v: (m: Mode, n: i32));
+   |                         ^^^^^^^^^^^^^^^^^ use i32, and pass int(value)
+error: the field 'd' is a {str: int}: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:19:25
+   |
+19 | extern def with_dict(v: (d: {str: int}, n: i32));
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^
+error: the field 'f' is a (int) -> int: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:20:29
+   |
+20 | extern def with_function(v: (f: (int) -> int, n: i32));
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^
+error: the field 'at.name' is a str: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:21:22
+   |
+21 | extern def nested(v: Label) -> i32;
+   |                      ^^^^^ a text in a C struct: declare the field ptr
+error: the field 's' is a str: a tuple passed to C holds numbers, ptr, tuples and fixed arrays (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:22:22
+   |
+22 | extern def made() -> (n: i32, s: str);
+   |                      ^^^^^^^^^^^^^^^^ a text in a C struct: declare the field ptr
+error: a fixed array cannot be passed to a C function (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:23:21
+   |
+23 | extern def cells(t: f32[4]);
+   |                     ^^^^^^ in C, an array parameter is a pointer: a T[n] goes to C as the field of a tuple
+error: a type alias is not used in an extern declaration (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:24:21
+   |
+24 | extern def sized(n: Size);
+   |                     ^^^^ write the raw type itself
+error: a tuple cannot be passed through '...' (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:31:18
+   |
+31 |     printf("%f", p);
+   |                  ^ a tuple goes to C as a declared parameter, by value
+error: a fixed array cannot be passed through '...' (mfox doc ref-ffi)
+  --> tests/t88_c_tuples_errors.mfox:33:18
+   |
+33 |     printf("%f", a);
+   |                  ^ a tuple goes to C as a declared parameter, by value
+error: 256 does not fit in a byte
+  --> tests/t88_c_tuples_errors.mfox:35:18
+   |
+35 |     take_rgb((r: 256, g: 0));
+   |                  ^^^ a byte goes from 0 to 255
+error: argument 1 of 'take_pos': expected a (x: f32, y: f32), but this value has type (x: float, y: float)
+  --> tests/t88_c_tuples_errors.mfox:37:14
+   |
+37 |     take_pos(q);
+   |              ^
+[exit code: 1]

@@ -1,0 +1,23 @@
+$ mfox build prog -o hello
+[exit 0]
+hello from ./hello []
+[exit 3]
+$ mfox run prog -- a b
+hello from prog ["a", "b"]
+[exit 3]
+$ mfox check prog
+[exit 0]
+$ mfox build prog
+error: the executable 'prog' would replace the source file: give it another name with -o
+[exit 2]
+import io;
+
+$ mfox build prog notes.txt
+error: 'notes.txt': only one source file is compiled ('prog' is already given)
+[exit 2]
+$ mfox run main.mfox prog
+error: 'prog': only one source file is compiled ('main.mfox' is already given)
+[exit 2]
+$ mfox test prog
+error: 'prog' is not a test file: mfox test runs the files whose name ends with _test.mfox (mfox doc testing)
+[exit 2]

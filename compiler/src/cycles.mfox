@@ -7,7 +7,7 @@
 // cycle of this graph (a strongly connected component of several nodes, or an edge to itself).
 // The objects of the other kinds are never candidates of the cycle detector, nor visited by it:
 // nothing they reach can lead back to them.
-from types import Type, TypeKind, ClassInfo;
+from types import Type, TypeKind, ClassInfo, Types;
 from ast import LambdaExpr;
 from sema import Program;
 
@@ -27,8 +27,10 @@ class Cycles {
     on_stack: bool[] = [];
     stack: int[] = [];
     counter: int = 0;
+    ty: Types;
 
     def __init__(self, prog: Program) {
+        self.ty = prog.types;
         for (k in prog.classes) {
             a := k;
             while (true) {                // k belongs to the family of each of its ancestors
@@ -111,8 +113,9 @@ class Cycles {
                 }
             }
         } else if (k == TypeKind.Array || k == TypeKind.Dict) {
-            out.push(self.node(t.id, t));
-        } else if (k == TypeKind.Option) {
+            u := self.ty.unviewed(t);        // a readonly T[] is a view of the same arrays (§4.9)
+            out.push(self.node(u.id, u));
+        } else if (k == TypeKind.Option || k == TypeKind.Fixed) {      // held in place
             self.refs(t.elem, out);
         } else if (k == TypeKind.Result) {
             for (m in self.errors) out.push(self.node(m.type.id, m.type));
@@ -163,7 +166,7 @@ class Cycles {
     // An array, a dictionary or an object of type t: may it be on a cycle? (A type that no field,
     // cell or capture holds is never pointed to by another object: it is not.)
     def type_cyclic(self, t: Type) -> bool {
-        if (n := self.keys.get(t.id)) return self.cyclic[n];
+        if (n := self.keys.get(self.ty.unviewed(t).id)) return self.cyclic[n];
         return false;
     }
 

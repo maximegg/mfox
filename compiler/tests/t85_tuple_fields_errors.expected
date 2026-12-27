@@ -1,0 +1,56 @@
+error: 'v' is a parameter: its field 'x' cannot be changed (mfox doc functions)
+  --> tests/t85_tuple_fields_errors.mfox:18:5
+   |
+18 |     v.x = 1.0;
+   |     ^^^ copy it into a local variable: 'v2 := v;'
+error: f is a readonly Fox: assigning its field 'at' would change it (mfox doc collections)
+  --> tests/t85_tuple_fields_errors.mfox:22:5
+   |
+22 |     f.at.x = 2.0;
+   |     ^^^^
+error: 'p' is a variable of a for (… in …) loop: its field 'x' cannot be changed (mfox doc control-flow)
+  --> tests/t85_tuple_fields_errors.mfox:27:18
+   |
+27 |     for (p in t) p.x = 0.0;
+   |                  ^^^ to change the array, write 't[k].x = …' with 'for (k, p in t)'
+error: the result of a call is a copy: assigning its field 'x' would change nothing (mfox doc collections)
+  --> tests/t85_tuple_fields_errors.mfox:28:5
+   |
+28 |     make().x = 1.0;
+   |     ^^^^^^^^ keep it in a variable first: 'v := …; v.x = …;'
+error: 'v' is captured: its field 'x' can never be changed (mfox doc functions)
+  --> tests/t85_tuple_fields_errors.mfox:30:20
+   |
+30 |     run := def() { v.x = 2.0; };
+   |                    ^^^ copy it into a variable of the lambda: 'v2 := v;'
+error: 'w' is captured on line 32: its field 'y' can never be changed (mfox doc functions)
+  --> tests/t85_tuple_fields_errors.mfox:33:5
+   |
+33 |     w.y = 3.0;
+   |     ^^^ copy it: 'w2 := w;', and capture the copy
+error: r is a readonly (x: float, y: float)[]: assigning a cell would change it
+  --> tests/t85_tuple_fields_errors.mfox:35:5
+   |
+35 |     r[0].x = 1.0;
+   |     ^^^^ change a copy: 'r.copy()' (mfox doc collections)
+error: the tuple (x: float, y: float) has no field 'z'
+  --> tests/t85_tuple_fields_errors.mfox:37:7
+   |
+37 |     u.z = 1.0;
+   |       ^ its fields: x, y
+error: assignment: expected a float, but this value has type str
+  --> tests/t85_tuple_fields_errors.mfox:38:11
+   |
+38 |     u.x = "a";
+   |           ^^^
+error: this tuple is not held by a variable, a field or a cell: assigning its field 'x' would change nothing (mfox doc collections)
+  --> tests/t85_tuple_fields_errors.mfox:39:6
+   |
+39 |     (if (true) v else w).x = 1.0;
+   |      ^^^^^^^^^^^^^^^^^^^^^ keep it in a variable first
+error: self is a view, in a readonly method: assigning its field 'at' would change it (mfox doc ref-classes)
+ --> tests/t85_tuple_fields_errors.mfox:9:9
+  |
+9 |         self.at.y = 1.0;
+  |         ^^^^^^^
+[exit code: 1]

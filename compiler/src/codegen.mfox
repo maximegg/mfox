@@ -49,7 +49,7 @@ enum Kind { Wrap, Const, Name, Int, Float, True, False, Char, String, NullLit, A
 static def holds_container(t: Type) -> bool {
     if (t.kind == TypeKind.Array || t.kind == TypeKind.Dict) return true;
     e := t.elem;
-    if (t.kind == TypeKind.Option && e != null) return holds_container(e);
+    if ((t.kind == TypeKind.Option || t.kind == TypeKind.Fixed) && e != null) return holds_container(e);
     if (t.kind == TypeKind.Tuple) {
         for (f in t.params) {
             if (holds_container(f)) return true;
@@ -149,6 +149,10 @@ static def counted(t: Type) -> bool {
 // environment, §8.3), a tuple with such a field, and a T? (not a pointer) of such a value.
 static def owns(t: Type) -> bool {
     if (counted(t) || t.kind == TypeKind.Result || t.kind == TypeKind.Function || t.kind == TypeKind.Interface) return true;
+    if (t.kind == TypeKind.Fixed) {          // its cells (§4.10)
+        if (e := t.elem) return owns(e);
+        return false;
+    }
     if (t.kind == TypeKind.Tuple) {
         for (f in t.params) {
             if (owns(f)) return true;
@@ -177,6 +181,11 @@ static def ref_paths(t: Type) -> int[][] {
         for (k, f in t.params) {
             for (p in ref_paths(f)) out.push([k] + p);
         }
+    } else if (t.kind == TypeKind.Fixed && e != null) {
+        inner := ref_paths(e);
+        for (k := 0; k < t.count; k += 1) {
+            for (p in inner) out.push([k] + p);
+        }
     } else if (t.kind == TypeKind.Option && e != null) {
         for (p in ref_paths(e)) out.push([1] + p);
     } else if (t.kind == TypeKind.Result && e != null) {
@@ -202,25 +211,10 @@ static def str_at(t: Type, path: int[]) -> bool {
     return cur.kind == TypeKind.Str;
 }
 
-static def align_up(n: int, a: int) -> int { return (n + a - 1) / a * a; }
-
-// Offset in bytes of the part k of a value of type t (A.3 layout).
-static def part_offset(t: Type, k: int) -> int {
-    if (t.kind == TypeKind.Tuple) {
-        off := 0;
-        for (j, f in t.params) {
-            off = align_up(off, ll_align(f));
-            if (j == k) return off;
-            off += ll_size(f);
-        }
-        return off;
-    }
-    if (t.kind == TypeKind.Function || t.kind == TypeKind.Interface) return 8 * k;
-    e := t.elem;
-    if (k == 0 || e == null) return 0;
-    if (t.kind == TypeKind.Result) return 8;
-    return ll_align(e);       // { i1, T }
-}
+static def align_up(n: int, a: int) -> int { return types.align_up(n, a); }
+static def part_offset(t: Type, k: int) -> int { return types.part_offset(t, k); }
+static def ll_align(t: Type) -> int { return types.ll_align(t); }
+static def ll_size(t: Type) -> int { return types.ll_size(t); }
 
 // Offset in bytes of the reference at `path` in a value of type t.
 static def path_offset(t: Type, path: int[]) -> int {
@@ -283,6 +277,8 @@ def ll_type(t: Type) -> str {
     if (k == TypeKind.Bool) return "i1";
     if (k == TypeKind.Char) return "i32";
     if (k == TypeKind.Byte) return "i8";
+    if (k == TypeKind.I32 || k == TypeKind.U32) return "i32";
+    if (k == TypeKind.F32) return "float";
     if (k == TypeKind.NullType) return "void";
     if (k == TypeKind.Str || k == TypeKind.Array || k == TypeKind.Class || k == TypeKind.Dict || k == TypeKind.SelfType
         || k == TypeKind.Builder) return "ptr";
@@ -305,42 +301,221 @@ def ll_type(t: Type) -> str {
         for (f in t.params) fields.push(ll_type(f));
         return "{ " + ", ".join(fields) + " }";
     }
+    if (k == TypeKind.Fixed) {          // the cells in place (§4.10)
+        if (e := t.elem) return "[" + str(t.count) + " x " + ll_type(e) + "]";
+    }
     return "void";
 }
 
-// Alignment and size of a value in memory, as LLVM lays it out (A.3: bool takes one byte).
-static def ll_align(t: Type) -> int {
-    k := t.kind;
-    if (k == TypeKind.Bool || k == TypeKind.Byte) return 1;
-    if (k == TypeKind.Char) return 4;
-    e := t.elem;
-    if (k == TypeKind.Option && !types.option_is_pointer(t) && e != null) return ll_align(e);
-    if (k == TypeKind.Tuple) {
-        a := 1;
-        for (f in t.params) {
-            if (ll_align(f) > a) a = ll_align(f);
-        }
-        return a;
-    }
-    return 8;
+// ---------- Tuples passed to C by value (§14, A.7): the System V x86-64 convention, as clang
+
+// How a tuple crosses to C: in registers, one LLVM type per eightbyte (`pieces`, `sse` telling
+// their class), or in memory (byval for a parameter, sret for a result).
+class CPass {
+    pieces: str[] = [];
+    sse: bool[] = [];
+    memory: bool = false;
 }
 
-static def ll_size(t: Type) -> int {
-    k := t.kind;
-    if (k == TypeKind.Bool || k == TypeKind.Byte) return 1;
-    if (k == TypeKind.Char) return 4;
-    if (k == TypeKind.Function || k == TypeKind.Interface) return 16;
-    e := t.elem;
-    if (types.option_is_bare(t) && e != null) return ll_size(e);
-    if (k == TypeKind.Option && e != null) return ll_align(e) + ll_size(e);    // { i1, T }
-    if (k == TypeKind.Result && e != null && e.kind != TypeKind.NullType) return 8 + align_up(ll_size(e), 8);   // { ptr, T }
-    if (k == TypeKind.Tuple) {
-        n := t.params.len;
-        if (n == 0) return 0;
-        last := t.params[n - 1];
-        return align_up(part_offset(t, n - 1) + ll_size(last), ll_align(t));
+// The C type of a value in memory: a bool is a byte there.
+static def c_ll_type(t: Type) -> str {
+    if (t.kind == TypeKind.Bool) return "i8";
+    if (t.kind == TypeKind.Tuple) {
+        fields: str[] = [];
+        for (f in t.params) fields.push(c_ll_type(f));
+        return "{ " + ", ".join(fields) + " }";
     }
-    return 8;
+    if (t.kind == TypeKind.Fixed) {
+        if (e := t.elem) return "[" + str(t.count) + " x " + c_ll_type(e) + "]";
+    }
+    return ll_type(t);
+}
+
+static def c_float(t: Type) -> bool {
+    return t.kind == TypeKind.Float || t.kind == TypeKind.F32 || (t.kind == TypeKind.Raw && raw_float_bits(t.raw) > 0);
+}
+
+// The scalars of a C value and their offsets: the fields of its tuples, the cells of its arrays.
+static def c_scalars(t: Type, base: int, out: (offset: int, t: Type)[]) {
+    if (t.kind == TypeKind.Tuple) {
+        for (k, f in t.params) c_scalars(f, base + part_offset(t, k), out);
+    } else if (t.kind == TypeKind.Fixed) {
+        if (e := t.elem) {
+            for (k := 0; k < t.count; k += 1) c_scalars(e, base + k * ll_size(e), out);
+        }
+    } else {
+        out.push((offset: base, t: t));
+    }
+}
+
+static def c_scalar_at(scalars: (offset: int, t: Type)[], offset: int) -> Type? {
+    for (x in scalars) {
+        if (x.offset == offset) return x.t;
+    }
+    return null;
+}
+
+// Some scalar starts in [lo, hi).
+static def c_data_in(scalars: (offset: int, t: Type)[], lo: int, hi: int) -> bool {
+    for (x in scalars) {
+        if (x.offset >= lo && x.offset < hi) return true;
+    }
+    return false;
+}
+
+// The integer eightbyte at `o` (clang's getIntegerTypeAtOffset): a ptr or an i64 that starts it,
+// a smaller integer followed by nothing, otherwise an integer up to the end of the tuple.
+static def c_int_piece(scalars: (offset: int, t: Type)[], size: int, o: int) -> str {
+    if (x := c_scalar_at(scalars, o)) {
+        if (!c_float(x)) {
+            n := ll_size(x);
+            if (x.kind == TypeKind.Raw && raw_float_bits(x.raw) == 0 && types.raw_int_bits(x.raw) == 0) return "ptr";
+            if (n == 8) return "i64";
+            if (!c_data_in(scalars, o + n, o + 8)) return "i" + str(n * 8);
+        }
+    }
+    return "i" + str(math.min(size - o, 8) * 8);
+}
+
+// The SSE eightbyte at `o` (clang's GetSSETypeAtOffset): two floats, one float, or a double.
+static def c_sse_piece(scalars: (offset: int, t: Type)[], size: int, o: int) -> str {
+    first := c_scalar_at(scalars, o);
+    if (first == null || ll_size(first) == 8) return "double";
+    if (size - o > 4) {
+        if (second := c_scalar_at(scalars, o + 4)) {
+            if (c_float(second)) return "<2 x float>";
+        }
+    }
+    return "float";
+}
+
+// The classes of the eightbytes of a tuple (§3.2.3 of the System V x86-64 ABI): above 16 bytes, in
+// memory; otherwise an eightbyte of floats only goes in an SSE register, any other in an integer one.
+static def c_classify(t: Type) -> CPass {
+    r := CPass();
+    size := ll_size(t);
+    if (size > 16) {
+        r.memory = true;
+        return r;
+    }
+    scalars: (offset: int, t: Type)[] = [];
+    c_scalars(t, 0, scalars);
+    for (o := 0; o < size; o += 8) {
+        any := false;
+        all_float := true;
+        for (x in scalars) {
+            if (x.offset >= o && x.offset < o + 8) {
+                any = true;
+                if (!c_float(x.t)) all_float = false;
+            }
+        }
+        if (!any) continue;
+        if (all_float) r.pieces.push(c_sse_piece(scalars, size, o));
+        else r.pieces.push(c_int_piece(scalars, size, o));
+        r.sse.push(all_float);
+    }
+    return r;
+}
+
+// How each tuple of a C function crosses: 6 integer and 8 SSE registers, taken from left to right
+// (a sret result takes the first integer one); a tuple that no longer fits goes in memory, whole.
+// The result first, then one entry per parameter (null: not a tuple).
+static def c_plan(fn: FunctionInfo) -> CPass?[] {
+    out: CPass?[] = [];
+    ints := 6;
+    sses := 8;
+    if (fn.ret.kind == TypeKind.Tuple) {
+        r := c_classify(fn.ret);
+        if (r.memory) ints -= 1;
+        out.push(r);
+    } else {
+        out.push(null);
+    }
+    for (p in fn.params) {
+        if (p.kind != TypeKind.Tuple) {
+            if (c_float(p) && sses > 0) sses -= 1;
+            else if (!c_float(p) && ints > 0) ints -= 1;
+            out.push(null);
+            continue;
+        }
+        c := c_classify(p);
+        if (!c.memory) {
+            need_int := 0;
+            need_sse := 0;
+            for (x in c.sse) {
+                if (x) need_sse += 1;
+                else need_int += 1;
+            }
+            if (need_int <= ints && need_sse <= sses) {
+                ints -= need_int;
+                sses -= need_sse;
+            } else {
+                c.memory = true;           // the registers ran out: the whole tuple on the stack
+                c.pieces = [];
+                c.sse = [];
+            }
+        }
+        if (c.memory && ints == 0 && ll_size(p) <= 8) {
+            // no integer register left: up to 8 bytes, an integer on the stack (as clang)
+            c.memory = false;
+            c.pieces = ["i" + str(ll_size(p) * 8)];
+            c.sse = [false];
+        }
+        out.push(c);
+    }
+    return out;
+}
+
+static def c_pieces_type(c: CPass) -> str {
+    if (c.pieces.len == 1) return c.pieces[0];
+    return "{ " + ", ".join(c.pieces) + " }";
+}
+
+static def c_byval(t: Type) -> str {
+    return "ptr byval(" + c_ll_type(t) + ") align " + str(math.max(ll_align(t), 8));
+}
+
+static def c_sret(t: Type) -> str {
+    return "ptr sret(" + c_ll_type(t) + ") align " + str(ll_align(t));
+}
+
+// The declaration of a C function: " <attributes> <result> @name" (`ret`), its parameters, and its
+// type at a call, needed for a variadic function ("(i32, ...)").
+static def c_signature(fn: FunctionInfo) -> (ret: str, params: str, call_type: str) {
+    plan := c_plan(fn);
+    ps: str[] = [];
+    types_: str[] = [];
+    ret := ll_attribute(fn.ret) + " " + ll_type(fn.ret);
+    if (r := plan[0]) {
+        if (r.memory) {
+            ret = " void";
+            ps.push(c_sret(fn.ret));
+            types_.push("ptr");
+        } else {
+            ret = " " + c_pieces_type(r);
+        }
+    }
+    for (k, param in fn.params) {
+        if (c := plan[k + 1]) {
+            if (c.memory) {
+                ps.push(c_byval(param));
+                types_.push("ptr");
+            } else {
+                for (piece in c.pieces) {
+                    ps.push(piece);
+                    types_.push(piece);
+                }
+            }
+        } else {
+            ps.push(ll_type(param) + ll_attribute(param));
+            types_.push(ll_type(param));
+        }
+    }
+    if (fn.variadic) {
+        ps.push("...");
+        types_.push("...");
+    }
+    return (ret: ret + " " + function_name(fn), params: ", ".join(ps), call_type: "(" + ", ".join(types_) + ")");
 }
 
 // Call attributes for small C integers (sign or zero extension).
@@ -356,7 +531,7 @@ static def ll_attribute(t: Type) -> str {
 
 static def zero_value(t: Type) -> str {
     k := t.kind;
-    if (k == TypeKind.Float) return "0.0";
+    if (k == TypeKind.Float || k == TypeKind.F32) return "0.0";
     if (k == TypeKind.Bool) return "false";
     if (k == TypeKind.Str || k == TypeKind.Array || k == TypeKind.Dict || k == TypeKind.Class || k == TypeKind.SelfType
         || k == TypeKind.Builder) return "null";
@@ -364,7 +539,8 @@ static def zero_value(t: Type) -> str {
         if (types.option_is_pointer(t)) return "null";
         return "zeroinitializer";
     }
-    if (k == TypeKind.Result || k == TypeKind.Function || k == TypeKind.Tuple || k == TypeKind.Interface) return "zeroinitializer";
+    if (k == TypeKind.Result || k == TypeKind.Function || k == TypeKind.Tuple || k == TypeKind.Interface || k == TypeKind.Fixed)
+        return "zeroinitializer";
     if (k == TypeKind.Raw) {
         if (ll_type(t) == "ptr") return "null";
         return "0";
@@ -511,7 +687,7 @@ static def operator_of(assignment: TokenKind) -> TokenKind {
 
 // Kind of key, for the runtime (hash, equality, messages): see mfox_rt.h.
 static def key_kind(k: Type) -> int {
-    if (k.kind == TypeKind.Class || k.kind == TypeKind.Tuple) return 5;     // custom: Hashable (§9.8)
+    if (k.kind == TypeKind.Class || k.kind == TypeKind.Tuple || k.kind == TypeKind.Fixed) return 5;     // custom: Hashable (§9.8)
     if (k.kind == TypeKind.Str) return 1;
     if (k.kind == TypeKind.Char) return 2;
     if (k.kind == TypeKind.Bool) return 3;
@@ -544,6 +720,24 @@ class InFlight {
     def __init__(self, v: str, t: Type) {
         self.v = v;
         self.t = t;
+    }
+}
+
+// A place made of a base (a variable, a field of an object, a cell of an array or of a
+// dictionary) and of steps into its value: the fields of a tuple, the cells of a fixed array
+// (§4.8, §4.10). Its parts are evaluated once; its address is computed when it is used.
+class PartPlace {
+    base: Expr;
+    holder: (v: str, to_release: bool, t: Type);       // the object or the array of the base
+    key: (v: str, to_release: bool, t: Type);          // the key of a dictionary
+    place: str;                   // the index of the cell, or the key as an i64
+    steps: Expr[] = [];           // outer first: a MemberExpr on a tuple, an IndexExpr on a fixed array
+    indices: str[] = [];          // one per step: the field, or the i64 of the cell
+    def __init__(self, base: Expr, holder: (v: str, to_release: bool, t: Type), key: (v: str, to_release: bool, t: Type), place: str) {
+        self.base = base;
+        self.holder = holder;
+        self.key = key;
+        self.place = place;
     }
 }
 
@@ -591,6 +785,7 @@ class Gen {
     fn: FunctionInfo? = null;     // current function (return type, for try)
     at_caller: bool = false;      // in the body of a function of lib/: its panics show the caller's place (§11.4)
     wrap_at: int = 0;             // the expression being wrapped: the place an array becomes an Iterable (§9.8)
+    wrap_view: bool = false;      // and it may be lent as a view: a fixed array that the callee does not keep (§4.10)
     n_places: int = 0;            // @.at.N: the place where a function of lib/ is named as a value
     place_class: bool = false;    // @"mfox:place#class" emitted
     in_flight: InFlight[] = [];
@@ -731,7 +926,7 @@ class Gen {
         c := e.constant;
         if (c == null) return "undef";
         t := own_type(e, self.ty);
-        if (t.kind == TypeKind.Float) return float_const(c.f);
+        if (t.kind == TypeKind.Float || t.kind == TypeKind.F32) return float_const(c.f);      // an f32: already rounded
         if (t.kind == TypeKind.Bool) {
             if (c.i != 0) return "true";
             return "false";
@@ -769,6 +964,8 @@ class Gen {
             for (k, f in t.params) {
                 if (owns(f)) self.retain_t(f, self.part(t, v, k));
             }
+        } else if (t.kind == TypeKind.Fixed && e != null && owns(e)) {
+            for (k := 0; k < t.count; k += 1) self.retain_t(e, self.part(t, v, k));
         } else if (t.kind == TypeKind.Option && e != null && owns(e)) {
             self.retain_t(e, self.part(t, v, 1));
         }
@@ -791,6 +988,8 @@ class Gen {
             for (k, f in t.params) {
                 if (owns(f)) self.release_t(f, self.part(t, v, k));
             }
+        } else if (t.kind == TypeKind.Fixed && e != null && owns(e)) {
+            for (k := 0; k < t.count; k += 1) self.release_t(e, self.part(t, v, k));
         } else if (t.kind == TypeKind.Option && e != null && owns(e)) {
             self.release_t(e, self.part(t, v, 1));
         }
@@ -1223,8 +1422,65 @@ class Gen {
         return r;
     }
 
+    // i32 and u32 (§4.1): overflow = panic, as for int; >> keeps the sign of an i32, fills a u32
+    // with zeros.
+    def binop_int32(self, op: TokenKind, t: Type, a: str, b: str, offset: int) -> str {
+        r := self.tmp();
+        signed := t.kind == TypeKind.I32;
+        p := "u";
+        if (signed) p = "s";
+        if (op == TokenKind.Plus) return self.with_overflow(p + "add", "i32", a, b, offset, t.name + " overflow (+)");
+        if (op == TokenKind.Minus) return self.with_overflow(p + "sub", "i32", a, b, offset, t.name + " overflow (-)");
+        if (op == TokenKind.Star) return self.with_overflow(p + "mul", "i32", a, b, offset, t.name + " overflow (*)");
+        if (op == TokenKind.Slash || op == TokenKind.Percent) {
+            zero := self.tmp();
+            self.ins(zero + " = icmp eq i32 " + b + ", 0");
+            self.panic_if(zero, offset, "division by zero");
+            if (!signed) {
+                name := "urem";
+                if (op == TokenKind.Slash) name = "udiv";
+                self.ins(r + " = " + name + " i32 " + a + ", " + b);
+                return r;
+            }
+            if (op == TokenKind.Slash) {
+                // -2147483648 / -1 does not fit in an i32.
+                m1 := self.tmp();
+                m2 := self.tmp();
+                two := self.tmp();
+                self.ins(m1 + " = icmp eq i32 " + a + ", -2147483648");
+                self.ins(m2 + " = icmp eq i32 " + b + ", -1");
+                self.ins(two + " = and i1 " + m1 + ", " + m2);
+                self.panic_if(two, offset, "i32 overflow (/)");
+                self.ins(r + " = sdiv i32 " + a + ", " + b);
+            } else {
+                m := self.tmp();
+                d := self.tmp();
+                self.ins(m + " = icmp eq i32 " + b + ", -1");
+                self.ins(d + " = select i1 " + m + ", i32 1, i32 " + b);
+                self.ins(r + " = srem i32 " + a + ", " + d);
+            }
+            return r;
+        }
+        if (op == TokenKind.Shl || op == TokenKind.Shr) {
+            outside := self.tmp();
+            self.ins(outside + " = icmp uge i32 " + b + ", 32");       // also catches negatives
+            self.panic_if(outside, offset, "shift out of range (it must be between 0 and 31 for a" + (if (signed) "n " else " ") + t.name + ")");
+            name := "lshr";
+            if (signed) name = "ashr";
+            if (op == TokenKind.Shl) name = "shl";
+            self.ins(r + " = " + name + " i32 " + a + ", " + b);
+            return r;
+        }
+        if (op == TokenKind.Amp) self.ins(r + " = and i32 " + a + ", " + b);
+        else if (op == TokenKind.Bar) self.ins(r + " = or i32 " + a + ", " + b);
+        else if (op == TokenKind.Caret) self.ins(r + " = xor i32 " + a + ", " + b);
+        else self.ins(r + " = icmp " + int_comparison(op, signed) + " i32 " + a + ", " + b);
+        return r;
+    }
+
     def binop(self, op: TokenKind, t: Type, a: str, b: str, offset: int) -> str {
         r := self.tmp();
+        if (types.is_int32(t)) return self.binop_int32(op, t, a, b, offset);
         if (t.kind == TypeKind.Int) {
             if (op == TokenKind.Plus) return self.with_overflow("sadd", "i64", a, b, offset, "integer overflow (+)");
             if (op == TokenKind.Minus) return self.with_overflow("ssub", "i64", a, b, offset, "integer overflow (-)");
@@ -1282,7 +1538,8 @@ class Gen {
             self.ins(r + " = icmp " + int_comparison(op, false) + " i32 " + a + ", " + b);
             return r;
         }
-        if (t.kind == TypeKind.Float) {
+        if (t.kind == TypeKind.Float || t.kind == TypeKind.F32) {
+            lt := ll_type(t);
             f := "";
             if (op == TokenKind.Plus) f = "fadd";
             else if (op == TokenKind.Minus) f = "fsub";
@@ -1290,7 +1547,7 @@ class Gen {
             else if (op == TokenKind.Slash) f = "fdiv";
             else if (op == TokenKind.Percent) f = "frem";
             if (f.len > 0) {
-                self.ins(r + " = " + f + " double " + a + ", " + b);
+                self.ins(r + " = " + f + " " + lt + " " + a + ", " + b);
                 return r;
             }
             // NaN != NaN is true: "une" (unordered or not equal).
@@ -1300,7 +1557,7 @@ class Gen {
             else if (op == TokenKind.Lt) c = "olt";
             else if (op == TokenKind.LtEq) c = "ole";
             else if (op == TokenKind.Gt) c = "ogt";
-            self.ins(r + " = fcmp " + c + " double " + a + ", " + b);
+            self.ins(r + " = fcmp " + c + " " + lt + " " + a + ", " + b);
             return r;
         }
         // bool and enumerations: == and !=
@@ -1372,11 +1629,77 @@ class Gen {
         xt := type_of(x, self.ty);
         from := xt.kind;
         v := self.expr(x);
-        if (to == "float") {
-            if (from == TypeKind.Float) return v;
-            return self.conv("sitofp", "i64", v, "double");
+        if (to == "float" || to == "f32") {
+            lt := "double";
+            if (to == "f32") lt = "float";
+            if (from == TypeKind.Float || from == TypeKind.F32) {
+                if (ll_type(xt) == lt) return v;
+                if (to == "f32") return self.conv("fptrunc", "double", v, "float");
+                return self.conv("fpext", "float", v, "double");
+            }
+            if (from == TypeKind.U32) return self.conv("uitofp", "i32", v, lt);
+            return self.conv("sitofp", ll_type(xt), v, lt);       // int, i32
         }
+        if (to == "i32" || to == "u32") return self.convert_int32(to, xt, v, e);
+        if (types.is_int32(xt)) {            // int(…), byte(…) of an i32 or a u32: through an int
+            op := "zext";
+            if (from == TypeKind.I32) op = "sext";
+            return self.convert_number(to, self.ty.int_t, self.conv(op, "i32", v, "i64"), e);
+        }
+        if (from == TypeKind.F32) return self.convert_number(to, self.ty.float_t, self.conv("fpext", "float", v, "double"), e);
         return self.convert_number(to, xt, v, e);
+    }
+
+    // i32(…), u32(…) (§4.6): out of range = panic, as for byte(…).
+    def convert_int32(self, to: str, xt: Type, v: str, e: CallExpr) -> str {
+        from := xt.kind;
+        signed := to == "i32";
+        if ((signed && from == TypeKind.I32) || (!signed && from == TypeKind.U32)) return v;
+        bounds := "(0 to 4294967295)";
+        if (signed) bounds = "(-2147483648 to 2147483647)";
+        what := "a u32";
+        if (signed) what = "an i32";
+        if (from == TypeKind.Byte) return self.conv("zext", "i8", v, "i32");
+        outside := self.tmp();
+        if (types.is_int32(xt)) {          // i32 <-> u32: the same bits, if the value is in both
+            if (signed) self.ins(outside + " = icmp ugt i32 " + v + ", 2147483647");
+            else self.ins(outside + " = icmp slt i32 " + v + ", 0");
+            self.panic_if(outside, e.start, "impossible conversion: this number does not fit in " + what + " " + bounds);
+            return v;
+        }
+        if (from == TypeKind.Float || from == TypeKind.F32) {
+            d := v;
+            if (from == TypeKind.F32) d = self.conv("fpext", "float", v, "double");
+            low := self.tmp();
+            high := self.tmp();
+            inner := self.tmp();
+            lo := "-2147483649.0";
+            hi := "2147483648.0";
+            if (!signed) {
+                lo = "-1.0";
+                hi = "4294967296.0";
+            }
+            self.ins(low + " = fcmp ogt double " + d + ", " + float_const(lo.to_float() catch 0.0));
+            self.ins(high + " = fcmp olt double " + d + ", " + float_const(hi.to_float() catch 0.0));
+            self.ins(inner + " = and i1 " + low + ", " + high);        // false for a NaN
+            self.ins(outside + " = xor i1 " + inner + ", true");
+            self.panic_if(outside, e.start, "impossible conversion: this float does not fit in " + what);
+            op := "fptoui";
+            if (signed) op = "fptosi";
+            return self.conv(op, "double", d, "i32");
+        }
+        // an int
+        if (signed) {
+            a := self.tmp();
+            b := self.tmp();
+            self.ins(a + " = icmp slt i64 " + v + ", -2147483648");
+            self.ins(b + " = icmp sgt i64 " + v + ", 2147483647");
+            self.ins(outside + " = or i1 " + a + ", " + b);
+        } else {
+            self.ins(outside + " = icmp ugt i64 " + v + ", 4294967295");      // also catches negatives
+        }
+        self.panic_if(outside, e.start, "impossible conversion: this number does not fit in " + what + " " + bounds);
+        return self.conv("trunc", "i64", v, "i32");
     }
 
     // str(x) (§7.2, §9.7): a new str, owned.
@@ -1390,7 +1713,7 @@ class Gen {
             self.give_back(b);
             return r;
         }
-        if (from == TypeKind.Array || from == TypeKind.Dict || from == TypeKind.Tuple) {
+        if (from == TypeKind.Array || from == TypeKind.Dict || from == TypeKind.Tuple || from == TypeKind.Fixed) {
             // a container (§4.6): written into a hidden buffer, which becomes the str
             c := self.expr(x);
             buffer := self.tmp();
@@ -1470,8 +1793,38 @@ class Gen {
         self.n_labels = 0;
         self.terminated = false;
         v := "%v";
-        if (t.kind != TypeKind.Tuple) self.retain_t(t, v);
-        if (t.kind == TypeKind.Array) {
+        if (t.kind != TypeKind.Tuple && t.kind != TypeKind.Fixed) self.retain_t(t, v);
+        if (t.kind == TypeKind.Fixed) {          // its cells, in a slot: v is a value (§4.10)
+            et := elem_of(t, self.ty);
+            cells := self.slot("c", ll_type(t));
+            self.ins("store " + ll_type(t) + " " + v + ", ptr " + cells);
+            self.add_char("%b", int('['));
+            i := self.slot("i", "i64");
+            self.ins("store i64 0, ptr " + i);
+            lcond := self.label();
+            lbody := self.label();
+            lend := self.label();
+            self.terminate("br label %L" + str(lcond));
+            self.place_label(lcond);
+            k := self.tmp();
+            self.ins(k + " = load i64, ptr " + i);
+            more := self.tmp();
+            self.ins(more + " = icmp slt i64 " + k + ", " + str(t.count));
+            self.terminate("br i1 " + more + ", label %L" + str(lbody) + ", label %L" + str(lend));
+            self.place_label(lbody);
+            self.separator("%b", k);
+            cell := self.tmp();
+            x := self.tmp();
+            self.ins(cell + " = getelementptr inbounds " + ll_type(t) + ", ptr " + cells + ", i64 0, i64 " + k);
+            self.ins(x + " = load " + ll_type(et) + ", ptr " + cell);
+            self.show_value(et, "%b", x);
+            next := self.tmp();
+            self.ins(next + " = add i64 " + k + ", 1");
+            self.ins("store i64 " + next + ", ptr " + i);
+            self.terminate("br label %L" + str(lcond));
+            self.place_label(lend);
+            self.add_char("%b", int(']'));
+        } else if (t.kind == TypeKind.Array) {
             et := elem_of(t, self.ty);
             self.add_char("%b", int('['));
             i := self.slot("i", "i64");
@@ -1551,7 +1904,7 @@ class Gen {
             }
             self.add_char("%b", int(')'));
         }
-        if (t.kind != TypeKind.Tuple) self.release_t(t, v);
+        if (t.kind != TypeKind.Tuple && t.kind != TypeKind.Fixed) self.release_t(t, v);
         self.ins("ret void");
         self.constants.push("define internal void " + name + "(ptr %b, " + ll_type(t) + " %v) {\nentry:\n" + "".join(self.allocas)
                             + "".join(self.body) + "}\n");
@@ -1616,6 +1969,10 @@ class Gen {
             self.ins("call void @mfox_builder_add_int(ptr " + b + ", i64 " + v + ")");
         } else if (k == TypeKind.Byte) {
             self.ins("call void @mfox_builder_add_int(ptr " + b + ", i64 " + self.conv("zext", "i8", v, "i64") + ")");
+        } else if (types.is_int32(t)) {
+            self.ins("call void @mfox_builder_add_int(ptr " + b + ", i64 " + self.int32_wide(t, v) + ")");
+        } else if (k == TypeKind.F32) {
+            self.ins("call void @mfox_builder_add_f32(ptr " + b + ", float " + v + ")");
         } else if (k == TypeKind.Float) {
             self.ins("call void @mfox_builder_add_float(ptr " + b + ", double " + v + ")");
         } else if (k == TypeKind.Bool) {
@@ -1639,7 +1996,7 @@ class Gen {
                 self.ins(r + " = call ptr " + enum_helper(en, "str") + "(i64 " + v + ")");
                 self.ins("call void @mfox_builder_add_str(ptr " + b + ", ptr " + r + ")");
             }
-        } else if (k == TypeKind.Array || k == TypeKind.Dict || k == TypeKind.Tuple) {
+        } else if (k == TypeKind.Array || k == TypeKind.Dict || k == TypeKind.Tuple || k == TypeKind.Fixed) {
             self.ins("call void " + self.show_function(t) + "(ptr " + b + ", " + ll_type(t) + " " + v + ")");
         } else {             // an object: held during its __str__, which may drop its last other reference
             o := v;
@@ -1668,6 +2025,11 @@ class Gen {
             } else if (from == TypeKind.Byte) {
                 c := self.conv("zext", "i8", v, "i64");
                 self.ins(r + " = call ptr @mfox_str_int(i64 " + c + ")");
+            } else if (types.is_int32(xt)) {
+                c := self.int32_wide(xt, v);
+                self.ins(r + " = call ptr @mfox_str_int(i64 " + c + ")");
+            } else if (from == TypeKind.F32) {
+                self.ins(r + " = call ptr @mfox_str_f32(float " + v + ")");      // the shortest text of the f32 (§4.1)
             } else if (from == TypeKind.Float) {
                 self.ins(r + " = call ptr @mfox_str_float(double " + v + ")");
             } else if (from == TypeKind.Bool) {
@@ -1730,9 +2092,10 @@ class Gen {
     def to_raw(self, value: str, p: Type, arg: Expr, k: int, fn: FunctionInfo) -> str {
         v := value;
         bits := types.raw_int_bits(p.raw);
+        at := type_of(arg, self.ty);
+        if (sema.is_sized_kind(at) && at.kind != TypeKind.Byte) return v;      // i32, u32, f32: the C type itself (§14)
         if (p.kind == TypeKind.Raw && bits > 0) {
             is_signed := raw_signed(p.raw);
-            at := type_of(arg, self.ty);
             if (at.kind == TypeKind.Char) v = self.conv("zext", "i32", v, "i64");
             else if (at.kind == TypeKind.Byte) v = self.conv("zext", "i8", v, "i64");
             message := "value out of the range of " + p.name + " (argument " + str(k + 1) + " of " + fn.f.name.text + ")";
@@ -1839,15 +2202,74 @@ class Gen {
         return r;
     }
 
+    // A tuple given to C (§14): its eightbytes loaded from a copy in memory, or that copy (byval).
+    def c_argument(self, v: str, t: Type, c: CPass) -> str {
+        slot := self.spill(t, v);
+        if (c.memory) return c_byval(t) + " " + slot;
+        parts: str[] = [];
+        for (j, piece in c.pieces) {
+            at := slot;
+            if (j > 0) {
+                at = self.tmp();
+                self.ins(at + " = getelementptr inbounds i8, ptr " + slot + ", i64 8");
+            }
+            x := self.tmp();
+            self.ins(x + " = load " + piece + ", ptr " + at);
+            parts.push(piece + " " + x);
+        }
+        return ", ".join(parts);
+    }
+
+    // A call of a C function that returns a tuple (§14): through memory given by the caller (sret),
+    // or its eightbytes stored into a slot, read back as the tuple.
+    def c_tuple_call(self, e: CallExpr, fn: FunctionInfo, target: str, a: Arguments) -> str {
+        t := fn.ret;
+        plan := c_plan(fn);
+        c := plan[0];
+        slot := self.slot("c", ll_type(t));
+        args := a.text;
+        sig := "";
+        if (fn.variadic) sig = c_signature(fn).call_type + " ";
+        if (c == null || c.memory) {
+            sep := "";
+            if (args != "") sep = ", ";
+            self.ins("call void " + sig + target + "(" + c_sret(t) + " " + slot + sep + args + ")");
+        } else {
+            r := self.tmp();
+            pt := c_pieces_type(c);
+            self.ins(r + " = call " + pt + " " + sig + target + "(" + args + ")");
+            for (j, piece in c.pieces) {
+                x := r;
+                if (c.pieces.len > 1) {
+                    x = self.tmp();
+                    self.ins(x + " = extractvalue " + pt + " " + r + ", " + str(j));
+                }
+                at := slot;
+                if (j > 0) {
+                    at = self.tmp();
+                    self.ins(at + " = getelementptr inbounds i8, ptr " + slot + ", i64 8");
+                }
+                self.ins("store " + piece + " " + x + ", ptr " + at);
+            }
+        }
+        for (x in a.to_return) self.give_back(x);
+        v := self.tmp();
+        self.ins(v + " = load " + ll_type(t) + ", ptr " + slot);
+        return v;
+    }
+
     // Evaluates the arguments of e for `fn`; `offset_params`: 1 if fn receives self as its first parameter.
     def eval_arguments(self, e: CallExpr, fn: FunctionInfo, offset_params: int) -> Arguments {
         to_return: Borrow[] = [];
         parts: str[] = [];
+        plan: CPass?[] = [];
+        if (fn.is_extern) plan = c_plan(fn);
         for (k, arg in e.args) {
             ta := type_of(arg, self.ty);
             type := "";
             attr := "";
             v := "";
+            whole := "";
             if (ta.kind != TypeKind.Str && types.prints_shown(fn)) {
                 // io.print(x), x not a str (§13.3): its text, a new str released after the call
                 shown := self.text_of(arg);
@@ -1866,21 +2288,28 @@ class Gen {
                 else type = ll_type(ta);
             } else {
                 v = self.expr(arg);
-                if (k + offset_params < fn.params.len) {
+                if (k + offset_params < fn.params.len && fn.is_extern && fn.params[k + offset_params].kind == TypeKind.Tuple) {
+                    p := fn.params[k + offset_params];
+                    if (c := plan[k + offset_params + 1]) whole = self.c_argument(v, p, c);       // a C struct (§14)
+                } else if (k + offset_params < fn.params.len) {
                     p := fn.params[k + offset_params];
                     if (fn.is_extern) v = self.to_raw(v, p, arg, k, fn);
                     type = ll_type(p);
                     if (fn.is_extern) attr = ll_attribute(p);
                 } else if (ta.kind == TypeKind.Bool || ta.kind == TypeKind.Byte) {
-                    // Variadic argument: C promotions (bool, byte -> int; float stays double).
+                    // Variadic argument: C promotions (bool, byte -> int; f32 -> double; float stays double).
                     v = self.conv("zext", ll_type(ta), v, "i32");
                     type = "i32";
+                } else if (ta.kind == TypeKind.F32) {
+                    v = self.conv("fpext", "float", v, "double");
+                    type = "double";
                 } else {
                     type = ll_type(ta);
                 }
             }
             if (k > 0) parts.push(", ");
-            parts.push(type + attr + " " + v);
+            if (whole != "") parts.push(whole);
+            else parts.push(type + attr + " " + v);
         }
         return ("".join(parts), to_return);
     }
@@ -1888,6 +2317,7 @@ class Gen {
     // Calls `target` (a named function, or a pointer read from a vtable) with arguments already
     // evaluated. `receiver`: self, for an instance method. Gives back the borrowed arguments.
     def call_function(self, e: CallExpr, fn: FunctionInfo, target: str, receiver: str?, a: Arguments) -> str {
+        if (fn.is_extern && fn.ret.kind == TypeKind.Tuple) return self.c_tuple_call(e, fn, target, a);
         args := a.text;
         if (receiver != null) {
             sep := "";
@@ -1897,13 +2327,7 @@ class Gen {
         ret := ll_type(fn.ret);
         // Type of the function at the call: needed for a variadic function.
         sig := "";
-        if (fn.variadic) {
-            ps: str[] = [];
-            for (param in fn.params) ps.push(ll_type(param));
-            sep := "";
-            if (fn.params.len > 0) sep = ", ";
-            sig = "(" + ", ".join(ps) + sep + "...) ";
-        }
+        if (fn.variadic) sig = c_signature(fn).call_type + " ";
         // a direct call of a function of lib/: the caller's place first (§11.4); a function of lib/
         // passes on the one it received
         if (types.tracks_caller(fn) && (target == function_name(fn) || fn.cls != null)) {      // a method: through the vtable too
@@ -2014,7 +2438,8 @@ class Gen {
     // cell is held during an __eq__, which may change the array.
     def find_equal(self, elem: Type) -> str {
         k := elem.kind;
-        if (k == TypeKind.Int || k == TypeKind.Char || k == TypeKind.Bool || k == TypeKind.Byte || k == TypeKind.Enum) return "null";
+        if (k == TypeKind.Int || k == TypeKind.Char || k == TypeKind.Bool || k == TypeKind.Byte || k == TypeKind.Enum
+            || types.is_int32(elem)) return "null";
         if (found := self.equal_adapters.get(elem.id)) return found;
         name := "@\"mfox:find_equal." + str(self.equal_adapters.len) + "\"";
         self.equal_adapters[elem.id] = name;
@@ -2300,7 +2725,7 @@ class Gen {
     // A key widened to an i64 (a str: its address; the runtime compares the contents).
     def key_i64(self, k: Type, v: str) -> str {
         if (k.kind == TypeKind.Str || k.kind == TypeKind.Class) return self.conv("ptrtoint", "ptr", v, "i64");
-        if (k.kind == TypeKind.Tuple) {
+        if (k.kind == TypeKind.Tuple || k.kind == TypeKind.Fixed) {
             // a tuple: boxed into an object, which the dictionary keeps if it adds the key
             box := self.tmp();
             bt := self.key_box_type(k);
@@ -2317,13 +2742,14 @@ class Gen {
         if (k.kind == TypeKind.Char) return self.conv("zext", "i32", v, "i64");
         if (k.kind == TypeKind.Bool) return self.conv("zext", "i1", v, "i64");
         if (k.kind == TypeKind.Byte) return self.conv("zext", "i8", v, "i64");
+        if (types.is_int32(k)) return self.int32_wide(k, v);       // an int key for the runtime (kind 0)
         return v;
     }
 
     // The reverse of key_i64: a key read back from the runtime (for-in, §6.4).
     def key_from_i64(self, k: Type, v: str) -> str {
         if (k.kind == TypeKind.Str || k.kind == TypeKind.Class) return self.conv("inttoptr", "i64", v, "ptr");
-        if (k.kind == TypeKind.Tuple) {
+        if (k.kind == TypeKind.Tuple || k.kind == TypeKind.Fixed) {
             box := self.conv("inttoptr", "i64", v, "ptr");
             p := self.tmp();
             r := self.tmp();
@@ -2334,7 +2760,15 @@ class Gen {
         if (k.kind == TypeKind.Char) return self.conv("trunc", "i64", v, "i32");
         if (k.kind == TypeKind.Bool) return self.conv("trunc", "i64", v, "i1");
         if (k.kind == TypeKind.Byte) return self.conv("trunc", "i64", v, "i8");
+        if (types.is_int32(k)) return self.conv("trunc", "i64", v, "i32");
         return v;
+    }
+
+    // An i32 or a u32 widened to an int, the same value.
+    def int32_wide(self, t: Type, v: str) -> str {
+        op := "zext";
+        if (t.kind == TypeKind.I32) op = "sext";
+        return self.conv(op, "i32", v, "i64");
     }
 
     // The boxes of tuple keys, once the dictionary has retained those it keeps.
@@ -2415,7 +2849,7 @@ class Gen {
         self.at_caller = saved_at_caller;
         boxed := "0";
         refs := "null";
-        if (k.kind == TypeKind.Tuple) {
+        if (k.kind == TypeKind.Tuple || k.kind == TypeKind.Fixed) {
             boxed = str(ll_size(k));
             refs = self.refs_descriptor(k);
         }
@@ -2429,6 +2863,7 @@ class Gen {
         r := self.tmp();
         if (k == TypeKind.Int || k == TypeKind.Enum) return v;
         if (k == TypeKind.Char || k == TypeKind.Bool || k == TypeKind.Byte) return self.conv("zext", ll_type(t), v, "i64");
+        if (types.is_int32(t)) return self.int32_wide(t, v);        // the hash of the same int
         if (k == TypeKind.Str) {
             self.ins(r + " = call i64 @mfox_str_hash(ptr " + v + ")");
             return r;
@@ -2451,6 +2886,18 @@ class Gen {
             }
             return h;
         }
+        if (k == TypeKind.Fixed) {          // its cells, in order (§4.10)
+            h := "0";
+            if (e := t.elem) {
+                for (j := 0; j < t.count; j += 1) {
+                    fh := self.hash_value(e, self.part(t, v, j));
+                    x := self.tmp();
+                    self.ins(x + " = call i64 @mfox_hash_combine(i64 " + h + ", i64 " + fh + ")");
+                    h = x;
+                }
+            }
+            return h;
+        }
         return "0";
     }
 
@@ -2470,7 +2917,7 @@ class Gen {
             self.ins(r + " = call zeroext i1 " + self.vtable_entry(a, m.index_vtable) + "(ptr " + a + ", ptr " + b + ")");
             return r;
         }
-        if (k == TypeKind.Tuple) {
+        if (k == TypeKind.Tuple || k == TypeKind.Fixed) {
             self.ins(r + " = call zeroext i1 " + self.tuple_equal(t) + "(" + ll_type(t) + " " + a + ", " + ll_type(t) + " " + b + ")");
             return r;
         }
@@ -2560,11 +3007,15 @@ class Gen {
         self.n_labels = 0;
         self.terminated = false;
         r := "true";
-        for (j, f in t.params) {
-            e := self.cell_equal(f, self.part(t, "%a", j), self.part(t, "%b", j));      // a T? field too (§4.8)
-            x := self.tmp();
-            self.ins(x + " = and i1 " + r + ", " + e);
-            r = x;
+        if (t.kind == TypeKind.Fixed) {
+            r = self.cells_equal(t);
+        } else {
+            for (j, f in t.params) {
+                e := self.cell_equal(f, self.part(t, "%a", j), self.part(t, "%b", j));      // a T? field too (§4.8)
+                x := self.tmp();
+                self.ins(x + " = and i1 " + r + ", " + e);
+                r = x;
+            }
         }
         self.ins("ret i1 " + r);
         lt := ll_type(t);
@@ -2577,6 +3028,50 @@ class Gen {
         self.terminated = saved_terminated;
         self.at_caller = saved_at_caller;
         return name;
+    }
+
+    // In the function that compares two fixed arrays %a and %b of type t (§4.10): their cells one by
+    // one, until two differ. Returns the result.
+    def cells_equal(self, t: Type) -> str {
+        e := elem_of(t, self.ty);
+        lt := ll_type(t);
+        a := self.slot("a", lt);
+        b := self.slot("b", lt);
+        self.ins("store " + lt + " %a, ptr " + a);
+        self.ins("store " + lt + " %b, ptr " + b);
+        i := self.slot("i", "i64");
+        same := self.slot("same", "i1");
+        self.ins("store i64 0, ptr " + i);
+        self.ins("store i1 true, ptr " + same);
+        lcond := self.label();
+        lbody := self.label();
+        lend := self.label();
+        self.terminate("br label %L" + str(lcond));
+        self.place_label(lcond);
+        k := self.tmp();
+        self.ins(k + " = load i64, ptr " + i);
+        more := self.tmp();
+        self.ins(more + " = icmp slt i64 " + k + ", " + str(t.count));
+        self.terminate("br i1 " + more + ", label %L" + str(lbody) + ", label %L" + str(lend));
+        self.place_label(lbody);
+        pa := self.tmp();
+        pb := self.tmp();
+        x := self.tmp();
+        y := self.tmp();
+        self.ins(pa + " = getelementptr inbounds " + lt + ", ptr " + a + ", i64 0, i64 " + k);
+        self.ins(pb + " = getelementptr inbounds " + lt + ", ptr " + b + ", i64 0, i64 " + k);
+        self.ins(x + " = load " + ll_type(e) + ", ptr " + pa);
+        self.ins(y + " = load " + ll_type(e) + ", ptr " + pb);
+        eq := self.cell_equal(e, x, y);
+        self.ins("store i1 " + eq + ", ptr " + same);
+        next := self.tmp();
+        self.ins(next + " = add i64 " + k + ", 1");
+        self.ins("store i64 " + next + ", ptr " + i);
+        self.terminate("br i1 " + eq + ", label %L" + str(lcond) + ", label %L" + str(lend));
+        self.place_label(lend);
+        r := self.tmp();
+        self.ins(r + " = load i1, ptr " + same);
+        return r;
     }
 
     // The function that compares two arrays or two dictionaries of type t (§7.3): an array, the same
@@ -2921,8 +3416,22 @@ class Gen {
             } else if (k == TypeKind.Byte) {
                 values.push(self.conv("zext", "i8", self.expr(x), "i64"));
                 k = TypeKind.Int;
+            } else if (types.is_int32(xt)) {
+                values.push(self.int32_wide(xt, self.expr(x)));
+                k = TypeKind.Int;
+            } else if (k == TypeKind.F32 && part.has_format) {
+                // {x:.2}, {x:e}: the exact value, as a float; otherwise the float whose text is that of the f32
+                xv := self.expr(x);
+                if (part.precision < 0 && part.kind != int('e')) {
+                    f := self.tmp();
+                    self.ins(f + " = call double @mfox_f32_shown(float " + xv + ")");
+                    values.push(f);
+                } else {
+                    values.push(self.conv("fpext", "float", xv, "double"));
+                }
+                k = TypeKind.Float;
             } else if (k == TypeKind.Str || (!part.has_format && (k == TypeKind.Builder || k == TypeKind.Array || k == TypeKind.Dict
-                                                                     || k == TypeKind.Tuple))) {
+                                                                     || k == TypeKind.Tuple || k == TypeKind.Fixed))) {
                 b := self.borrow(x);
                 values.push(b.v);
                 held.push(b);
@@ -2970,7 +3479,7 @@ class Gen {
                 self.ins("call void @mfox_builder_add_char(ptr " + buffer + ", i32 " + v + ")");
             } else if (t == TypeKind.Builder) {
                 self.ins("call void @mfox_builder_add_builder(ptr " + buffer + ", ptr " + v + ")");
-            } else if (t == TypeKind.Array || t == TypeKind.Dict || t == TypeKind.Tuple) {
+            } else if (t == TypeKind.Array || t == TypeKind.Dict || t == TypeKind.Tuple || t == TypeKind.Fixed) {
                 if (x := part.expr) {
                     xt := type_of(x, self.ty);
                     self.ins("call void " + self.show_function(xt) + "(ptr " + buffer + ", " + ll_type(xt) + " " + v + ")");
@@ -3013,7 +3522,7 @@ class Gen {
             self.give_back(a);
         } else if (is_plain_shown(k)) {
             self.add_plain(k, self.expr(x), b.v);
-        } else if (k == TypeKind.Array || k == TypeKind.Dict || k == TypeKind.Tuple) {
+        } else if (k == TypeKind.Array || k == TypeKind.Dict || k == TypeKind.Tuple || k == TypeKind.Fixed) {
             a := self.borrow(x);       // a container: written directly into b (§4.6)
             self.ins("call void " + self.show_function(xt) + "(ptr " + b.v + ", " + ll_type(xt) + " " + a.v + ")");
             self.give_back(a);
@@ -3256,6 +3765,7 @@ class Gen {
         ot := o.value_type;
         if (wrap_count(o) > 0) ot = type_of(o, self.ty);
         if (ot is Type && ot.kind == TypeKind.Dict) return self.dict_method(e, c);
+        if (ot is Type && ot.kind == TypeKind.Fixed) return self.fixed_method(e, c);
         if (ot is Type && ot.kind == TypeKind.Str) return self.str_method(e, c);
         if (ot is Type && ot.kind == TypeKind.Builder) return self.builder_method(e, c);
         if (ot is Type && ot.kind == TypeKind.Class && (c.name.text == "write" || c.name.text == "print")) {
@@ -3459,6 +3969,12 @@ class Gen {
 
     // Wraps v (of type `from`) into `to`: T -> T?, null -> T?, T -> T!, error -> T! (like sema).
     def wrap_value(self, value: str, from: Type, to: Type) -> str {
+        if (from.kind == TypeKind.Fixed && to.kind == TypeKind.Array) {
+            // a readonly T[] (§4.10): a view of a copy of its cells, or an array if the callee may keep it
+            cells := self.spill(from, value);
+            if (self.wrap_view && !owns(elem_of(from, self.ty))) return self.fixed_view(from, cells);
+            return self.fixed_array(from, cells);
+        }
         if (to.kind == TypeKind.Interface && sema.iterable_elem(from) != null) {
             // an array or a dictionary -> an Iterable: a hidden object of the prelude holds it (§9.8)
             if (k := self.hidden_class(from, true)) return self.to_interface(self.hidden_object(k, from, value, self.wrap_at), k.type, to);
@@ -3599,21 +4115,339 @@ class Gen {
 
     // t[a..b] (§7.6): the object, then the bounds from left to right; a missing start is 0, a missing
     // end is the length. A copy for an array; a str may share its bytes (A.2). Owned.
+    // ---------- Fixed arrays (§4.10)
+
+    // A value in a new slot of the entry block: its address.
+    def spill(self, t: Type, v: str) -> str {
+        slot := self.slot("x", ll_type(t));
+        self.ins("store " + ll_type(t) + " " + v + ", ptr " + slot);
+        return slot;
+    }
+
+    // The cells of a T[n] at `cells` seen as a T[]: a header on the stack, immortal, that owns nothing.
+    def fixed_view(self, t: Type, cells: str) -> str {
+        elem := elem_of(t, self.ty);
+        view := self.slot("w", "[7 x i64]");
+        refs := "null";
+        if (owns(elem) && !counted(elem)) refs = self.refs_descriptor(elem);
+        self.ins("call void @mfox_fixed_view(ptr " + view + ", ptr " + cells + ", i64 " + str(t.count) + ", i64 " + str(ll_size(elem))
+                 + ", i32 " + str(b2i(counted(elem))) + ", ptr " + refs + ")");
+        return view;
+    }
+
+    // A new T[] of the owned cells of a T[n] at `cells`: they move into it.
+    def fixed_array(self, t: Type, cells: str) -> str {
+        r := self.new_array(elem_of(t, self.ty), t.count);
+        self.ins("call void @mfox_array_fill(ptr " + r + ", ptr " + cells + ", i64 " + str(t.count) + ")");
+        return r;
+    }
+
+    // [a, b, c] for a T[n]: an aggregate, its cells from left to right, each owned.
+    def fixed_literal(self, e: ArrayExpr, t: Type) -> str {
+        elem := elem_of(t, self.ty);
+        values: str[] = [];
+        for (x in e.elems) {
+            v := self.expr(x);
+            if (owns(elem)) self.keep(v, elem);
+            values.push(v);
+        }
+        r := "undef";
+        for (k, v in values) {
+            if (owns(elem)) self.drop(v);
+            n := self.tmp();
+            self.ins(n + " = insertvalue " + ll_type(t) + " " + r + ", " + ll_type(elem) + " " + v + ", " + str(k));
+            r = n;
+        }
+        return r;
+    }
+
+    // [a, b] * 3 for a T[n] (§4.10): a and b evaluated once, then repeated; each copy owned.
+    def fixed_repeat(self, e: BinaryExpr) -> str {
+        t := own_type(e, self.ty);
+        elem := elem_of(t, self.ty);
+        g := e.left;
+        if (!(g is ArrayExpr)) return "undef";
+        values: str[] = [];
+        for (x in g.elems) {
+            v := self.expr(x);
+            if (owns(elem)) self.keep(v, elem);
+            values.push(v);
+        }
+        r := "undef";
+        if (values.len == 0) return r;
+        for (k := 0; k < t.count; k += 1) {
+            v := values[k % values.len];
+            if (k >= values.len) self.retain_t(elem, v);        // a copy more
+            n := self.tmp();
+            self.ins(n + " = insertvalue " + ll_type(t) + " " + r + ", " + ll_type(elem) + " " + v + ", " + str(k));
+            r = n;
+        }
+        if (owns(elem)) {
+            for (v in values) self.drop(v);
+        }
+        return r;
+    }
+
+    // The base of c and its steps into the value of the base, outer first: t[k].pos.x, m[i][j].
+    def part_steps(self, c: Expr) -> (base: Expr, steps: Expr[]) {
+        steps: Expr[] = [];
+        base := c;
+        going := true;
+        while (going) {
+            going = false;
+            if (base is MemberExpr) {
+                bo := base.object;
+                if (type_of(bo, self.ty).kind == TypeKind.Tuple && !base.safe) {
+                    steps.insert(0, base);
+                    base = bo;
+                    going = true;
+                }
+            } else if (base is IndexExpr) {
+                bo := base.object;
+                if (type_of(bo, self.ty).kind == TypeKind.Fixed) {
+                    steps.insert(0, base);
+                    base = bo;
+                    going = true;
+                }
+            }
+        }
+        return (base: base, steps: steps);
+    }
+
+    // A base that a place can hold: a local or a global, a field of an object, a cell of an array
+    // or of a dictionary (a parameter or a call result is a value, not a place).
+    def part_base(self, base: Expr) -> bool {
+        if (kind_of(base) == Kind.Name) {
+            s := sym_of(base);
+            return s != null && (s.kind == SymbolKind.Local || s.kind == SymbolKind.Global) && !s.closure_self;
+        }
+        if (base is MemberExpr) return !base.safe && base.field != null && type_of(base.object, self.ty).kind == TypeKind.Class;
+        if (base is IndexExpr) {
+            k := type_of(base.object, self.ty).kind;
+            return k == TypeKind.Array || k == TypeKind.Dict;
+        }
+        return false;
+    }
+
+    // Evaluates the parts of the place c in the order of §7.1: the holder of its base, the index or
+    // the key of a cell, then the indices of its fixed cells. `hold`: the holder is counted (a
+    // destructuring, where an earlier assignment may replace it).
+    def part_place(self, c: Expr, hold: bool) -> PartPlace {
+        p := self.part_steps(c);
+        base := p.base;
+        none: Borrow = ("", false, self.ty.error);
+        h := none;
+        kb := none;
+        place := "";
+        if (base is MemberExpr) {
+            if (hold) h = self.hold(base.object);
+            else h = self.borrow(base.object);
+        } else if (base is IndexExpr) {
+            ot := type_of(base.object, self.ty);
+            if (hold) h = self.hold(base.object);
+            else h = self.borrow(base.object);
+            if (ot.kind == TypeKind.Dict) {
+                if (hold) kb = self.hold(base.index);
+                else kb = self.borrow(base.index);
+                place = self.key_i64(key_of(ot, self.ty), kb.v);
+            } else {
+                place = self.expr(base.index);
+            }
+        }
+        r := PartPlace(base, h, kb, place);
+        for (x in p.steps) {
+            r.steps.push(x);
+            if (x is MemberExpr) r.indices.push(", i32 " + str(sema.tuple_index(type_of(x.object, self.ty), x.name.text)));
+            else if (x is IndexExpr) r.indices.push(", i64 " + self.expr(x.index));
+        }
+        return r;
+    }
+
+    // The address of the place, after its value (§7.1): a cell of an array or of a dictionary may
+    // have moved meanwhile; a key must be there; each index of a fixed cell is checked.
+    def part_address(self, r: PartPlace) -> str {
+        base := r.base;
+        bt := type_of(base, self.ty);
+        addr := "";
+        prefix := "";
+        if (base is MemberExpr) {
+            if (f := base.field) addr = self.field_address(r.holder.v, type_of(base.object, self.ty), f);
+        } else if (base is IndexExpr) {
+            ot := type_of(base.object, self.ty);
+            if (ot.kind == TypeKind.Dict) addr = self.dict_cell(r.holder.v, r.place, false, base.start);
+            else addr = self.cell_of(r.holder.v, ot, r.place, base.start);
+        } else if (s := sym_of(base)) {
+            if (s.kind == SymbolKind.Local) addr = "%v" + str(s.index);
+            else addr = global_name(s);
+            bt = s.storage_type(self.ty);
+            parts: str[] = [];
+            for (part in s.path) parts.push(", i32 " + str(part));      // a narrowed T?: its value (§7.4)
+            prefix = "".join(parts);
+        }
+        for (k, x in r.steps) {
+            if (!(x is IndexExpr)) continue;
+            if (x.index.constant != null) continue;           // checked by sema
+            n := type_of(x.object, self.ty).count;
+            i := r.indices[k][6..];          // after ", i64 "
+            outside := self.tmp();
+            self.ins(outside + " = icmp uge i64 " + i + ", " + str(n));       // also catches negatives
+            lpanic := self.label();
+            lok := self.label();
+            self.terminate("br i1 " + outside + ", label %L" + str(lpanic) + ", label %L" + str(lok) + ", !prof !0");
+            self.place_label(lpanic);
+            self.ins("call void @mfox_panic_index(" + self.where(x.start) + ", i64 " + i + ", i64 " + str(n) + ")");
+            self.terminate("unreachable");
+            self.place_label(lok);
+        }
+        if (prefix == "" && r.indices.len == 0) return addr;
+        a := self.tmp();
+        self.ins(a + " = getelementptr inbounds " + ll_type(bt) + ", ptr " + addr + ", i32 0" + prefix + "".join(r.indices));
+        return a;
+    }
+
+    def part_release(self, r: PartPlace) {
+        if (r.key.v != "") self.free_boxes();
+        self.give_back(r.key);
+        self.give_back(r.holder);
+    }
+
+    // a[i] of a T[n]: read in the memory of the place that holds it when it is one and the indices
+    // are pure; otherwise the value of a, held in a slot, and its cell.
+    def fixed_read(self, e: IndexExpr, retain: bool) -> str {
+        et := own_type(e, self.ty);
+        p := self.part_steps(e);
+        direct := self.part_base(p.base);
+        for (x in p.steps) {
+            if (x is IndexExpr && !self.pure(x.index)) direct = false;
+        }
+        r := self.tmp();
+        if (direct) {
+            place := self.part_place(e, false);
+            self.ins(r + " = load " + ll_type(et) + ", ptr " + self.part_address(place));
+            if (retain && owns(et)) self.retain_t(et, r);
+            self.part_release(place);
+            return r;
+        }
+        ot := type_of(e.object, self.ty);
+        o := self.borrow(e.object);
+        if (c := e.index.constant) {
+            self.ins(r + " = extractvalue " + ll_type(ot) + " " + o.v + ", " + str(c.i));
+        } else {
+            i := self.expr(e.index);
+            cells := self.spill(ot, o.v);
+            outside := self.tmp();
+            self.ins(outside + " = icmp uge i64 " + i + ", " + str(ot.count));
+            lpanic := self.label();
+            lok := self.label();
+            self.terminate("br i1 " + outside + ", label %L" + str(lpanic) + ", label %L" + str(lok) + ", !prof !0");
+            self.place_label(lpanic);
+            self.ins("call void @mfox_panic_index(" + self.where(e.start) + ", i64 " + i + ", i64 " + str(ot.count) + ")");
+            self.terminate("unreachable");
+            self.place_label(lok);
+            cell := self.tmp();
+            self.ins(cell + " = getelementptr inbounds " + ll_type(ot) + ", ptr " + cells + ", i64 0, i64 " + i);
+            self.ins(r + " = load " + ll_type(et) + ", ptr " + cell);
+        }
+        if (retain && owns(et)) self.retain_t(et, r);        // before giving back the value that holds it
+        self.give_back(o);
+        return r;
+    }
+
+    // The methods of a T[n] (§4.10): to_array, sort and reverse of a place, and those of a T[]
+    // that read it, on a view of its cells.
+    def fixed_method(self, e: CallExpr, c: MemberExpr) -> str {
+        o := c.object;
+        t := type_of(o, self.ty);
+        m := c.name.text;
+        if (m == "to_array") return self.fixed_array(t, self.spill(t, self.expr(o)));
+        if (m == "sort" || m == "reverse") {
+            // a copy of the cells is sorted, then stored back: the place may move while `less` runs
+            place := self.part_place(o, false);
+            v := self.tmp();
+            self.ins(v + " = load " + ll_type(t) + ", ptr " + self.part_address(place));
+            self.retain_t(t, v);
+            cells := self.spill(t, v);
+            self.array_method(e, c, self.fixed_view(t, cells));
+            sorted := self.tmp();
+            self.ins(sorted + " = load " + ll_type(t) + ", ptr " + cells);
+            self.store_value(t, sorted, self.part_address(place));
+            self.part_release(place);
+            return "";
+        }
+        b := self.borrow(o);
+        r := self.array_method(e, c, self.fixed_view(t, self.spill(t, b.v)));
+        self.give_back(b);
+        return r;
+    }
+
+    // for (x in a), for (k, x in a) over a T[n] (§6.4): a copy of a in the hidden variable.
+    def fixed_for(self, i: ForInStmt, h: Symbol, a: Symbol) {
+        ht := h.get_type(self.ty);
+        et := elem_of(ht, self.ty);
+        v := self.expr(i.iterable);
+        self.allocas.push("  %v" + str(h.index) + " = alloca " + ll_type(ht) + "\n");
+        self.ins("store " + ll_type(ht) + " " + v + ", ptr %v" + str(h.index));
+        mark := self.live.len;
+        if (owns(ht)) self.live.push(h);
+        pos := self.slot("i", "i64");
+        self.ins("store i64 0, ptr " + pos);
+        lcond := self.label();
+        lbody := self.label();
+        lstep := self.label();
+        lend := self.label();
+        self.place_label(lcond);
+        j := self.tmp();
+        self.ins(j + " = load i64, ptr " + pos);
+        ok := self.tmp();
+        self.ins(ok + " = icmp slt i64 " + j + ", " + str(ht.count));
+        self.terminate("br i1 " + ok + ", label %L" + str(lbody) + ", label %L" + str(lend));
+        self.place_label(lbody);
+        inner := self.live.len;
+        cell := self.tmp();
+        x := self.tmp();
+        self.ins(cell + " = getelementptr inbounds " + ll_type(ht) + ", ptr %v" + str(h.index) + ", i64 0, i64 " + j);
+        self.ins(x + " = load " + ll_type(et) + ", ptr " + cell);
+        if (b := i.second_sym) {
+            self.bind_loop_variable(a, j);
+            self.bind_loop_variable(b, x);
+        } else {
+            self.bind_loop_variable(a, x);
+        }
+        self.loops.push(Target(lstep, lend, inner));
+        self.scope(i.body);
+        self.loops.pop();
+        if (!self.terminated) {
+            self.release_since(inner);
+            self.terminate("br label %L" + str(lstep));
+        }
+        self.truncate_live(inner);
+        self.place_label(lstep);
+        next := self.tmp();
+        self.ins(next + " = add i64 " + j + ", 1");
+        self.ins("store i64 " + next + ", ptr " + pos);
+        self.terminate("br label %L" + str(lcond));
+        self.place_label(lend);
+        self.release_since(mark);
+        self.truncate_live(mark);
+    }
+
     def slice(self, e: SliceExpr) -> str {
         t := type_of(e.object, self.ty);
         o := self.borrow(e.object);
+        arr := o.v;
+        if (t.kind == TypeKind.Fixed) arr = self.fixed_view(t, self.spill(t, o.v));      // a T[] of some of its cells
         a := "0";
         if (x := e.low) a = self.expr(x);
         b := "";
         if (x := e.high) b = self.expr(x);
-        else b = self.field_i64(o.v, 16);
+        else b = self.field_i64(arr, 16);
         open := 0; // which bound was left out: the runtime names the bound written (§7.6)
         if (e.high == null) open = 1;
         else if (e.low == null) open = 2;
         what := "array";
         if (t.kind == TypeKind.Str) what = "str";
         r := self.tmp();
-        self.ins(r + " = call ptr @mfox_" + what + "_slice(ptr " + o.v + ", i64 " + a + ", i64 " + b + ", i64 " + str(open) + ", "
+        self.ins(r + " = call ptr @mfox_" + what + "_slice(ptr " + arr + ", i64 " + a + ", i64 " + b + ", i64 " + str(open) + ", "
                  + self.where(e.start) + ")");
         self.give_back(o);
         return r;
@@ -3674,6 +4508,7 @@ class Gen {
         if (e is IndexExpr) {
             o := e.object;
             ot := type_of(o, self.ty);
+            if (ot.kind == TypeKind.Fixed) return self.fixed_read(e, retain);
             slot := "";
             t: Borrow = ("", false, ot);
             if (ot.kind == TypeKind.Dict) {      // d[k]: panic if k is absent (§4.5)
@@ -3698,6 +4533,11 @@ class Gen {
         if (e is MemberExpr) {
             o := e.object;
             ot := type_of(o, self.ty);
+            if (ot.kind == TypeKind.Fixed) {         // a.len: its length, known (§4.10)
+                x := self.borrow(o);
+                self.give_back(x);
+                return str(ot.count);
+            }
             t := self.lend(o, true);         // reading a field or len is pure
             r := "";
             c := e.field;
@@ -3888,6 +4728,7 @@ class Gen {
     // [a, b, c]: a new array, filled from left to right.
     def array(self, e: ArrayExpr) -> str {
         at := own_type(e, self.ty);
+        if (at.kind == TypeKind.Fixed) return self.fixed_literal(e, at);
         elem := elem_of(at, self.ty);
         t := self.new_array(elem, e.elems.len);
         self.keep(t, at);
@@ -3930,10 +4771,12 @@ class Gen {
         if (w == null) return v;
         from := own_type(e, self.ty);
         self.wrap_at = e.start;
+        self.wrap_view = !e.kept;
         for (to in w) {
             v = self.wrap_value(v, from, to);
             from = to;
         }
+        self.wrap_view = false;
         return v;
     }
 
@@ -3952,7 +4795,10 @@ class Gen {
         }
         match (e) {
             is IntExpr => return lexer.unsigned_text(e.value);
-            is FloatExpr => return float_const(e.value);
+            is FloatExpr => {
+                if (type_of(e, self.ty).kind == TypeKind.F32) return float_const(types.f32_round(e.value));
+                return float_const(e.value);
+            }
             is TrueExpr => return "true";
             is FalseExpr => return "false";
             is CharExpr => return str(e.cp);
@@ -4014,11 +4860,13 @@ class Gen {
                 if (e.op == TokenKind.Minus) {
                     if (kind_of(x) == Kind.Int && x is IntExpr) return "-" + lexer.unsigned_text(x.value);
                     v := self.expr(x);
-                    if (type_of(x, self.ty).kind == TypeKind.Float) {
+                    xt := type_of(x, self.ty);
+                    if (xt.kind == TypeKind.Float || xt.kind == TypeKind.F32) {
                         r := self.tmp();
-                        self.ins(r + " = fneg double " + v);
+                        self.ins(r + " = fneg " + ll_type(xt) + " " + v);
                         return r;
                     }
+                    if (xt.kind == TypeKind.I32) return self.with_overflow("ssub", "i32", "0", v, e.op_offset, "i32 overflow (-)");
                     return self.with_overflow("ssub", "i64", "0", v, e.op_offset, "integer overflow (-)");
                 }
                 v := self.expr(x);
@@ -4050,7 +4898,7 @@ class Gen {
                     return r;
                 }
                 if (t.kind == TypeKind.Class && self.equality_class(t, type_of(e.right, self.ty)) != null
-                    || ((t.kind == TypeKind.Tuple || t.kind == TypeKind.Array || t.kind == TypeKind.Dict)
+                    || ((t.kind == TypeKind.Tuple || t.kind == TypeKind.Array || t.kind == TypeKind.Dict || t.kind == TypeKind.Fixed)
                         && (e.op == TokenKind.EqEq || e.op == TokenKind.NotEq))) {
                     // == and != by value: __eq__ of an Equatable class, a tuple field by field (§9.8)
                     a := self.borrow(e.left);
@@ -4074,6 +4922,9 @@ class Gen {
                     self.give_back(a);
                     self.give_back(b);
                     return r;
+                }
+                if (e.op == TokenKind.Star && own_type(e, self.ty).kind == TypeKind.Fixed && e.left is ArrayExpr) {
+                    return self.fixed_repeat(e);         // [x] * N for a fixed array (§4.10)
                 }
                 if (e.op == TokenKind.Star && (t.kind == TypeKind.Str || t.kind == TypeKind.Array)) {      // "ab" * 3, [x] * n (§7.2)
                     a := self.borrow(e.left);
@@ -4142,10 +4993,21 @@ class Gen {
             v := "zeroinitializer";
             for (k, f in t.params) {
                 if (f.kind != TypeKind.Str && f.kind != TypeKind.Array && f.kind != TypeKind.Dict && f.kind != TypeKind.Tuple
-                    && f.kind != TypeKind.Builder) continue;
+                    && f.kind != TypeKind.Builder && f.kind != TypeKind.Fixed) continue;
                 fv := self.default_value(f);
                 r := self.tmp();
                 self.ins(r + " = insertvalue " + ll_type(t) + " " + v + ", " + ll_type(f) + " " + fv + ", " + str(k));
+                v = r;
+            }
+            return v;
+        }
+        if (t.kind == TypeKind.Fixed && owns(t)) {        // each cell: "", [], {} or zero
+            v := "zeroinitializer";
+            e := elem_of(t, self.ty);
+            for (k := 0; k < t.count; k += 1) {
+                cv := self.default_value(e);
+                r := self.tmp();
+                self.ins(r + " = insertvalue " + ll_type(t) + " " + v + ", " + ll_type(e) + " " + cv + ", " + str(k));
                 v = r;
             }
             return v;
@@ -4213,6 +5075,10 @@ class Gen {
             }
             return;
         }
+        if (self.part_steps(c).steps.len > 0) {
+            self.part_assign(i);
+            return;
+        }
         if (c is MemberExpr) {
             // o.field = v: o, then v (§7.1). An object does not move in memory: the address stays valid.
             o := c.object;
@@ -4277,6 +5143,27 @@ class Gen {
         self.give_back(tab);
     }
 
+    // v.x = e, self.at.y = e, t[k].pos.x += e (§4.8), m[i][j] = e (§4.10): the part is stored in
+    // the memory of the place that holds the value, which alone changes. The parts of the place are
+    // evaluated once, in the order of an assignment to the place itself (§7.1); its address is
+    // computed after the value (an array or a dictionary may move its cells meanwhile).
+    def part_assign(self, i: AssignStmt) {
+        c := i.target;
+        t := type_of(c, self.ty);
+        place := self.part_place(c, false);
+        r := "";
+        if (i.op == TokenKind.Eq) {
+            r = self.expr(i.value);
+        } else {
+            old := self.tmp();
+            self.ins(old + " = load " + ll_type(t) + ", ptr " + self.part_address(place));
+            if (counted(t)) self.retain(old);
+            r = self.compound_assign(i, t, old);
+        }
+        self.store_value(t, r, self.part_address(place));
+        self.part_release(place);
+    }
+
     // A holder of a target of a destructuring, counted: an earlier assignment of the same
     // destructuring may replace the variable it was read from (t, t[0] = ([9], 5)).
     def hold(self, e: Expr) -> Borrow {
@@ -4298,11 +5185,19 @@ class Gen {
         holders: Borrow[] = [];
         keys: Borrow[] = [];
         places: str[] = [];            // the index of a cell (an i64 for a dictionary)
-        for (k, x in i.targets) {
+        parts: PartPlace?[] = [];      // t.x, m[i]: a part of the place that holds the value (§4.8, §4.10)
+        for (k, y in i.targets) {
             h := none;
             kb := none;
             place := "";
-            if (x is MemberExpr) {
+            x := y;
+            part: PartPlace? = null;
+            if (y != null && self.part_steps(y).steps.len > 0) {
+                pp := self.part_place(y, true);
+                h = pp.holder;
+                kb = pp.key;
+                part = pp;
+            } else if (x is MemberExpr) {
                 h = self.hold(x.object);
             } else if (x is IndexExpr) {
                 ot := type_of(x.object, self.ty);
@@ -4317,13 +5212,21 @@ class Gen {
             holders.push(h);
             keys.push(kb);
             places.push(place);
+            parts.push(part);
         }
         if (owns(tt)) self.drop(v);
-        for (k, x in i.targets) {
+        for (k, y in i.targets) {
             f := tt.params[k];
             fv := self.part(tt, v, k);
+            x := y;
             if (x == null) {
                 if (owns(f)) self.release_t(f, fv);
+                continue;
+            }
+            if (pp := parts[k]) {
+                // t.x, m[i]: in the memory of the place that holds the value; a key must be there
+                t := type_of(x, self.ty);
+                self.store_value(t, self.wrap_value(fv, f, t), self.part_address(pp));
                 continue;
             }
             if (x is MemberExpr) {
@@ -4590,6 +5493,10 @@ class Gen {
         }
         if (i.over_chars) {
             self.chars_for(i, h, a);
+            return;
+        }
+        if (ht.kind == TypeKind.Fixed) {
+            self.fixed_for(i, h, a);
             return;
         }
         source := i.iterable;
@@ -5042,17 +5949,10 @@ class Gen {
             for (k := 0; k < fs.len && fs[k] != fn; k += 1) {
                 if (fs[k].is_extern && fs[k].f.link_name().text == f.link_name().text) return;
             }
-            ps: str[] = [];
-            for (k, param in fn.params) {
-                if (k > 0) ps.push(", ");
-                ps.push(ll_type(param) + ll_attribute(param));
-            }
-            if (fn.variadic) {
-                if (fn.params.len > 0) ps.push(", ");
-                ps.push("...");
-            }
-            if (takes_place(fn)) ps.push(", ptr, i64, i64");
-            out.push("declare" + ll_attribute(fn.ret) + " " + ret + " " + name + "(" + "".join(ps) + ")\n\n");
+            sg := c_signature(fn);
+            place := "";
+            if (takes_place(fn)) place = ", ptr, i64, i64";
+            out.push("declare" + sg.ret + "(" + sg.params + place + ")\n\n");
             return;
         }
 
@@ -5257,6 +6157,15 @@ class Gen {
             c := self.tmp();
             self.ins(c + " = call ptr @mfox_copy_object(ptr " + o + ", ptr " + memo + ", ptr " + self.sendable_id() + ")");
             self.ins(r + " = insertvalue " + ll_type(t) + " " + v + ", ptr " + c + ", 0");
+        } else if (k == TypeKind.Fixed && e != null) {
+            cur := v;
+            for (j := 0; j < t.count; j += 1) {
+                c := self.copy_value(e, self.part(t, v, j), memo);
+                nxt := self.tmp();
+                self.ins(nxt + " = insertvalue " + ll_type(t) + " " + cur + ", " + ll_type(e) + " " + c + ", " + str(j));
+                cur = nxt;
+            }
+            return cur;
         } else if (k == TypeKind.Tuple) {
             cur := v;
             for (j, f in t.params) {
@@ -5367,6 +6276,15 @@ class Gen {
             self.ins(r + " = call ptr @mfox_array_copy(ptr " + v + ", ptr " + memo + ", ptr " + self.clone_cell(e) + ")");
         } else if (k == TypeKind.Dict && e != null) {
             self.ins(r + " = call ptr @mfox_dict_clone(ptr " + v + ", ptr " + memo + ", ptr " + self.clone_cell(e) + ")");
+        } else if (k == TypeKind.Fixed && e != null && holds_container(t)) {
+            cur := v;
+            for (j := 0; j < t.count; j += 1) {
+                c := self.clone_value(e, self.part(t, v, j), memo);
+                nxt := self.tmp();
+                self.ins(nxt + " = insertvalue " + ll_type(t) + " " + cur + ", " + ll_type(e) + " " + c + ", " + str(j));
+                cur = nxt;
+            }
+            return cur;
         } else if (k == TypeKind.Tuple && holds_container(t)) {
             cur := v;
             for (j, f in t.params) {
@@ -5918,7 +6836,7 @@ class Gen {
             tk := c.type.kind;
             if (dv != null) v = self.expr(dv);
             else if (tk == TypeKind.Str || tk == TypeKind.Array || tk == TypeKind.Dict || tk == TypeKind.Builder
-                     || (tk == TypeKind.Tuple && owns(c.type)))
+                     || ((tk == TypeKind.Tuple || tk == TypeKind.Fixed) && owns(c.type)))
                 v = self.default_value(c.type);
             else continue;
             slot := self.tmp();
@@ -5992,6 +6910,8 @@ const PRELUDE_DECLS: str = "declare void @mfox_panic(ptr, i64, i64, ptr) noretur
     + "declare i32 @mfox_str_compare(ptr, ptr)\n"
     + "declare ptr @mfox_str_int(i64)\n"
     + "declare ptr @mfox_str_float(double)\n"
+    + "declare ptr @mfox_str_f32(float)\n"
+    + "declare double @mfox_f32_shown(float)\n"
     + "declare ptr @mfox_str_bool(i1 zeroext)\n"
     + "declare ptr @mfox_str_char(i32)\n"
     + "declare ptr @mfox_str_from_cstr(ptr)\n"
@@ -6010,6 +6930,8 @@ const PRELUDE_DECLS: str = "declare void @mfox_panic(ptr, i64, i64, ptr) noretur
     + "declare void @mfox_array_pop(ptr, ptr, ptr, i64, i64)\n"
     + "declare void @mfox_array_remove(ptr, i64, ptr, ptr, i64, i64)\n"
     + "declare void @mfox_array_clear(ptr)\n"
+    + "declare void @mfox_fixed_view(ptr, ptr, i64, i64, i32, ptr)\n"
+    + "declare void @mfox_array_fill(ptr, ptr, i64)\n"
     + "declare ptr @mfox_array_slice(ptr, i64, i64, i64, ptr, i64, i64)\n"
     + "declare ptr @mfox_str_slice(ptr, i64, i64, i64, ptr, i64, i64)\n"
     + "declare i64 @mfox_str_find(ptr, ptr)\n"
@@ -6042,6 +6964,7 @@ const PRELUDE_DECLS: str = "declare void @mfox_panic(ptr, i64, i64, ptr) noretur
     + "declare void @mfox_builder_add_builder(ptr, ptr)\n"
     + "declare void @mfox_builder_add_int(ptr, i64)\n"
     + "declare void @mfox_builder_add_float(ptr, double)\n"
+    + "declare void @mfox_builder_add_f32(ptr, float)\n"
     + "declare void @mfox_builder_add_bool(ptr, i1 zeroext)\n"
     + "declare void @mfox_builder_add_char(ptr, i32)\n"
     + "declare void @mfox_builder_clear(ptr)\n"
