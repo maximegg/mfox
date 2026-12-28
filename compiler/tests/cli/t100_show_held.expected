@@ -1,0 +1,8 @@
+(a: first, b: second2)
+[x1, y1]
+[(a: row, b: after1)]
+0
+[[row, after2]]
+{0: (a: slot, b: kept1)}
+{0: (a: other1, b: other2)}
+[exit code: 0]

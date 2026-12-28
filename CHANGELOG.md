@@ -4,6 +4,36 @@ mfox follows `MAJOR.MINOR.PATCH`: **minor** for new features, **patch** for bug 
 **major** for a change that could break code. Each version has a git tag `vX.Y.Z`. What 1.x
 promises is described in `mfox doc stability`.
 
+## [1.2.1] — 2026-12-27
+
+Security fixes. No change to the language or the library's names: a program that compiles with
+1.2.0 compiles with 1.2.1.
+
+### Security
+
+- Converting a dictionary to text (`str`, `io.print`, f-strings, `StrBuilder.add`) read the value
+  of an entry after the `__str__` of its key: a key whose `__str__` removed that entry made it read
+  freed memory (a crash). The key and the value are now read and held before any `__str__` runs,
+  as `for (k, v in d)` does, and a change of the length during the conversion panics: `the
+  dictionary was modified while it was converted to text`.
+- The cells of an array were not held while they were converted to text: a tuple or a fixed-size
+  array read from a cell was freed if a `__str__` emptied the array. They are now held.
+- The `__hash__` of a custom key ran without the guard that `__eq__` has had since 1.1.1: a key
+  removed by a `__hash__` while the dictionary grew was lost silently (the key stayed, the length
+  was wrong), and a key could be freed while its own `__hash__` ran. Modifying the dictionary from
+  a `__hash__` now panics: `the dictionary was modified during a lookup, by the __hash__ of one of
+  its keys`. The hashes are computed before the entries move when the dictionary grows, so a lookup
+  made from a `__hash__` finds every key, and a copy made from an `__eq__` or a `__hash__` is no
+  longer locked by the guard.
+
+### Changed
+
+- What 1.x promises (`mfox doc stability`) lists a fourth exception, which also covers 1.1.1: a
+  program that modifies a dictionary from the `__eq__`, the `__hash__` or the `__str__` of its keys
+  or its values, while the dictionary is in use, now panics (1.1.1 for `__eq__`, 1.2.1 for
+  `__hash__` and the conversion to text). Before, it could read freed memory, crash or give a wrong
+  result.
+
 ## [1.2.0] — 2026-12-27
 
 mfox talks to C: new features, added without breaking anything. Every program that compiles with

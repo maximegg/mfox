@@ -1719,7 +1719,7 @@ class Gen {
             buffer := self.tmp();
             self.allocas.push("  " + buffer + " = alloca [40 x i8], align 8\n");
             self.ins("call void @mfox_fstring_begin(ptr " + buffer + ", i64 64)");
-            self.ins("call void " + self.show_function(xt) + "(ptr " + buffer + ", " + ll_type(xt) + " " + c + ")");
+            self.ins("call void " + self.show_function(xt) + "(ptr " + buffer + ", " + ll_type(xt) + " " + c + ", " + self.where(x.start) + ")");
             r := self.tmp();
             self.ins(r + " = call ptr @mfox_fstring_end(ptr " + buffer + ")");
             self.release_t(xt, c);
@@ -1793,6 +1793,12 @@ class Gen {
         self.n_labels = 0;
         self.terminated = false;
         v := "%v";
+        // A tuple or a T[n] is not retained here: its references are held by the caller, until the
+        // call returns. The callers outside pass a local or a parameter (which no __str__ can
+        // reassign: a lambda captures only variables that are never reassigned, and does not
+        // change a field through a capture) or an owned copy (borrow and expr retain a global, a
+        // field or a cell). Inside, the cells of an array and the values of a dictionary are
+        // retained around show_value; the parts of a tuple or a T[n] are held by their holder.
         if (t.kind != TypeKind.Tuple && t.kind != TypeKind.Fixed) self.retain_t(t, v);
         if (t.kind == TypeKind.Fixed) {          // its cells, in a slot: v is a value (§4.10)
             et := elem_of(t, self.ty);
@@ -1850,7 +1856,10 @@ class Gen {
             self.ins(cells + " = load ptr, ptr " + pc);
             self.ins(cell + " = getelementptr inbounds " + ll_type(et) + ", ptr " + cells + ", i64 " + k);
             self.ins(x + " = load " + ll_type(et) + ", ptr " + cell);
+            // held while it is shown: a __str__ may empty the array, and a tuple is not held by show_value
+            self.retain_t(et, x);
             self.show_value(et, "%b", x);
+            self.release_t(et, x);
             next := self.tmp();
             self.ins(next + " = add i64 " + k + ", 1");
             self.ins("store i64 " + next + ", ptr " + i);
@@ -1858,16 +1867,30 @@ class Gen {
             self.place_label(lend);
             self.add_char("%b", int(']'));
         } else if (t.kind == TypeKind.Dict) {
+            // As for (k, v in d) (§6.4): the key and the value are read and held before any __str__
+            // runs, and a change of the length panics (the entries may have moved).
             kt := key_of(t, self.ty);
             vt := elem_of(t, self.ty);
             self.add_char("%b", int('{'));
+            n0 := self.field_i64(v, 16);
             pos := self.slot("pos", "i64");
             self.ins("store i64 0, ptr " + pos);
             lcond := self.label();
             lbody := self.label();
             lend := self.label();
+            lchanged := self.label();
+            lsame := self.label();
             self.terminate("br label %L" + str(lcond));
             self.place_label(lcond);
+            n := self.field_i64(v, 16);
+            changed := self.tmp();
+            self.ins(changed + " = icmp ne i64 " + n + ", " + n0);
+            self.terminate("br i1 " + changed + ", label %L" + str(lchanged) + ", label %L" + str(lsame) + ", !prof !0");
+            self.place_label(lchanged);
+            m := self.cstring_const("the dictionary was modified while it was converted to text");
+            self.ins("call void @mfox_panic(" + CALLER_PLACE + ", ptr " + m + ")");
+            self.terminate("unreachable");
+            self.place_label(lsame);
             p := self.tmp();
             j := self.tmp();
             found := self.tmp();
@@ -1879,13 +1902,22 @@ class Gen {
             self.separator("%b", p);
             kv := self.tmp();
             self.ins(kv + " = call i64 @mfox_dict_key_at(ptr " + v + ", i64 " + j + ")");
-            self.show_value(kt, "%b", self.key_from_i64(kt, kv));
-            self.ins("call void @mfox_builder_add_str(ptr %b, ptr " + self.string_const(": ") + ")");
             cell := self.tmp();
             x := self.tmp();
             self.ins(cell + " = call ptr @mfox_dict_value_at(ptr " + v + ", i64 " + j + ")");
             self.ins(x + " = load " + ll_type(vt) + ", ptr " + cell);
+            boxed := kt.kind == TypeKind.Str || kt.kind == TypeKind.Class || kt.kind == TypeKind.Tuple || kt.kind == TypeKind.Fixed;
+            kp := "";
+            if (boxed) {
+                kp = self.conv("inttoptr", "i64", kv, "ptr");
+                self.retain_t(self.ty.str_t, kp);       // the key (its box for a tuple)
+            }
+            self.retain_t(vt, x);
+            self.show_value(kt, "%b", self.key_from_i64(kt, kv));
+            self.ins("call void @mfox_builder_add_str(ptr %b, ptr " + self.string_const(": ") + ")");
             self.show_value(vt, "%b", x);
+            self.release_t(vt, x);
+            if (boxed) self.release_t(self.ty.str_t, kp);
             next := self.tmp();
             self.ins(next + " = add i64 " + j + ", 1");
             self.ins("store i64 " + next + ", ptr " + pos);
@@ -1906,7 +1938,7 @@ class Gen {
         }
         if (t.kind != TypeKind.Tuple && t.kind != TypeKind.Fixed) self.release_t(t, v);
         self.ins("ret void");
-        self.constants.push("define internal void " + name + "(ptr %b, " + ll_type(t) + " %v) {\nentry:\n" + "".join(self.allocas)
+        self.constants.push("define internal void " + name + "(ptr %b, " + ll_type(t) + " %v, " + CALLER_PLACE + ") {\nentry:\n" + "".join(self.allocas)
                             + "".join(self.body) + "}\n");
         self.body = saved_body;
         self.allocas = saved_allocas;
@@ -1997,7 +2029,7 @@ class Gen {
                 self.ins("call void @mfox_builder_add_str(ptr " + b + ", ptr " + r + ")");
             }
         } else if (k == TypeKind.Array || k == TypeKind.Dict || k == TypeKind.Tuple || k == TypeKind.Fixed) {
-            self.ins("call void " + self.show_function(t) + "(ptr " + b + ", " + ll_type(t) + " " + v + ")");
+            self.ins("call void " + self.show_function(t) + "(ptr " + b + ", " + ll_type(t) + " " + v + ", " + CALLER_PLACE + ")");
         } else {             // an object: held during its __str__, which may drop its last other reference
             o := v;
             if (k == TypeKind.Interface) o = self.part(t, v, 0);
@@ -3160,7 +3192,7 @@ class Gen {
             // read before looking in b, and held: an __eq__ or a __hash__ of a key may change a
             held := owns(vt);
             if (held) self.retain_t(vt, x);
-            boxed := kt.kind == TypeKind.Str || kt.kind == TypeKind.Class || kt.kind == TypeKind.Tuple;
+            boxed := kt.kind == TypeKind.Str || kt.kind == TypeKind.Class || kt.kind == TypeKind.Tuple || kt.kind == TypeKind.Fixed;
             kp := "";
             if (boxed) {
                 kp = self.conv("inttoptr", "i64", key, "ptr");
@@ -3482,7 +3514,7 @@ class Gen {
             } else if (t == TypeKind.Array || t == TypeKind.Dict || t == TypeKind.Tuple || t == TypeKind.Fixed) {
                 if (x := part.expr) {
                     xt := type_of(x, self.ty);
-                    self.ins("call void " + self.show_function(xt) + "(ptr " + buffer + ", " + ll_type(xt) + " " + v + ")");
+                    self.ins("call void " + self.show_function(xt) + "(ptr " + buffer + ", " + ll_type(xt) + " " + v + ", " + self.where(x.start) + ")");
                 }
             } else {
                 self.ins("call void @mfox_builder_add_str(ptr " + buffer + ", ptr " + v + ")");
@@ -3524,7 +3556,7 @@ class Gen {
             self.add_plain(k, self.expr(x), b.v);
         } else if (k == TypeKind.Array || k == TypeKind.Dict || k == TypeKind.Tuple || k == TypeKind.Fixed) {
             a := self.borrow(x);       // a container: written directly into b (§4.6)
-            self.ins("call void " + self.show_function(xt) + "(ptr " + b.v + ", " + ll_type(xt) + " " + a.v + ")");
+            self.ins("call void " + self.show_function(xt) + "(ptr " + b.v + ", " + ll_type(xt) + " " + a.v + ", " + self.where(x.start) + ")");
             self.give_back(a);
         } else {      // an enumeration, an object: str(x), then its bytes
             t := self.text_of(x);

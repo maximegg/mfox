@@ -29,13 +29,13 @@ Ayla   100 PV
 Bran   100 PV
 ```
 
-Cette documentation correspond à la **version 1.2.0** du langage. Elle a trois parties :
+Cette documentation correspond à la **version 1.2.1** du langage. Elle a trois parties :
 
 - **Le guide** : apprendre mfox chapitre par chapitre, avec des programmes complets. Commencez par [Installer et lancer](#getting-started).
 - **La référence** : les règles exactes du langage, pour vérifier un détail.
 - **La bibliothèque standard** : chaque module, chaque fonction.
 
-Chaque programme complet de cette documentation (ceux suivis d'une sortie) a été compilé et lancé avec mfox 1.2.0, et sa sortie est celle qui est affichée.
+Chaque programme complet de cette documentation (ceux suivis d'une sortie) a été compilé et lancé avec mfox 1.2.1, et sa sortie est celle qui est affichée.
 
 ## Les idées du langage
 
@@ -56,7 +56,7 @@ Il faut `clang` (version 17 ou plus récente) et `make`. Depuis le dépôt de mf
 cd compiler
 make            # construit le compilateur
 make install    # l'installe dans ~/.local, sans sudo
-mfox --version  # mfox 1.2.0
+mfox --version  # mfox 1.2.1
 ```
 
 `make install` met la commande `mfox` dans `~/.local/bin`, et sa bibliothèque dans `~/.local/lib/mfox`. Si `~/.local/bin` n'est pas dans votre `PATH`, ajoutez la ligne `export PATH="$HOME/.local/bin:$PATH"` à `~/.bashrc`. Pour désinstaller : `make uninstall`, depuis le même dossier.
@@ -574,7 +574,8 @@ true
 - `d[k]` donne la valeur directement et panique si la clé manque ; `d.get(k)` donne un `V?` à vérifier.
 - Les clés doivent être `Hashable` : `int`, `str`, `char`, `bool`, `byte`, les énumérations, les tuples de clés, et les classes qui implémentent `Hashable`. Un tableau ne peut jamais être une clé.
 - Le hachage a une clé tirée au hasard au démarrage du programme (SipHash) : qui envoie les clés (un document JSON, les lignes d'une connexion) ne peut pas choisir des clés qui se heurtent toutes. `s.__hash__()` d'une `str` change donc d'une exécution à l'autre ; l'ordre d'un dictionnaire, lui, ne change pas : c'est l'ordre d'insertion.
-- Le `__eq__` d'une clé ne doit pas modifier le dictionnaire qu'on consulte (par une variable globale) : le programme panique, `the dictionary was modified during a lookup, by the __eq__ of one of its keys`.
+- Le `__eq__` et le `__hash__` d'une clé ne doivent pas modifier le dictionnaire qu'on consulte (par une variable globale) : le programme panique, `the dictionary was modified during a lookup, by the __eq__ of one of its keys` (ou `by the __hash__`). Le `__hash__` de chaque clé est aussi appelé quand le dictionnaire grandit.
+- De même, pendant qu'un dictionnaire est converti en texte (`str(d)`, `io.print(d)`, `f"{d}"`), le `__str__` d'une clé ou d'une valeur ne doit pas ajouter ni retirer de clé : le programme panique, `the dictionary was modified while it was converted to text`, comme dans une boucle `for (k, v in d)`.
 
 ## Tuples nommés
 
@@ -3355,7 +3356,7 @@ Le réglage `mfox.compiler.path` indique le compilateur (par défaut, `mfox` dan
 
 ## Ce qui est promis
 
-- **Votre code.** Un programme accepté par la 1.0 compile avec toute version 1.x et fait la même chose. Trois exceptions, chacune annoncée dans le journal des versions : un **trou de sûreté** corrigé (du code que le langage refuse, mais que le compilateur acceptait par erreur), les **nouveaux avertissements** (un programme compilé avec `--strict` peut cesser de compiler : `--strict` n'est pas couvert par la promesse), et une **limite de sécurité** en 1.1.1 (une ligne lue d'une connexion, d'un tube ou d'un appareil a 1 Mio au plus, plus bas).
+- **Votre code.** Un programme accepté par la 1.0 compile avec toute version 1.x et fait la même chose. Quatre exceptions, chacune annoncée dans le journal des versions : un **trou de sûreté** corrigé (du code que le langage refuse, mais que le compilateur acceptait par erreur), les **nouveaux avertissements** (un programme compilé avec `--strict` peut cesser de compiler : `--strict` n'est pas couvert par la promesse), une **limite de sécurité** en 1.1.1 (une ligne lue d'une connexion, d'un tube ou d'un appareil a 1 Mio au plus, plus bas), et un **dictionnaire modifié pendant qu'il sert** : un programme qui modifie un dictionnaire depuis le `__eq__`, le `__hash__` ou le `__str__` de ses clés ou de ses valeurs, pendant que le dictionnaire sert (une recherche, une conversion en texte), panique maintenant (depuis la 1.1.1 pour `__eq__`, la 1.2.1 pour `__hash__` et la conversion en texte). Avant, il pouvait lire de la mémoire libérée, planter ou donner un faux résultat.
 - **Le comportement que le langage fixe** : le texte de `str(x)` pour les nombres et les conteneurs, l'ordre d'insertion des dictionnaires, les tirages de `random` après `random.seed(value)`, le code de sortie **101** d'une panique et sa forme `fichier:ligne:colonne: panic: …`, et les règles de l'UTF-8 (une `str` est toujours de l'UTF-8 valide, un texte lu mal encodé est une erreur avec sa ligne, une tranche qui coupe un caractère panique).
 - **La bibliothèque standard** : ses noms et ses signatures sont figés ; une version peut en **ajouter**. *À partir de la 1.1*, les noms de ses paramètres sont figés aussi, puisqu'un appel nommé les utilise (`random.int_between(low: 1, high: 6)`). Un nom de votre programme masque un nom du prélude, et un module de votre projet masque le module standard du même nom : un nom ou un module ajouté à la bibliothèque ne heurte donc jamais votre code. Les interfaces standard (`Printable`, `Iterable`…) ne gagnent que des noms en `__x__` : elles ne heurtent jamais vos méthodes. Une `open enum` comme `io.FileProblem` peut gagner des valeurs : un `match` sur elle a toujours un `else`.
 - **La ligne de commande** : `build`, `run`, `check`, `doc`, *à partir de la 1.1* `test`, et leurs options (voir [La commande mfox](#tools)). *À partir de la 1.2*, le C à lier donné à `build`, `run` et `test` (fichiers `.o` et `.a`, `-lNOM`, `-LDOSSIER`), et `test --timeout <secondes>` (un entier ou un décimal ; `0` et sans l'option : aucun délai). Des commandes et des options peuvent s'ajouter.
@@ -3388,6 +3389,7 @@ mfox suit la numérotation `MAJEUR.MINEUR.CORRECTIF` : **mineur** pour des fonct
 
 | Version | Principaux ajouts |
 |---|---|
+| **1.2.1** | corrections de sécurité : convertir en texte un dictionnaire qu'un `__str__` modifie, et un `__hash__` qui modifie son dictionnaire, ne lisent plus de mémoire libérée ; ils paniquent |
 | **1.2.0** | mfox parle au C : lier du C avec `build`, `run` et `test`, tuples passés au C par valeur (structs C), les types `i32`, `u32` et `f32`, expressions de littéraux typées par le contexte, affectation d'un champ de tuple, tableaux de taille fixe `T[n]`, `mfox test --timeout` |
 | **1.1.1** | corrections de sécurité : les descripteurs ne passent plus aux programmes lancés par `os.run`, une ligne lue d'une connexion ou d'un tube a 1 Mio au plus, le hachage des dictionnaires a une clé tirée au hasard pour chaque processus |
 | **1.1.0** | valeurs par défaut et arguments nommés, `mfox test` et le module `testing`, conversion JSON des objets (`json.Serializable`), `c.split()` sur une connexion, le module `term` |

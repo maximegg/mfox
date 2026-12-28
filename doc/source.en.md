@@ -29,13 +29,13 @@ Ayla   100 HP
 Bran   100 HP
 ```
 
-This documentation is for **version 1.2.0** of the language. It has three parts:
+This documentation is for **version 1.2.1** of the language. It has three parts:
 
 - **The guide**: learn mfox chapter by chapter, with complete programs. Start with [Install and run](#getting-started).
 - **The reference**: the exact rules of the language, to check a detail.
 - **The standard library**: every module, every function.
 
-Every complete program in this documentation (those followed by an output) was compiled and run with mfox 1.2.0, and its output is the one shown.
+Every complete program in this documentation (those followed by an output) was compiled and run with mfox 1.2.1, and its output is the one shown.
 
 ## The ideas behind the language
 
@@ -56,7 +56,7 @@ You need `clang` (version 17 or later) and `make`. From the mfox repository:
 cd compiler
 make            # builds the compiler
 make install    # installs it in ~/.local, without sudo
-mfox --version  # mfox 1.2.0
+mfox --version  # mfox 1.2.1
 ```
 
 `make install` puts the `mfox` command in `~/.local/bin`, and its library in `~/.local/lib/mfox`. If `~/.local/bin` is not in your `PATH`, add the line `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`. To uninstall: `make uninstall`, from the same folder.
@@ -574,7 +574,8 @@ true
 - `d[k]` gives the value directly and panics if the key is missing; `d.get(k)` gives a `V?` to check.
 - Keys must be `Hashable`: `int`, `str`, `char`, `bool`, `byte`, enumerations, tuples of keys, and classes that implement `Hashable`. An array can never be a key.
 - The hash is keyed at random when the program starts (SipHash): whoever sends the keys (a JSON document, the lines of a connection) cannot pick keys that all collide. So `s.__hash__()` of a `str` changes from one run to the next; the order of a dictionary does not, it is the insertion order.
-- The `__eq__` of a key must not modify the dictionary being looked up (through a global variable): the program panics, `the dictionary was modified during a lookup, by the __eq__ of one of its keys`.
+- The `__eq__` and the `__hash__` of a key must not modify the dictionary being looked up (through a global variable): the program panics, `the dictionary was modified during a lookup, by the __eq__ of one of its keys` (or `by the __hash__`). The `__hash__` of every key also runs when the dictionary grows.
+- Likewise, while a dictionary is converted to text (`str(d)`, `io.print(d)`, `f"{d}"`), the `__str__` of a key or a value must not add or remove a key: the program panics, `the dictionary was modified while it was converted to text`, as it does in a `for (k, v in d)` loop.
 
 ## Named tuples
 
@@ -3353,7 +3354,7 @@ From 1.1 on, the promise also covers the names of the library's parameters and t
 
 ## What is promised
 
-- **Your code.** A program accepted by 1.0 compiles with any 1.x and does the same thing. Three exceptions, each announced in the changelog: a **safety hole** fixed (code the language refuses, but that the compiler accepted by mistake), **new warnings** (a program built with `--strict` can stop compiling: `--strict` is not covered by the promise), and one **security limit** in 1.1.1 (a line read from a connection, a pipe or a device is at most 1 MiB, see below).
+- **Your code.** A program accepted by 1.0 compiles with any 1.x and does the same thing. Four exceptions, each announced in the changelog: a **safety hole** fixed (code the language refuses, but that the compiler accepted by mistake), **new warnings** (a program built with `--strict` can stop compiling: `--strict` is not covered by the promise), one **security limit** in 1.1.1 (a line read from a connection, a pipe or a device is at most 1 MiB, see below), and a **dictionary changed while it is in use**: a program that modifies a dictionary from the `__eq__`, the `__hash__` or the `__str__` of its keys or its values, while the dictionary is in use (a lookup, a conversion to text), now panics (since 1.1.1 for `__eq__`, 1.2.1 for `__hash__` and the conversion to text). Before, it could read freed memory, crash or give a wrong result.
 - **The behaviour the language fixes**: the text of `str(x)` for numbers and containers, the insertion order of dictionaries, the draws of `random` after `random.seed(value)`, the exit code **101** of a panic and its form `file:line:column: panic: …`, and the UTF-8 rules (a `str` is always valid UTF-8, a badly encoded text read is an error with its line, a slice that cuts a character panics).
 - **The standard library**: its names and signatures are frozen; a version can **add** to it. *From 1.1*, the names of its parameters are frozen too, since a named call uses them (`random.int_between(low: 1, high: 6)`). A name of your program hides a prelude name, and a module of your project hides a standard module of the same name: a name or a module added to the library never clashes with your code. The standard interfaces (`Printable`, `Iterable`…) only ever gain `__x__` names, so they never clash with your methods. An `open enum` such as `io.FileProblem` can gain values: a `match` on it always has an `else`.
 - **The command line**: `build`, `run`, `check`, `doc`, *from 1.1* `test`, and their options (see [The mfox command](#tools)). *From 1.2*, the C to link given to `build`, `run` and `test` (`.o` and `.a` files, `-lNAME`, `-LDIR`), and `test --timeout <seconds>` (an integer or a decimal; `0` and no option: no limit). Commands and options can be added.
@@ -3386,6 +3387,7 @@ mfox follows the numbering `MAJOR.MINOR.PATCH`: **minor** for new features, **pa
 
 | Version | Main additions |
 |---|---|
+| **1.2.1** | security fixes: converting a dictionary to text while a `__str__` changes it, and a `__hash__` that changes its dictionary, no longer read freed memory; they panic |
 | **1.2.0** | mfox talks to C: linking C code with `build`, `run` and `test`, tuples passed to C by value (C structs), the types `i32`, `u32` and `f32`, expressions of literals typed by the context, assigning a field of a tuple, fixed-size arrays `T[n]`, `mfox test --timeout` |
 | **1.1.1** | security fixes: the descriptors are no longer inherited by the programs `os.run` starts, a line read from a connection or a pipe is at most 1 MiB, the hash of dictionaries is keyed at random for each process |
 | **1.1.0** | default values and named arguments, `mfox test` and the `testing` module, JSON conversion of objects (`json.Serializable`), `c.split()` on a connection, the `term` module |

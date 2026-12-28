@@ -101,7 +101,7 @@ typedef struct {
     int64_t value_size;
     int64_t *index;       /* 2 * cap slots */
     int32_t key_kind;     /* MFOX_KEY_… */
-    int32_t probing;      /* lookups running the __eq__ of a key (MFOX_KEY_CUSTOM): it must not change */
+    const char *probing;  /* "__eq__" or "__hash__" while it runs for a key (MFOX_KEY_CUSTOM): d must not change */
     MfoxRefs *value_refs; /* the counted references in a value, released with the dictionary */
     const MfoxKeyOps *key_ops; /* MFOX_KEY_CUSTOM */
 } MfoxDict;

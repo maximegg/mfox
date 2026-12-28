@@ -1,0 +1,22 @@
+object:
+object.mfox:46:18: panic: the dictionary was modified while it was converted to text
+[exit code: 101]
+str:
+str.mfox:35:18: panic: the dictionary was modified while it was converted to text
+[exit code: 101]
+last:
+last.mfox:46:18: panic: the dictionary was modified while it was converted to text
+[exit code: 101]
+assign:
+{k0: v0, k1: v1, k2: v2}
+{k0: v0, k1: new1, k2: v2}
+[exit code: 0]
+nested:
+nested.mfox:38:18: panic: the dictionary was modified while it was converted to text
+[exit code: 101]
+fstring:
+fstring.mfox:40:27: panic: the dictionary was modified while it was converted to text
+[exit code: 101]
+builder:
+builder.mfox:43:15: panic: the dictionary was modified while it was converted to text
+[exit code: 101]

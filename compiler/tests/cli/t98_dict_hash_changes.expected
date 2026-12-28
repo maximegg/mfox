@@ -1,0 +1,14 @@
+insert:
+insert.mfox:20:29: panic: the dictionary was modified during a lookup, by the __hash__ of one of its keys
+[exit code: 101]
+remove:
+remove.mfox:22:9: panic: the dictionary was modified during a lookup, by the __hash__ of one of its keys
+[exit code: 101]
+read:
+  inside __hash__: true 6
+  9 9 true
+[exit code: 0]
+copy:
+  the copy: 8
+  9 9 true
+[exit code: 0]

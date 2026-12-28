@@ -1596,28 +1596,37 @@ int64_t mfox_hash_combine(int64_t h, int64_t x) {
 /* Keys held by the dictionary: retained when added, released when removed. */
 static bool counted_keys(const MfoxDict *d) { return d->key_kind == MFOX_KEY_STR || d->key_kind == MFOX_KEY_CUSTOM; }
 
-static uint64_t key_hash(const MfoxDict *d, int64_t key) {
+/* The __hash__ and the __eq__ of a custom key are functions of the program: while one runs, the
+   dictionary must not change (its entries and its index would move under the lookup, and a key
+   could be freed while its own method runs). d->probing names the method running, the innermost. */
+static uint64_t key_hash(MfoxDict *d, int64_t key) {
     if (d->key_kind == MFOX_KEY_STR) return (uint64_t)mfox_str_hash((const MfoxStr *)(intptr_t)key);
-    /* the __hash__ of a custom key goes through the hash too: it may be a poor one */
-    return hash_word(d->key_kind == MFOX_KEY_CUSTOM ? (uint64_t)d->key_ops->hash(key) : (uint64_t)key);
+    if (d->key_kind != MFOX_KEY_CUSTOM) return hash_word((uint64_t)key);
+    const char *saved = d->probing;
+    d->probing = "__hash__";
+    uint64_t h = (uint64_t)d->key_ops->hash(key);
+    d->probing = saved;
+    return hash_word(h); /* the __hash__ goes through the hash too: it may be a poor one */
 }
 
-/* a == b for a custom key calls its __eq__, a function of the program: while it runs, the
-   dictionary must not change (its entries and its index would move under the lookup). */
 static bool key_equal(MfoxDict *d, int64_t a, int64_t b) {
     if (d->key_kind == MFOX_KEY_STR) return mfox_str_equal((const MfoxStr *)(intptr_t)a, (const MfoxStr *)(intptr_t)b);
     if (d->key_kind != MFOX_KEY_CUSTOM) return a == b;
     if (a == b) return true;
-    d->probing++;
+    const char *saved = d->probing;
+    d->probing = "__eq__";
     bool same = d->key_ops->equal(a, b);
-    d->probing--;
+    d->probing = saved;
     return same;
 }
 
-/* A change of d (an insertion, an assignment, a removal) while a lookup runs the __eq__ of a key. */
+/* A change of d (an insertion, an assignment, a removal) while a lookup runs the __eq__ or the
+   __hash__ of a key. */
 static void dict_changing(MfoxDict *d, const char *file, int64_t line, int64_t column) {
-    if (d->probing > 0)
-        mfox_panic(file, line, column, "the dictionary was modified during a lookup, by the __eq__ of one of its keys");
+    if (!d->probing) return;
+    char message[128];
+    snprintf(message, sizeof message, "the dictionary was modified during a lookup, by the %s of one of its keys", d->probing);
+    mfox_panic(file, line, column, message);
 }
 
 /* Slot of the index for key (its entry, or the empty slot where it would go). Keys stored as
@@ -1640,11 +1649,10 @@ static inline int64_t *index_slot(MfoxDict *d, int64_t key) {
     }
 }
 
-/* The empty slot of the index for a key known to be absent (the index being rebuilt): no
-   comparison, so no __eq__ is called. */
-static int64_t *index_free_slot(MfoxDict *d, int64_t key) {
+/* The empty slot of the index for a key known to be absent, of hash h (the index being rebuilt):
+   no comparison, so no __eq__ is called. */
+static int64_t *index_free_slot(MfoxDict *d, uint64_t h) {
     uint64_t mask = (uint64_t)(2 * d->cap - 1);
-    uint64_t h = d->key_kind == MFOX_KEY_STR || d->key_kind == MFOX_KEY_CUSTOM ? key_hash(d, key) : hash_word((uint64_t)key);
     for (uint64_t i = h & mask;; i = (i + 1) & mask)
         if (d->index[i] == 0) return &d->index[i];
 }
@@ -1664,8 +1672,17 @@ static void dict_free(void *object) {
 const MfoxClass mfox_class_dict = {"dict", dict_free, NULL, NULL, NULL};
 
 /* Room for one more entry: the removed entries are dropped, the capacity doubles if needed, and
-   the index is rebuilt (at most half full: there is always an empty slot). */
+   the index is rebuilt (at most half full: there is always an empty slot). The hashes are computed
+   first, while d is whole: a __hash__ that looks d up finds it as it is. */
 static void dict_grow(MfoxDict *d) {
+    uint64_t *hashes = NULL;
+    if (d->len > 0) {
+        hashes = malloc((size_t)d->len * sizeof *hashes);
+        if (!hashes) out_of_memory();
+    }
+    int64_t n = 0;
+    for (int64_t i = 0; i < d->count; i++)
+        if (entry(d, i)->used) hashes[n++] = key_hash(d, entry(d, i)->key);
     int64_t j = 0;
     for (int64_t i = 0; i < d->count; i++) {
         if (!entry(d, i)->used) continue;
@@ -1684,7 +1701,8 @@ static void dict_grow(MfoxDict *d) {
     free(d->index);
     d->index = calloc((size_t)(2 * d->cap), sizeof *d->index);
     if (!d->index) out_of_memory();
-    for (int64_t i = 0; i < d->count; i++) *index_free_slot(d, entry(d, i)->key) = i + 1;
+    for (int64_t i = 0; i < d->count; i++) *index_free_slot(d, hashes[i]) = i + 1;
+    free(hashes);
 }
 
 MfoxDict *mfox_dict_new_refs(int64_t value_size, int32_t key_kind, MfoxRefs *value_refs) {
@@ -3151,6 +3169,7 @@ MfoxDict *mfox_dict_copy(MfoxDict *d, void *memo, CopyCell cell) {
     int64_t counter = c->header.counter;
     *c = *d;
     c->header.counter = (counter & ~RC_ACYCLIC) | (d->header.counter & RC_ACYCLIC);
+    c->probing = NULL; /* d may be copied by the __eq__ or the __hash__ of one of its keys */
     mfox_copy_note(memo, d, c);
     c->entries = malloc((size_t)(d->cap * d->entry_size));
     c->index = malloc((size_t)(2 * d->cap) * sizeof *c->index);
@@ -3178,6 +3197,7 @@ MfoxDict *mfox_dict_clone(MfoxDict *d, void *memo, CopyCell cell) {
     int64_t counter = c->header.counter;
     *c = *d;
     c->header.counter = (counter & ~RC_ACYCLIC) | (d->header.counter & RC_ACYCLIC);
+    c->probing = NULL; /* d may be copied by the __eq__ or the __hash__ of one of its keys */
     mfox_copy_note(memo, d, c);
     c->entries = malloc((size_t)(d->cap * d->entry_size));
     c->index = malloc((size_t)(2 * d->cap) * sizeof *c->index);
