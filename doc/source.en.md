@@ -2688,6 +2688,8 @@ An empty literal needs a type: `d: {str: int} = {};`.
 | `math.PI`, `math.E`, `math.INF`, `math.NAN` | constants |
 | `math.INT_MIN`, `math.INT_MAX` | bounds of an `int` |
 
+`math.clamp` is not a drop-in replacement for `math.max(low, math.min(x, high))`: when `low > high`, the old form quietly returns `low`, while `clamp` panics. This happens with a computed bound, for example a scroll position in a list shorter than the screen, `math.clamp(scroll, 0, count - visible)`. Keep the bounds in order: `math.clamp(scroll, 0, math.max(0, count - visible))`.
+
 ```mfox run
 import io;
 import math;

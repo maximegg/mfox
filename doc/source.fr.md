@@ -2690,6 +2690,8 @@ Un littéral vide a besoin d'un type : `d: {str: int} = {};`.
 | `math.PI`, `math.E`, `math.INF`, `math.NAN` | constantes |
 | `math.INT_MIN`, `math.INT_MAX` | bornes d'un `int` |
 
+`math.clamp` ne remplace pas tel quel `math.max(low, math.min(x, high))` : quand `low > high`, l'ancienne écriture rend `low` sans rien dire, alors que `clamp` panique. Ça arrive avec une borne calculée, par exemple la position de défilement d'une liste plus courte que l'écran, `math.clamp(scroll, 0, count - visible)`. Gardez les bornes dans l'ordre : `math.clamp(scroll, 0, math.max(0, count - visible))`.
+
 ```mfox run
 import io;
 import math;
