@@ -9,20 +9,20 @@ import parser;
 from diag import Source;
 from lexer import TokenKind;
 from modules import Module;
-from types import Type, Types, TypeKind, FunctionInfo, FieldInfo, ClassInfo, EnumInfo, Symbol, SymbolKind, Const;
-from types import ErrorSources, Obligation, JsonGen;
+from types import ClassInfo, Const, EnumInfo, FieldInfo, FunctionInfo, Symbol, SymbolKind, Type, TypeKind, Types;
+from types import ErrorSources, JsonGen, Obligation;
 import fallible;
 import init_order;
 import keeps;
 import serial;
-from ast import Name, TypeSyntax, NamedType, ArrayType, OptionType, ResultType, FunctionType, DictType, TupleType, TupleExpr, DestructStmt, ReadonlyType;
-from ast import LambdaExpr, FunctionStmt;
-from ast import Expr, ErrorExpr, IntExpr, FloatExpr, StringExpr, CharExpr, TrueExpr, FalseExpr, NullExpr, SelfExpr, SuperExpr;
-from ast import FStringExpr, FPart;
-from ast import NameExpr, ArrayExpr, DictExpr, UnaryExpr, BinaryExpr, IsExpr, CallExpr, IndexExpr, MemberExpr, IfExpr, SliceExpr;
-from ast import Stmt, BlockStmt, VarStmt, ConstStmt, IfStmt, WhileStmt, ForStmt, ForInStmt, MatchStmt, MatchArm, Pattern, ReturnStmt, BreakStmt, ContinueStmt;
-from ast import AssignStmt, ExprStmt, Param, Function, Field, Decl, ImportDecl, FunctionDecl, ExternDecl, ClassDecl;
-from ast import EnumDecl, AliasDecl, VarDecl, ConstDecl;
+from ast import ArrayType, DestructStmt, DictType, FunctionType, Name, NamedType, OptionType, ReadonlyType, ResultType, TupleExpr, TupleType, TypeSyntax;
+from ast import FunctionStmt, LambdaExpr;
+from ast import CharExpr, ErrorExpr, Expr, FalseExpr, FloatExpr, IntExpr, NullExpr, SelfExpr, StringExpr, SuperExpr, TrueExpr;
+from ast import FPart, FStringExpr;
+from ast import ArrayExpr, BinaryExpr, CallExpr, DictExpr, IfExpr, IndexExpr, IsExpr, MemberExpr, NameExpr, SliceExpr, UnaryExpr;
+from ast import BlockStmt, BreakStmt, ConstStmt, ContinueStmt, ForInStmt, ForStmt, IfStmt, MatchArm, MatchStmt, Pattern, ReturnStmt, Stmt, VarStmt, WhileStmt;
+from ast import AssignStmt, ClassDecl, Decl, ExprStmt, ExternDecl, Field, Function, FunctionDecl, ImportDecl, Param;
+from ast import AliasDecl, ConstDecl, EnumDecl, VarDecl;
 
 const INT_MIN: int = -9223372036854775807 - 1;
 const INT_MAX: int = 9223372036854775807;
@@ -71,7 +71,7 @@ static def array_method_usage(m: str) -> str {
     return "t." + m + "()";
 }
 
-const NOTE_MEMBERS: str = "members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (§4.2); .to_bits() for a float; .checked_add(b) and the others for an int";
+const NOTE_MEMBERS: str = "members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys(), .clear() and .copy() for a dictionary; the methods of a str (§4.2); .to_bits() for a float; .checked_add(b) and the others for an int";
 const NOTE_READONLY_ARRAY_MEMBERS: str = "a readonly array is only read: .len, t[i], t[a..b], .contains(x), .find(x), and .copy() for a copy that can change (§4.9)";
 const NOTE_READONLY_DICT_MEMBERS: str = "a readonly dictionary is only read: .len, d[k], .get(k), .contains(k), .keys(), and .copy() for a copy that can change (§4.9)";
 const NOTE_FIXED_MEMBERS: str = "a fixed array has .len, a[i], a[a..b], .contains(x), .find(x), .sort(), .sort(less), .reverse() and .to_array() (§4.10)";
@@ -354,6 +354,7 @@ static def is_special(n: Name) -> bool {
     s := n.text;
     return s.len > 4 && s.starts_with("__") && s.ends_with("__");
 }
+
 static def is_private(n: Name) -> bool { return n.text.len > 2 && n.text.starts_with("__") && !is_special(n); }
 static def is_protected(n: Name) -> bool { return n.text.len > 1 && char(n.text[0]) == '_' && char(n.text[1]) != '_'; }
 
@@ -480,6 +481,7 @@ static def interface_value(t: Type) -> bool {
     }
     return t.kind == TypeKind.Interface;
 }
+
 static def is_number(t: Type) -> bool {
     k := t.kind;
     return k == TypeKind.Int || k == TypeKind.Float || k == TypeKind.Byte || k == TypeKind.I32 || k == TypeKind.U32 || k == TypeKind.F32;
@@ -885,6 +887,7 @@ static def self_rooted(e: Expr) -> bool {
     }
     return x is SelfExpr;
 }
+
 static def field_sym(e: Expr) -> FieldInfo? { return e.field; }
 static def type_of(e: Expr) -> Type? { return e.value_type; }
 static def const_of(e: Expr) -> Const? { return e.constant; }
@@ -3802,7 +3805,7 @@ class Sema {
                 for (mp in m.f.params) {
                     if (mp.name.text == n.text) {
                         return q(n) + " is its name in " + owner_name(m) + "." + fn.f.name.text + ": a named call follows the names of the variable's type, here "
-                               + k.type.name + " (§8.1)";
+                            + k.type.name + " (§8.1)";
                     }
                 }
             }
@@ -4412,9 +4415,17 @@ class Sema {
         if (builder_name(o) && o is NameExpr && self.lookup(o.name) == null) return self.builder_static_call(e, m);
         en := self.named_enum(o);
         if (en != null) {
-            // E.from_int(n): the value whose number is n, or null (§4.7).
+            // E.from_int(n): the value whose number is n, or null; E.values(): all of them (§4.7).
+            if (m.text == "values") {
+                if (e.args.len != 0) {
+                    self.err(e.start, e.end, null, "values() takes no argument");
+                    self.skip_arguments(e);
+                }
+                e.fn = null;
+                return self.ty.array(en.type);
+            }
             if (m.text != "from_int") {
-                self.err_name(m, "an enumeration has from_int(n); its values are written E.Value",
+                self.err_name(m, "an enumeration has from_int(n) and values(); its values are written E.Value",
                               "enumeration " + en.type.name + " has no method " + q(m));
                 self.skip_arguments(e);
                 return self.ty.error;
@@ -4504,15 +4515,17 @@ class Sema {
             }
             return self.ty.mutable(t);
         }
-        if (tk != null && tv != null && (m.text == "get" || m.text == "contains" || m.text == "remove" || m.text == "keys")) {
-            // a dictionary: d.get(k) -> V?, d.contains(k) -> bool, d.remove(k), d.keys() -> K[] (§4.5)
-            if (t.is_readonly && m.text == "remove") self.readonly_change(e, t, "remove");
-            else if (m.text == "remove") self.note_self_change(o, e, "calls " + self.call_text(e));
+        if (tk != null && tv != null && (m.text == "get" || m.text == "contains" || m.text == "remove" || m.text == "keys"
+                                         || m.text == "clear")) {
+            // a dictionary: d.get(k) -> V?, d.contains(k) -> bool, d.remove(k), d.keys() -> K[], d.clear() (§4.5)
+            changes := m.text == "remove" || m.text == "clear";
+            if (t.is_readonly && changes) self.readonly_change(e, t, m.text);
+            else if (changes) self.note_self_change(o, e, "calls " + self.call_text(e));
             n := 1;
-            if (m.text == "keys") n = 0;
+            if (m.text == "keys" || m.text == "clear") n = 0;
             if (e.args.len != n) {
                 if (n == 1) self.err(e.start, e.end, null, q(m) + " takes a single argument, a key");
-                else self.err(e.start, e.end, null, "keys() takes no argument");
+                else self.err(e.start, e.end, null, m.text + "() takes no argument");
                 self.skip_arguments(e);
             } else if (n == 1) {
                 x := e.args[0];
@@ -4523,6 +4536,7 @@ class Sema {
                 return self.ty.option(tv);
             }
             if (m.text == "contains" || m.text == "remove") return self.ty.bool_t;
+            if (m.text == "clear") return self.ty.null_t;
             return self.ty.array(tk);
         }
         if (t.kind != TypeKind.Class && t.kind != TypeKind.Interface && t.kind != TypeKind.SelfType && t.kind != TypeKind.Param
@@ -4943,11 +4957,14 @@ class Sema {
         n := types.math_decree(fn);
         usage := "math." + n + "(x)";
         if (n == "max" || n == "min") usage = "math." + n + "(a, b)";
+        if (n == "clamp") usage = "math.clamp(x, low, high)";
         count := 1;
         if (n == "max" || n == "min") count = 2;
+        if (n == "clamp") count = 3;
         if (e.args.len != count) {
             what := "a single argument";
             if (count == 2) what = "two arguments";
+            if (count == 3) what = "three arguments";
             self.err(e.start, e.end, null, "math." + n + " takes " + what + ": " + usage);
             self.skip_arguments(e);
             return self.ty.error;
@@ -4960,6 +4977,32 @@ class Sema {
             if (t.kind != TypeKind.Error && t.kind != TypeKind.Float)
                 self.err(x.start, x.end, note, "math." + n + " rounds a float, not a " + t.name);
             return self.ty.int_t;
+        }
+        if (n == "clamp") {           // three int or three float (§13.2)
+            x := e.args[0];
+            t := self.value(x);
+            if (t.kind == TypeKind.Error) {
+                self.skip_arguments(e);
+                return t;
+            }
+            if (t.kind != TypeKind.Int && t.kind != TypeKind.Float) {
+                self.err(x.start, x.end, null, "math.clamp takes an int or a float, not a " + t.name);
+                self.skip_arguments(e);
+                return self.ty.error;
+            }
+            for (k in 1..3) {
+                b := e.args[k];
+                tb := self.expected_value(b, t);
+                if (tb.kind != TypeKind.Error && !accepts(t, tb)) {
+                    note: str? = null;
+                    if (t.kind == TypeKind.Float && tb.kind == TypeKind.Int) note = "write float(…) to convert it";
+                    else if (t.kind == TypeKind.Int && tb.kind == TypeKind.Float) note = "x is an int: write float(x) to clamp a float";
+                    what := "low";
+                    if (k == 2) what = "high";
+                    self.err(b.start, b.end, note, "math.clamp: " + what + " must be a " + t.name + " like x, not a " + tb.name);
+                }
+            }
+            return t;
         }
         if (n == "abs") {
             x := e.args[0];
@@ -6355,6 +6398,7 @@ class Sema {
             if (types.math_decree(fn) != "") {
                 args := "(x)";
                 if (fn.f.name.text == "max" || fn.f.name.text == "min") args = "(a, b)";
+                if (fn.f.name.text == "clamp") args = "(x, low, high)";
                 self.err(e.start, e.end, "write a lambda: def" + args + " => math." + fn.f.name.text + args,
                          "math." + fn.f.name.text + " is compiled for each type: it is not a value (§13.2)");
                 return self.ty.error;
@@ -7001,8 +7045,15 @@ class Sema {
     def for_in(self, i: ForInStmt) -> bool {
         if (last := i.range_end) return self.range_loop(i, last);
         ty := self.ty;
-        t := self.value(i.iterable);
         it := i.iterable;
+        t := ty.error;
+        if (en := self.named_enum(it)) {         // for (e in E): a type is not a value (§4.7)
+            name := en.type.name;
+            if (it is NameExpr) name = it.name.text;
+            self.err(it.start, it.end, "use '" + name + ".values()'", "'" + name + "' is a type, not a value");
+        } else {
+            t = self.value(it);
+        }
         if (it is CallExpr && it.args.len == 0) {
             c := it.callee;
             if (c is MemberExpr && (c.name.text == "bytes" || c.name.text == "chars")) {
@@ -8272,7 +8323,6 @@ class Sema {
             quiet := self.instancing || cls?.generic != null;
             self.check_default(f, fn, v, params[k], p.name, quiet);
             if (ds := fn.defaults) ds[k] = v;        // even refused: the calls are checked without it
-
         }
         if (!ext && is_public_function(f, is_static, cls)) {
             for (k, p in f.params) {
@@ -9474,7 +9524,7 @@ class Sema {
             pname := "v";
             if (f.f.params.len > 0) pname = f.f.params[0].name.text;
             f.crossing_note = "a capture is a copy: return the value instead: '@ := " + self.src.text[c.object.start..c.object.end] + ".with(def("
-                              + pname + ": " + vt.name + ") => …);'";
+                + pname + ": " + vt.name + ") => …);'";
         }
         ft := self.expected_value(f, ty.function([vt], ty.null_t));
         if (ft.kind == TypeKind.Error) return ty.error;
@@ -9873,7 +9923,7 @@ class Sema {
                 chars := str(n_chars) + " characters";
                 if (n_chars == 1) chars = "1 character";
                 return "a str is not iterated directly: 'for (" + vars + " in " + text + ")' would give " + str(n_bytes)
-                       + " bytes, not " + chars + " (§6.4)";
+                    + " bytes, not " + chars + " (§6.4)";
             }
         }
         return "a str is not iterated directly: it would give its bytes, not its characters (§6.4)";
@@ -10524,7 +10574,7 @@ class Sema {
     def json_methods(self, k: ClassInfo, ser: ClassInfo) {
         bad := false;
         general := "a json.Serializable class converts int, float, bool, str, byte, char, enumerations, Serializable classes, "
-                   + "and T?, T[], {str: V} and named tuples of them (§13.4)";
+            + "and T?, T[], {str: V} and named tuples of them (§13.4)";
         within := "";
         if (k.generic != null) within = "in " + k.type.name + ", ";
         sealed_parent := "";
@@ -10539,7 +10589,7 @@ class Sema {
                 note = r.note ?? general;
             } else if (sealed_parent.len > 0 && f.name.text == "type") {
                 message = within + "field 'type' cannot be converted to JSON: below the sealed class " + sealed_parent
-                          + ", the key \"type\" holds the name of the class";
+                    + ", the key \"type\" holds the name of the class";
                 note = "rename the field";
             } else {
                 continue;

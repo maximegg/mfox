@@ -11,6 +11,8 @@ Source format (reduced Markdown):
 Pages: a line "@page id | Group | Title" opens a page.
 Blocks: ```mfox (example), ```mfox run (complete program, compiled and run by verify.py),
         ```mfox check (complete program, compiled only), ```mfox test (a test file, run by mfox test),
+        ```mfox unformatted (an example left unformatted on purpose: make test skips it in its
+        mfox fmt --check),
         ```out (expected output of the previous program), ```sh, ```text.
 The rest: # ## ###, paragraphs, lists "- " (two spaces = level 2), numbered steps "1. " (one level), tables "|",
 > note, `code`, **bold**, *italic*, [text](#page).

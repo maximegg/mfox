@@ -19,7 +19,7 @@ def main() {
     t.shuffle();
     d := {1: 2};
     d.pop();
-    d.clear();
+    d.push(3);
     o: int[]? = null;
     o.pop();
 }

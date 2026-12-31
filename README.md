@@ -75,7 +75,7 @@ mfox --version
 If `~/.local/bin` is not in your `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to
 `~/.bashrc`. To remove it: `make uninstall`.
 
-On Windows 10 or 11, use WSL: `wsl --install` in PowerShell (as administrator), then in
+On Windows 10 or 11, on an x86-64 PC, use WSL: `wsl --install` in PowerShell (as administrator), then in
 Ubuntu `sudo apt update && sudo apt install clang make git`, clone this repository, and follow the
 steps above. See the "On Windows" section of the documentation for VS Code and graphical programs.
 
@@ -84,8 +84,9 @@ steps above. See the "On Windows" section of the documentation for VS Code and g
 ```sh
 mfox run hello.mfox              # compile and run
 mfox build hello.mfox -o hello   # produce an executable
-mfox check hello.mfox            # check without producing anything
+mfox check hello.mfox            # check without producing anything (--notices: the naming conventions)
 mfox test                        # run the tests of the *_test.mfox files
+mfox fmt                         # lay out the code again (--check: change nothing, exit code 1 if needed)
 mfox doc threads                 # open the documentation on a topic (--lang fr for French)
 ```
 

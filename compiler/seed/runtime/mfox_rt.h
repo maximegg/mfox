@@ -113,6 +113,8 @@ _Noreturn void mfox_panic(const char *file, int64_t line, int64_t column, const 
 _Noreturn void mfox_panic_loop(const char *file, int64_t line, int64_t column, bool dict);
 _Noreturn void mfox_panic_index(const char *file, int64_t line, int64_t column, int64_t index_expr, int64_t size);
 _Noreturn void mfox_panic_float_to_int(const char *file, int64_t line, int64_t column, const char *name, double x);
+_Noreturn void mfox_panic_clamp_int(const char *file, int64_t line, int64_t column, int64_t low, int64_t high);
+_Noreturn void mfox_panic_clamp_float(const char *file, int64_t line, int64_t column, double low, double high);
 
 /* ---------- Memory (§15) ---------- */
 void *mfox_alloc(int64_t size, const MfoxClass *cls); /* zero-filled, counter at 1 */
@@ -286,6 +288,7 @@ void *mfox_dict_get(MfoxDict *d, int64_t key, const char *file, int64_t line, in
 void *mfox_dict_slot(MfoxDict *d, int64_t key, const char *file, int64_t line, int64_t column); /* the value cell, added (filled with zeros) if absent */
 bool mfox_dict_remove(MfoxDict *d, int64_t key, const char *file, int64_t line, int64_t column);  /* true if the key was there; an absent key: false */
 MfoxArray *mfox_dict_keys(MfoxDict *d);         /* the keys, in insertion order */
+void mfox_dict_clear(MfoxDict *d, const char *file, int64_t line, int64_t column); /* d.clear() */
 int64_t mfox_dict_next(MfoxDict *d, int64_t i);     /* for-in: the next entry in use (-1: none)     */
 int64_t mfox_dict_key_at(MfoxDict *d, int64_t i);   /* for-in: its key, widened to an i64 */
 void *mfox_dict_value_at(MfoxDict *d, int64_t i);   /* for-in: the address of its value */

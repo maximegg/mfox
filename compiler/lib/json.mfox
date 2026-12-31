@@ -255,7 +255,7 @@ static class Encoder {
     def subclass(self, found: str, expected: str) -> Json {
         if (self.problem == null)
             self.problem = path_of(self.parts) + " holds a " + found + ", a subclass of " + expected
-                           + ": make " + expected + " sealed to save its subclasses";
+                + ": make " + expected + " sealed to save its subclasses";
         return JNull();
     }
 
@@ -263,7 +263,7 @@ static class Encoder {
     def not_below(self, found: str, expected: str) -> Json {
         if (self.problem == null)
             self.problem = path_of(self.parts) + " holds a " + found + ": below the sealed class " + expected
-                           + ", only its direct subclasses are saved (and theirs, for a sealed one)";
+                + ", only its direct subclasses are saved (and theirs, for a sealed one)";
         return JNull();
     }
 }

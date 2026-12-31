@@ -21,7 +21,7 @@ class Page {
 const HEX: str = "0123456789ABCDEF";
 
 // Each accented letter, then the letter without its accent (after lower()).
-static FOLDS: str[] = [
+static FOLDS: readonly str[] = [
     "à", "a", "á", "a", "â", "a", "ã", "a", "ä", "a", "å", "a", "æ", "ae",
     "ç", "c", "è", "e", "é", "e", "ê", "e", "ë", "e",
     "ì", "i", "í", "i", "î", "i", "ï", "i", "ñ", "n",

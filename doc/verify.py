@@ -2,7 +2,8 @@
 """Compiles and runs each ```mfox run block of the documentation with `mfox run` (the first mfox
 in PATH). If the next block is ```out, the output (stdout then stderr) must be identical to it.
 A ```mfox check block (a complete program whose output cannot be shown: a duration, keys read from
-the terminal) is compiled with `mfox check`, which must succeed. A ```mfox test block is a test
+the terminal) is compiled with `mfox check`, which must succeed. Followed by a ```console block, each
+"$ mfox check name [options]" of it is run, and must write the lines below it. A ```mfox test block is a test
 file whose first line is "// name_test.mfox": it is run with `mfox test name_test.mfox`, and its
 output must be the next ```console block, without its "$ " lines.
 A line "// code: N" in the program sets the expected exit code (101 for a panic).
@@ -36,6 +37,29 @@ def blocks_of(name):
         i += 1
     return blocks
 
+def check_console(f, console):
+    """A ```mfox check block followed by a ```console block: each "$ mfox check name [options]" of
+    the console is run on the program (named name in the output), and gives the lines below it."""
+    parts, current = [], None
+    for l in console.split('\n'):
+        if l.startswith('$ '):
+            current = [l[2:].split(), []]
+            parts.append(current)
+        elif current is not None:
+            current[1].append(l)
+    if not parts:
+        return 'a console block after a check block runs mfox check'
+    for words, lines in parts:
+        if words[:2] != ['mfox', 'check'] or len(words) < 3:
+            return f'a console block after a check block only runs mfox check: {" ".join(words)}'
+        shown = words[2]
+        r = subprocess.run(['mfox', 'check', f.name] + words[3:], cwd=f.parent, capture_output=True, text=True, timeout=60)
+        output = (r.stdout + r.stderr).replace(f.name, shown)
+        expected = '\n'.join(lines)
+        if r.returncode != 0 or output.rstrip('\n') != expected.rstrip('\n'):
+            return f'$ {" ".join(words)} (exit code {r.returncode})\n{output}--- expected:\n{expected}'
+    return None
+
 def verify(name):
     blocks = blocks_of(name)
     failures, count = 0, 0
@@ -64,6 +88,13 @@ def verify(name):
                 expected = '\n'.join(l for l in console.split('\n') if not l.startswith('$ '))
                 expected_code = 1 if re.search(r'^FAIL ', expected, re.M) else 0
             f.write_text(code + '\n')
+            if mode == 'check' and k + 1 < len(blocks) and blocks[k + 1][0] == 'console':
+                bad = check_console(f, blocks[k + 1][2])
+                if bad:
+                    failures += 1
+                    print(f'--- FAILED: {name}, page {page}, line {line}')
+                    print(bad)
+                continue
             command = {'run': 'run', 'check': 'check', 'test': 'test'}[mode]
             r = subprocess.run(['mfox', command, f.name], cwd=d, capture_output=True, text=True, timeout=60)
             output = r.stdout + r.stderr

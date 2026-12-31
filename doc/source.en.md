@@ -29,13 +29,13 @@ Ayla   100 HP
 Bran   100 HP
 ```
 
-This documentation is for **version 1.2.1** of the language. It has three parts:
+This documentation is for **version 1.3.0** of the language. It has three parts:
 
 - **The guide**: learn mfox chapter by chapter, with complete programs. Start with [Install and run](#getting-started).
 - **The reference**: the exact rules of the language, to check a detail.
 - **The standard library**: every module, every function.
 
-Every complete program in this documentation (those followed by an output) was compiled and run with mfox 1.2.1, and its output is the one shown.
+Every complete program in this documentation (those followed by an output) was compiled and run with mfox 1.3.0, and its output is the one shown.
 
 ## The ideas behind the language
 
@@ -56,14 +56,14 @@ You need `clang` (version 17 or later) and `make`. From the mfox repository:
 cd compiler
 make            # builds the compiler
 make install    # installs it in ~/.local, without sudo
-mfox --version  # mfox 1.2.1
+mfox --version  # mfox 1.3.0
 ```
 
 `make install` puts the `mfox` command in `~/.local/bin`, and its library in `~/.local/lib/mfox`. If `~/.local/bin` is not in your `PATH`, add the line `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`. To uninstall: `make uninstall`, from the same folder.
 
 ## On Windows
 
-mfox runs on Linux. On Windows 10 or 11, use WSL (Windows Subsystem for Linux), which runs a real Linux inside Windows:
+mfox runs on Linux. On Windows 10 or 11, on an x86-64 PC, use WSL (Windows Subsystem for Linux), which runs a real Linux inside Windows. On a Windows PC with an ARM processor, WSL runs an aarch64 Linux, which mfox does not support.
 
 1. In PowerShell, opened as administrator: `wsl --install`, then restart. This installs Ubuntu (24.04 or newer: its `clang` is recent enough).
 2. Open Ubuntu from the Start menu, and install the tools: `sudo apt update && sudo apt install clang make git`.
@@ -575,7 +575,7 @@ true
 - Keys must be `Hashable`: `int`, `str`, `char`, `bool`, `byte`, enumerations, tuples of keys, and classes that implement `Hashable`. An array can never be a key.
 - The hash is keyed at random when the program starts (SipHash): whoever sends the keys (a JSON document, the lines of a connection) cannot pick keys that all collide. So `s.__hash__()` of a `str` changes from one run to the next; the order of a dictionary does not, it is the insertion order.
 - The `__eq__` and the `__hash__` of a key must not modify the dictionary being looked up (through a global variable): the program panics, `the dictionary was modified during a lookup, by the __eq__ of one of its keys` (or `by the __hash__`). The `__hash__` of every key also runs when the dictionary grows.
-- Likewise, while a dictionary is converted to text (`str(d)`, `io.print(d)`, `f"{d}"`), the `__str__` of a key or a value must not add or remove a key: the program panics, `the dictionary was modified while it was converted to text`, as it does in a `for (k, v in d)` loop.
+- Likewise, while a dictionary is converted to text (`str(d)`, `io.print(d)`, `f"{d}"`), the `__str__` of a key or a value must not add or remove a key (nor call `clear()`): the program panics, `the dictionary was modified while it was converted to text`, as it does in a `for (k, v in d)` loop.
 
 ## Named tuples
 
@@ -1638,6 +1638,7 @@ false
 
 - A value is always written with the name of the type: `Suit.Hearts`. An enumeration is not an `int`: `s == 3` is refused.
 - `int(e)` gives the number, `str(e)` the name, `Type.from_int(n)` does the reverse (a `Type?`).
+- `Type.values()` gives all the values, in the order of declaration (a new `Type[]`): `for (s in Suit.values())`. An enumeration is a type, not a value: `for (s in Suit)` is refused.
 
 ## match
 
@@ -1755,7 +1756,7 @@ def main() {
 version 1.2, 1 game
 ```
 
-- A `const` is a basic type, a `str` or an enumeration. For an array or an object, use a global.
+- A `const` is a basic type, a `str` or an enumeration. For an array or an object, use a global; a table that never changes is `readonly`, and may then be named in UPPER_CASE, as `PRIMES` below.
 - A global can have **any value**, including an object built by a function. All of them are computed **before `main`**, in an order fixed at compile time: each module after the ones it imports, and each global after the ones it reads (even through the functions it calls).
 
 ```mfox run
@@ -1766,7 +1767,7 @@ class Registry {
 }
 
 static registry: Registry = fill();             // can be written before what it uses
-static PRIMES: int[] = [2, 3, 5, 7];
+static PRIMES: readonly int[] = [2, 3, 5, 7];
 
 def fill() -> Registry {
     r := Registry();
@@ -2114,7 +2115,7 @@ mfox looks like Python, but a few differences catch you out at first.
 | `MappingProxyType(d)` | `v: readonly {str: int} = d;` | a view: it sees the changes of `d`, but cannot make any |
 | `tuple`, `NamedTuple` | a named tuple: `type Point = (x: float, y: float);` | a value, copied like an `int`: `q := p; q.x = 5.0;` leaves `p` unchanged (a Python object would be shared) |
 
-Constants in UPPER_CASE, as in Python, are a convention, not a rule: `const max: int = 100;` is accepted too, even with `--strict`.
+Constants in UPPER_CASE, as in Python, are a convention, not a rule: `const max: int = 100;` is accepted too, even with `--strict`. `mfox check` counts it as a **notice**, a hint that is never an error (see [The mfox command](#tools)). A table that a `const` cannot hold may be in UPPER_CASE too, if its type is `readonly`: `PRIMES: readonly int[] = [2, 3, 5, 7];`.
 
 What you gain: a fast native executable (no interpreter to install), type errors found before running, and no `None` or surprise exception.
 
@@ -2130,7 +2131,7 @@ What you gain: a fast native executable (no interpreter to install), type errors
 ## Identifiers
 
 - An ASCII letter or `_`, then letters, digits or `_`. Accents are allowed in strings and comments, not in names.
-- Conventions: `PascalCase` for types, `snake_case` for the rest, `UPPER_CASE` for constants.
+- Conventions: `PascalCase` for types, `snake_case` for the rest, `UPPER_CASE` for constants (and for a global whose type is `readonly`). `mfox check` counts the names that break them: these are notices, never errors (see [The mfox command](#tools)).
 - `_name` (protected) and `__name` (private) are allowed only in a class; `__name__` is reserved for special methods.
 
 ## Keywords
@@ -2587,6 +2588,7 @@ x = 42
 | `d.remove(k) -> bool` | removes; `true` if the key was there |
 | `d.len` | number of keys |
 | `d.keys() -> K[]` | the keys, in insertion order |
+| `d.clear()` | removes every key, for everyone who holds the dictionary (`d = {}` only changes `d`) |
 | `for (k, v in d)` | loop in insertion order |
 | `==`, `!=` | same contents, regardless of order |
 
@@ -2676,6 +2678,7 @@ An empty literal needs a type: `d: {str: int} = {};`.
 | Function | Role |
 |---|---|
 | `math.max(a, b)`, `math.min(a, b)` | for `int`, `float` and `Comparable` types; on a tie, the first |
+| `math.clamp(x, low, high)` | `x` brought back between `low` and `high`, for three `int` or three `float`; panics if `low > high` or if a bound is NaN; a NaN `x` gives NaN |
 | `math.abs(x)` | `int` or `float` |
 | `math.floor(x)`, `math.ceil(x)`, `math.round(x)` | rounding of a `float` **to an `int`**; `round(2.5)` gives `3` |
 | `math.sqrt`, `math.pow`, `math.exp`, `math.log`, `math.log10` | `float` |
@@ -3223,10 +3226,12 @@ not in a terminal: plain text
 |---|---|
 | `mfox run f.mfox` | compiles and runs (`-- a b` passes arguments to the program) |
 | `mfox build f.mfox` | produces an executable (`-o name` to name it) |
-| `mfox check f.mfox` | checks without producing anything |
+| `mfox check f.mfox` | checks without producing anything; counts the names that break the naming conventions (notices, below) |
 | `mfox test [folder or file]` | runs the tests of the `_test.mfox` files (see [Tests](#testing)) |
+| `mfox fmt [folder or file]` | lays out the code again: spaces, indentation, line breaks (see [Formatting](#fmt)); `--check` rewrites nothing; `mfox fmt -` reads the standard input and writes the standard output |
 | `mfox doc [topic]` | opens this documentation: `mfox doc json`, `mfox doc threads`, `mfox doc catch panic` (search); `--list` gives the pages, `--url` prints the address; `--lang fr` for the French version |
 | `mfox --version` | the version |
+| `mfox <command> --help` | the usage and the options of a command (`mfox --help`, `mfox help`: all the commands) |
 
 | Option | Role |
 |---|---|
@@ -3235,8 +3240,60 @@ not in a terminal: plain text
 | `--emit-ll` | keeps the LLVM code produced |
 | `--errors` (with `check`) | the list of possible errors of each function |
 | `--json` (with `check` or `test`) | diagnostics, error lists and test results in JSON Lines, for tools |
+| `--notices` (with `check`) | shows each notice (the naming conventions, see below), not only their count |
 | `--allow-ignored-errors` | prototyping only: ignored errors no longer panic |
 | `file.o`, `lib.a`, `-lNAME`, `-LDIR` (with `build`, `run` or `test`) | C to link with the program, in the order given (see [Calling C](#ref-ffi)); with `run`, before `--` |
+
+## Notices
+
+`mfox check` also reads the names. A name that breaks the naming conventions gets a **notice**, a third level below the warning:
+
+- `PascalCase` for the classes, the enumerations, the interfaces, the type aliases (`type Vec = …`) and the type parameters (`[T]`);
+- `snake_case` for the functions, the methods, the variables, the parameters and the fields;
+- `UPPER_CASE` for the constants. A global variable may be in `UPPER_CASE` too, when its type is `readonly`: `PRIMES: readonly int[] = [2, 3, 5, 7];` is a table that a `const` cannot hold. Without `readonly`, the notice gives both ways out: `'PRIMES' is in UPPER_CASE but its type int[] is not readonly: write 'readonly int[]', or name it in snake_case`.
+
+```mfox check
+import io;
+
+const limit: int = 3;
+
+class player {
+    name: str;
+    def __init__(self, name: str) { self.name = name; }
+}
+
+def main() {
+    for (turnCount := 0; turnCount < limit; turnCount += 1) io.print(player("Ada").name);
+}
+```
+
+By default, `mfox check` gives only their count; `--notices` shows them one by one:
+
+```console
+$ mfox check game.mfox
+3 notices (mfox check --notices to list them)
+$ mfox check game.mfox --notices
+notice: constants are written in UPPER_CASE: 'limit'
+ --> game.mfox:3:7
+  |
+3 | const limit: int = 3;
+  |       ^^^^^ write 'LIMIT'
+notice: classes are written in PascalCase: 'player'
+ --> game.mfox:5:7
+  |
+5 | class player {
+  |       ^^^^^^ write 'Player'
+notice: variables are written in snake_case: 'turnCount'
+  --> game.mfox:11:10
+   |
+11 |     for (turnCount := 0; turnCount < limit; turnCount += 1) io.print(player("Ada").name);
+   |          ^^^^^^^^^ write 'turn_count'
+```
+
+- A notice is never an error, even with `--strict`: the exit code does not change. Only `mfox check` gives them, never `build`, `run` or `test`.
+- One notice per name, at its declaration, never at each use. A method that overrides one of a parent class or of an interface of the project gets none: the notice is on the parent's.
+- Exempt: the names of `extern` functions and of their parameters (they come from C), the names that start with `_`, the values of an enumeration (they have their own rule, which is an error), and the names given with `as` in an import.
+- With `--json`, each notice is a line whose `"kind"` is `"notice"`, with the keys of a diagnostic (`"severity"` is `"notice"`). The VS Code extension can show them as hints.
 
 ## Environment variables
 
@@ -3308,6 +3365,17 @@ FAIL score_test.mfox:10: test_level: the level starts above 0
 | `mfox test` | every `_test.mfox` file of the current folder and its subfolders (not the hidden ones) |
 | `mfox test game` | those of the folder `game` |
 | `mfox test score_test.mfox` | one file |
+| `mfox test --only level` | only the tests whose name contains `level` |
+
+Hidden folders (their name starts with `.`) are never searched, and that is the only way to leave a folder out: a backup copy of your code goes in a hidden folder, such as `.backup/`, so that `mfox test` does not run its tests.
+
+`--only <text>` keeps the tests whose name contains the text (capitals count); repeated, it keeps those that contain one of the texts (`--only level --only score`). A file without such a test is not compiled. When no test matches, it is an error, with the code 2:
+
+```
+error: no test matches --only 'levl' (23 tests in 5 files)
+```
+
+`--jobs <n>` runs `n` test files at the same time, each one in a process of its own (`--jobs 0`: one per processor; the default is 1). The tests of a file still run one after the other. The output is the same as with `--jobs 1`, in the same order: the output of each file is kept until the files before it are written. Use it when the tests of different files do not share a file or a port.
 
 The imports of a test file are searched from its folder, as with `mfox run`; `--root <folder>` chooses another root. `--strict` turns warnings into errors.
 
@@ -3328,6 +3396,265 @@ With `--json`, each test gives a JSON line, and errors of compilation are given 
 ```
 
 `status` is `"passed"` or `"failed"`; `line` is that of the failure, or of the test when it passed; `message` is `null` when it passed.
+
+@page fmt | Tools | Formatting: mfox fmt
+
+# Formatting: mfox fmt
+
+`mfox fmt` lays out mfox code again. It changes only the spaces, the indentation and the line breaks: it renames nothing, and the program keeps its meaning.
+
+```console
+$ mfox fmt game.mfox        # rewrites the file
+$ mfox fmt src/             # the .mfox files of the folder and of its subfolders
+$ mfox fmt                  # those of the current folder
+$ mfox fmt --check .        # rewrites nothing
+$ mfox fmt - < game.mfox    # reads the standard input, writes the standard output
+```
+
+- It finds the files as `mfox test` does, in each subfolder except the hidden ones (`.git`, `.backup`…), but it takes all the `.mfox` files, not only the `_test.mfox` ones.
+- It names each file it rewrites. A file already laid out is not touched.
+- `--check` rewrites nothing: it names each file that would change, and gives the exit code 1 if there is one, 0 otherwise. Use it before a commit, or in continuous integration.
+- `mfox fmt -` reads the program on the standard input and writes it laid out on the standard output, without naming anything: this is for editors. With a syntax error, it writes nothing on the standard output, shows the error and gives the exit code 2.
+- A file with a syntax error is left as it is: `mfox fmt` shows the error, goes on with the other files, and gives the exit code 2. It reads each file alone, without its imports: a type error does not stop it.
+- Before it writes a file, `mfox fmt` checks that its tokens, comments included, are those of the original. Formatting a file a second time changes nothing.
+
+## An example
+
+Before:
+
+```mfox unformatted
+import io;
+from math import min,max;
+def clamp_all(values:int[],low:int,high:int)->int[]
+{
+    out:int[]=[];
+    for(v in values) out.push(max(low,min(v,high)));  // one by one
+    return out;
+}
+def main(){
+    t := clamp_all([-5,3,12],0,
+        10);
+    names := ["Ada","Linus",];
+    if (t.len>0)
+    {
+        io.print(str(t));
+    }
+    else
+    {
+        io.print(names[0]);
+    }
+}
+```
+
+After `mfox fmt`:
+
+```mfox run
+import io;
+from math import max, min;
+
+def clamp_all(values: int[], low: int, high: int) -> int[] {
+    out: int[] = [];
+    for (v in values) out.push(max(low, min(v, high))); // one by one
+    return out;
+}
+
+def main() {
+    t := clamp_all([-5, 3, 12], 0,
+                   10);
+    names := [
+        "Ada",
+        "Linus",
+    ];
+    if (t.len > 0) {
+        io.print(str(t));
+    } else {
+        io.print(names[0]);
+    }
+}
+```
+
+```out
+[0, 3, 10]
+```
+
+## The rules
+
+- 4 spaces per level. The `{` of a block ends the line of its `if`, `while`, `for`, `def` or `class`, and `}` and `else` share a line: `} else {`.
+- One space around the operators (`a + b`, `x := 1`, `-> int`, `=>`), after `,`, `:` and `;`, and between `if`, `while`, `for` or `match` and its `(`. None inside the brackets, around `.` and `..`, or after a `-`, `!` or `~` before a value (`-x`, `!done`).
+- No maximum width: a long line stays on one line. `mfox fmt` never joins two lines, except to bring a `{` back to the line of its header and an `else` back to the line of its `}`.
+- A line that continues an expression is aligned just after the bracket opened on a line above. When that bracket ends its line, the contents go 4 spaces further in; so does a line that continues an expression outside any bracket.
+- A list, a call or parameters that end with a comma get one element per line, as `names` in the example. Without the final comma, they keep their lines. The values of an enumeration always keep their lines.
+- At most one blank line in a row, and none right after a `{` or before a `}`. A blank line separates the declarations of the file that take several lines (a function, a class); the imports, the constants and the one-line functions stay together.
+- The comments stay in their place, those at the end of a line included. A comment on its own line takes the indentation of the line that follows it.
+- The `import` lines keep their order: it is the order in which the modules set their global variables (see [Modules](#modules)). Only the names of one `from m import b, a` are sorted, as isort does in Python: the names in UPPER_CASE first, then those that start with a capital, then the others, each group in alphabetical order. `from mind import Seen, WOUNDED, Mind, DESPERATE` becomes `from mind import DESPERATE, WOUNDED, Mind, Seen`. A name with `as` is sorted by its own name, not by the new one.
+
+@page performance | Tools | Performance
+
+# Performance
+
+To make a program faster, first find where its time goes. Two Linux tools give the time of each function of an mfox program, built as usual with `mfox build`:
+
+- **callgrind** (part of valgrind) counts the instructions run by each function. It needs no special rights and gives the same numbers on each run, but the program runs about 100 times slower: profile a shorter run.
+- **perf** measures the real time, at almost full speed. On Debian it needs a system setting, and it has a few traps.
+
+Start with callgrind.
+
+## The example
+
+A blur over a grid of 1000 × 1000 cells, repeated 1500 times (1.7 s); `./hot 20` repeats it 20 times only:
+
+```mfox run
+// hot.mfox
+import io;
+import os;
+
+class Grid {
+    w: int;
+    h: int;
+    cells: float[] = [];
+    def __init__(self, w: int, h: int) {
+        self.w = w;
+        self.h = h;
+        for (k in 0..w * h) self.cells.push(float(k % 7));
+    }
+    // Each cell takes the mean of its four neighbours.
+    def blur(self) {
+        next := self.cells.copy();
+        for (y in 1..self.h - 1) {
+            for (x in 1..self.w - 1) {
+                k := y * self.w + x;
+                next[k] = (self.cells[k - 1] + self.cells[k + 1] + self.cells[k - self.w] + self.cells[k + self.w]) / 4.0;
+            }
+        }
+        self.cells = next;
+    }
+    def total(readonly self) -> float {
+        s := 0.0;
+        for (v in self.cells) s += v;
+        return s;
+    }
+}
+
+// ./hot runs 1500 passes; ./hot 20, only 20 (for callgrind, which is much slower)
+def main() {
+    passes := 1500;
+    args := os.args();
+    if (args.len > 1) passes = args[1].to_int() catch 1500;
+    g := Grid(1000, 1000);
+    for (i in 0..passes) g.blur();
+    io.print(f"{g.total():.1}");
+}
+```
+
+```out
+3000020.4
+```
+
+```console
+$ mfox build hot.mfox
+$ ./hot
+3000020.4
+```
+
+## Names in a profile
+
+| Name | What it is |
+|---|---|
+| `hot:main`, `hot:Grid.blur` | a function or a method of the module `hot` (the file `hot.mfox`): `module:function`, `module:Class.method` |
+| `hot:Grid#free`, `hot:Grid#copy` | written by the compiler for a class: freeing and copying its objects |
+| `mfox_retain`, `mfox_release` | the reference counts of the runtime: +1 when a value is kept, −1 when it is let go |
+| `mfox_array_copy`, `mfox_array_push`, `mfox_dict_…` | the operations of the runtime on arrays, dictionaries and strings |
+| `main` | the entry point in C, which calls `hot:main` |
+
+mfox compiles with optimizations: a small function can be merged into its caller, and its time then counts for the caller. In the example, the constructor `Grid.__init__` is merged into `hot:main`.
+
+## With callgrind
+
+Install valgrind (`sudo apt install valgrind`), then run the program under callgrind, and list its functions:
+
+```console
+$ valgrind --tool=callgrind --callgrind-out-file=callgrind.out ./hot 20
+$ callgrind_annotate --auto=no callgrind.out
+```
+
+Each line gives the instructions counted in the function itself (`Ir`), the most first (paths shortened):
+
+```
+856,823,720 (89.34%)  ???:hot:Grid.blur [./hot]
+ 26,000,186 ( 2.71%)  ???:hot:main [./hot]
+ 25,002,397 ( 2.61%)  mfox_rt.c:mfox_release [./hot]
+ 17,731,615 ( 1.85%)  …/memmove-vec-unaligned-erms.S:__memcpy_avx_unaligned_erms [libc.so.6]
+ 11,000,216 ( 1.15%)  mfox_rt.c:mfox_array_push [./hot]
+```
+
+The numbers may change a little from one machine to another, with the version of the C library and of the compiler.
+
+- `--inclusive=yes` counts each function with what it calls: `hot:Grid.blur` then has 92.10 %, and `mfox_array_copy` (the `self.cells.copy()` of each pass) 2.75 %.
+- `--tree=caller` shows who calls each function, and how many times. Here, the lines with `<` are the callers of the line with `*`:
+
+  ```
+   25,001,051 ( 2.61%)  < ???:hot:main (1,000,004x) [./hot]
+        7,187 ( 0.00%)  < ???:hot:Grid.blur (60x) [./hot]
+           25 ( 0.00%)  < ???:hot:Grid.total (1x) [./hot]
+           25 ( 0.00%)  < ???:os:args (1x) [./hot]
+   25,002,397 ( 2.61%)  *  mfox_rt.c:mfox_release [./hot]
+  ```
+
+  `mfox_release` is called a million times by `hot:main` (its three other callers count for 0.00 %): by the constructor, merged into `main`, once for each `self.cells.push(…)`.
+- `--auto=no` leaves out the source of the runtime, which `callgrind_annotate` prints otherwise.
+- kcachegrind (`sudo apt install kcachegrind`) shows the same file in a window: `kcachegrind callgrind.out`.
+
+callgrind counts instructions, not time: work that waits for the memory looks smaller than it is. Here the copy of the array is 2.75 % of the instructions, but 14 % of the time that perf measures below.
+
+## With perf
+
+perf measures the real time. Install it (`sudo apt install linux-perf` on Debian, `sudo apt install linux-tools-generic` on Ubuntu), and mind four traps:
+
+1. **The permission.** Debian sets `kernel.perf_event_paranoid` to 3, which refuses `perf record` to an ordinary user. Run `sudo sysctl kernel.perf_event_paranoid=1` (until the next restart), or run perf with `sudo`.
+2. **Always name the file**: `-o perf.data` for `perf record`, `-i perf.data` for `perf report`. Otherwise perf writes its data to the standard output, or reads the standard input, as soon as it is not a terminal (in a pipe, `| tail`).
+3. **`--call-graph dwarf`, not `-g`.** The code that mfox produces has no frame pointers: with `-g`, the callers do not go up to `main`.
+4. **The functions of the C library** show as addresses (`0x…`), unless the package `libc6-dbg` is installed. `--sort dso` groups them by library.
+
+On the example, with its 1500 passes (perf hardly slows the program down):
+
+```console
+$ perf record --call-graph dwarf -o perf.data ./hot
+[ perf record: Captured and wrote 65.546 MB perf.data (8141 samples) ]
+$ perf report -i perf.data --stdio --children --sort symbol -g none --percent-limit 1
+    99.99%     0.08%  [.] hot:main
+    99.76%    85.78%  [.] hot:Grid.blur
+    13.71%     0.02%  [.] mfox_array_copy
+     4.18%     4.18%  [.] 0x000000000017b9df
+     4.13%     0.00%  [.] mfox_array_new_refs
+```
+
+The first column (`--children`) is the time of the function with what it calls; the second, the function alone. 86 % of the time goes to the body of `Grid.blur`, and 14 % to `self.cells.copy()`: `mfox_array_copy`, then `memcpy` of the C library, the address `0x…17b9df`.
+
+Who calls the hottest function, up to `main`:
+
+```console
+$ perf report -i perf.data --stdio --no-children --sort symbol -g caller --percent-limit 5
+    85.78%  [.] hot:Grid.blur
+            ---__libc_start_main
+               main
+               hot:main
+               hot:Grid.blur
+```
+
+The time by library, the C library included:
+
+```console
+$ perf report -i perf.data --stdio --no-children --sort dso -g none
+    85.74%  hot
+    13.95%  libc.so.6
+     0.31%  [kernel.kallsyms]
+```
+
+## What to look for
+
+- **A function of your program at the top**: the work is in its own body, like `hot:Grid.blur` here. Look at its loops first.
+- **`mfox_retain` and `mfox_release`, called once per turn of a loop**: the loop reads a field that holds an array (`self.cells[k] = …`), and each read keeps the array, then lets it go. Read the field into a local variable before the loop (`cells := self.cells;`), then use `cells[k]`: it is the same array, counted once.
+- **`mfox_array_copy`, or `memcpy` and `malloc` in the C library**: copies and allocations. A `copy()` or a new array in each pass may be avoided by reusing an array.
 
 @page vscode | Tools | VS Code extension
 
@@ -3350,14 +3677,16 @@ The setting `mfox.compiler.path` gives the compiler (by default, `mfox` from the
 
 From 1.0 on, mfox follows one rule: **a program that compiles with a 1.x version compiles with every later 1.x version, and keeps the same meaning.** Changes are made by **additions**. A change that would break code waits for an announced 2.0.
 
-From 1.1 on, the promise also covers the names of the library's parameters and the `mfox test` command: they are marked *from 1.1* below. From 1.2 on, it also covers the C to link, `mfox test --timeout` and the C layout of the tuples passed to `extern`: they are marked *from 1.2*.
+From 1.1 on, the promise also covers the names of the library's parameters and the `mfox test` command: they are marked *from 1.1* below. From 1.2 on, it also covers the C to link, `mfox test --timeout` and the C layout of the tuples passed to `extern`: they are marked *from 1.2*. From 1.3 on, it also covers `E.values()`, `math.clamp` and `d.clear()`, `--help` for each command, `mfox test --only` and `--jobs`, `mfox fmt`, and the notices of `mfox check`: they are marked *from 1.3*.
 
 ## What is promised
 
 - **Your code.** A program accepted by 1.0 compiles with any 1.x and does the same thing. Four exceptions, each announced in the changelog: a **safety hole** fixed (code the language refuses, but that the compiler accepted by mistake), **new warnings** (a program built with `--strict` can stop compiling: `--strict` is not covered by the promise), one **security limit** in 1.1.1 (a line read from a connection, a pipe or a device is at most 1 MiB, see below), and a **dictionary changed while it is in use**: a program that modifies a dictionary from the `__eq__`, the `__hash__` or the `__str__` of its keys or its values, while the dictionary is in use (a lookup, a conversion to text), now panics (since 1.1.1 for `__eq__`, 1.2.1 for `__hash__` and the conversion to text). Before, it could read freed memory, crash or give a wrong result.
 - **The behaviour the language fixes**: the text of `str(x)` for numbers and containers, the insertion order of dictionaries, the draws of `random` after `random.seed(value)`, the exit code **101** of a panic and its form `file:line:column: panic: …`, and the UTF-8 rules (a `str` is always valid UTF-8, a badly encoded text read is an error with its line, a slice that cuts a character panics).
-- **The standard library**: its names and signatures are frozen; a version can **add** to it. *From 1.1*, the names of its parameters are frozen too, since a named call uses them (`random.int_between(low: 1, high: 6)`). A name of your program hides a prelude name, and a module of your project hides a standard module of the same name: a name or a module added to the library never clashes with your code. The standard interfaces (`Printable`, `Iterable`…) only ever gain `__x__` names, so they never clash with your methods. An `open enum` such as `io.FileProblem` can gain values: a `match` on it always has an `else`.
-- **The command line**: `build`, `run`, `check`, `doc`, *from 1.1* `test`, and their options (see [The mfox command](#tools)). *From 1.2*, the C to link given to `build`, `run` and `test` (`.o` and `.a` files, `-lNAME`, `-LDIR`), and `test --timeout <seconds>` (an integer or a decimal; `0` and no option: no limit). Commands and options can be added.
+- **The standard library**: its names and signatures are frozen; a version can **add** to it. *From 1.1*, the names of its parameters are frozen too, since a named call uses them (`random.int_between(low: 1, high: 6)`). A name of your program hides a prelude name, and a module of your project hides a standard module of the same name: a name or a module added to the library never clashes with your code. The standard interfaces (`Printable`, `Iterable`…) only ever gain `__x__` names, so they never clash with your methods. An `open enum` such as `io.FileProblem` can gain values: a `match` on it always has an `else`. *From 1.3*: `E.values()` on every enumeration (all its values, in the order of declaration, as a new `E[]`), `math.clamp(x, low, high)` for three `int` or three `float` (it panics when `low > high` or when a bound is NaN), and `d.clear()` on a dictionary.
+- **The command line**: `build`, `run`, `check`, `doc`, *from 1.1* `test`, and their options (see [The mfox command](#tools)). *From 1.2*, the C to link given to `build`, `run` and `test` (`.o` and `.a` files, `-lNAME`, `-LDIR`), and `test --timeout <seconds>` (an integer or a decimal; `0` and no option: no limit). *From 1.3*: `--help` and `-h` after each command (`mfox build --help`…), which write its usage on the standard output with the exit code 0 (`mfox help` does what `mfox --help` does); `mfox test --only <text>`, which can be repeated (the tests whose name contains one of the texts), and `mfox test --jobs <n>` (`n` test files at a time, `0`: one per processor), whose output is the one of `--jobs 1`, byte for byte. When no test matches, `mfox test` stops with `no test matches --only 'save' (12 tests in 3 files)` and the exit code 2; a wrong value for `--jobs` gives the exit code 2 too. Commands and options can be added.
+- **`mfox fmt`** (*from 1.3*): `mfox fmt [file or folder]`, `--check` and `mfox fmt -`, with their exit codes: **0** (nothing to change, or the files rewritten; with `-`, the result written on the standard output), **1** (with `--check`: a file would change, and it is named), **2** (a syntax error: the file is not touched, and with `-` nothing is written on the standard output; or the command line is wrong). `mfox fmt` **never changes the meaning of a program**: it changes only the spaces, the indentation, the line breaks and the order of the names of a `from m import …`, and it checks that the tokens are the same before it writes. **The layout itself is not promised**: a later 1.x can lay out some code differently, so `mfox fmt --check` can fail after an update on code that passed before. Run `mfox fmt` again, and commit its changes apart.
+- **The notices of `mfox check`** (*from 1.3*): `--notices`, and the kind `"notice"` of `check --json`, with the keys of a diagnostic and `"severity":"notice"`. A notice is **never** an error, even with `--strict`: it never changes the exit code, and `build`, `run` and `test` never give one. **Which notices exist can change**: a version can add some or drop some, and that breaks nothing.
 - **The output of `mfox test`** (*from 1.1*), which scripts and CI jobs rely on: one line `FAIL file:line: name: message` per failure, then `N passed, M failed`; with `--json`, one line per test with the keys `kind` (`"test"`), `file`, `line`, `name`, `status` (`"passed"` or `"failed"`) and `message` (`null` when it passed), as in [Tests](#testing); the exit codes **0** (every test passes), **1** (a test fails) and **2** (a file does not compile, or the command line is wrong). The `--json` lines only grow, like those of `check --json`. *From 1.2*, a test stopped by `--timeout` fails at the line of its name, with the message `timed out after 2.5 s (--timeout 2.5)` (the value as given), in the text line `FAIL …` and as `message` with the status `"failed"` in JSON.
 - **The C layout of tuples passed to `extern`** (*from 1.2*): such a tuple is a C struct with the same fields in the same order, each of the C type given in [Calling C](#ref-ffi), with natural alignment, padding and a size rounded up to the largest alignment, passed and returned by the calling convention of clang on x86-64 Linux. Field types and platforms can be added.
 - **The `check --json` format**: its kinds, keys, types and meaning. It only grows: a tool ignores what it does not know. The `"doc"` key gives the page of this documentation, with stable ids.
@@ -3368,6 +3697,7 @@ From 1.1 on, the promise also covers the names of the library's parameters and t
 - the **text** of compiler messages and notes, which improves with each version;
 - the text of **panics**, beyond their form and code 101;
 - the text format of `--errors` (for a tool: `--json`);
+- the **layout** produced by `mfox fmt` (that it keeps the meaning is promised, see above), and **which notices** `mfox check` gives;
 - the language and contents of this documentation;
 - the LLVM code produced by `--emit-ll`, the layout of values in memory (apart from the tuples passed to C), and **performance**;
 - the behaviour of C code called through `extern` (see [Calling C](#ref-ffi)).
@@ -3387,6 +3717,7 @@ mfox follows the numbering `MAJOR.MINOR.PATCH`: **minor** for new features, **pa
 
 | Version | Main additions |
 |---|---|
+| **1.3.0** | comfort: `mfox fmt` (and `--check`, `mfox fmt -`), the notices of `mfox check` for the naming conventions, `mfox test --only` and `--jobs`, `--help` for each command, `E.values()`, `math.clamp`, `d.clear()`, a Performance page |
 | **1.2.1** | security fixes: converting a dictionary to text while a `__str__` changes it, and a `__hash__` that changes its dictionary, no longer read freed memory; they panic |
 | **1.2.0** | mfox talks to C: linking C code with `build`, `run` and `test`, tuples passed to C by value (C structs), the types `i32`, `u32` and `f32`, expressions of literals typed by the context, assigning a field of a tuple, fixed-size arrays `T[n]`, `mfox test --timeout` |
 | **1.1.1** | security fixes: the descriptors are no longer inherited by the programs `os.run` starts, a line read from a connection or a pipe is at most 1 MiB, the hash of dictionaries is keyed at random for each process |

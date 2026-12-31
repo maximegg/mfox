@@ -59,10 +59,12 @@ $ mfox frob hello.mfox
 error: unknown command 'frob'
 usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link]
        mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link] [-- program arguments]
-       mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json]   checks the file without producing anything
-       mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [C to link]   runs the tests of the *_test.mfox files (mfox doc testing)
+       mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json] [--notices]   checks the file without producing anything
+       mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [--only <text>] [--jobs <n>] [C to link]   runs the tests of the *_test.mfox files (mfox doc testing)
+       mfox fmt [file or directory | -] [--check]   lays out the code again: spaces, indentation, line breaks (mfox doc fmt)
        mfox doc [topic…] [--lang fr] [--url] [--list]   opens the documentation in the browser
        mfox --version
+       mfox <command> --help   the usage and the options of a command
 
   -o name         name of the executable (default: the file without .mfox)
   --emit-ll       also keeps the LLVM IR: name.ll (build), or file.ll in the current directory (run)
@@ -72,8 +74,12 @@ usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-
                   of the main file), then in the standard library (mfox doc modules)
   --errors        check: one line per function that can fail, with the errors it can return (mfox doc errors)
   --json          check, test: everything as JSON Lines on standard output, one object per line (mfox doc tools)
+  --notices       check: shows each notice of the naming conventions (mfox doc tools), not only their count
   --timeout <s>   test: a test that runs longer is killed, with the programs it started, and fails
                   (seconds, such as 10 or 2.5; default and 0: no limit)
+  --only <text>   test: only the tests whose name contains the text (can be repeated)
+  --jobs <n>      test: runs n test files at the same time (default 1; 0: one per processor)
+  --check         fmt: rewrites nothing, names each file that would change (exit code 1 if there is one)
   --url           doc: writes the address of the page instead of opening it
   --list          doc: lists the pages of the documentation (id, part, title)
   --lang fr       doc: the documentation in French (default: en, English)

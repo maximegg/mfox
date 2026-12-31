@@ -87,5 +87,5 @@ error: type byte[] has no method 'join'
   --> tests/t9_errors.mfox:19:12
    |
 19 |     t := b.join(",");
-   |            ^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+   |            ^^^^ members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys(), .clear() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
 [exit code: 1]

@@ -1,0 +1,57 @@
+--jobs 1: [exit code: 1]
+--jobs 4: [exit code: 1]
+--jobs 0: [exit code: 1]
+out: the same with --jobs 1, 4 and 0
+err: the same with --jobs 1, 4 and 0
+both: the same with --jobs 1, 4 and 0
+json: the same with --jobs 1, 4 and 0
+alpha: on stdout
+alpha: on stderr
+FAIL alpha_test.mfox:16: test_alpha_fails: expected other, got alpha
+beta: on stdout
+beta: on stderr
+FAIL beta_test.mfox:16: test_beta_fails: expected other, got beta
+gamma: on stdout
+gamma: on stderr
+FAIL gamma_test.mfox:16: test_gamma_fails: expected other, got gamma
+FAIL sub/delta_test.mfox:5: test_delta_panic: panic: index 5 out of bounds (length 2)
+FAIL sub/delta_test.mfox:8: test_delta_loop: timed out after 1 s (--timeout 1)
+6 passed, 5 failed
+--- --only
+3 passed, 0 failed
+[exit code: 0]
+gamma: on stdout
+gamma: on stderr
+FAIL gamma_test.mfox:16: test_gamma_fails: expected other, got gamma
+FAIL sub/delta_test.mfox:5: test_delta_panic: panic: index 5 out of bounds (length 2)
+2 passed, 2 failed
+[exit code: 1]
+gamma: on stdout
+gamma: on stderr
+{"kind":"test","file":"gamma_test.mfox","line":5,"name":"test_gamma_slow","status":"passed","message":null}
+{"kind":"test","file":"gamma_test.mfox","line":11,"name":"test_gamma_level","status":"passed","message":null}
+{"kind":"test","file":"gamma_test.mfox","line":16,"name":"test_gamma_fails","status":"failed","message":"expected other, got gamma"}
+[exit code: 1]
+error: no test matches --only 'levl' (11 tests in 4 files)
+[exit code: 2]
+error: no test matches --only 'levl' or --only 'nope' (2 tests in 1 file)
+[exit code: 2]
+error: expected an expression, found ';'
+ --> broken_test.mfox:1:21
+  |
+1 | def test_x() { y := ; }
+  |                     ^
+3 passed, 0 failed
+[exit code: 2]
+--- wrong values
+error: --only expects a text that the names of the tests to run contain, such as level
+[exit code: 2]
+error: --only expects a text that the names of the tests to run contain, such as level
+[exit code: 2]
+error: --jobs expects a number of test files run at the same time, such as 4 (0: one per processor)
+[exit code: 2]
+error: --jobs expects a number of test files run at the same time, such as 4 (0: one per processor)
+[exit code: 2]
+--- SIGTERM
+[exit code: 143]
+test processes left: 0 of 3

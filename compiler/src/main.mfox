@@ -1,7 +1,7 @@
 // The mfox compiler, written in mfox: the mfox command (§16.1).
 //   mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link]
 //   mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link] [-- arguments]
-//   mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json]   (used by the VS Code extension)
+//   mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json] [--notices]   (used by the VS Code extension)
 // C to link: .o and .a files, -lNAME, -LDIR (§16.1). The LLVM IR is compiled by clang into an
 // object, then linked with the runtime and the C (MFOX_CLANG and MFOX_RUNTIME can choose them).
 import io;
@@ -14,10 +14,12 @@ import modules;
 import sema;
 import codegen;
 import fallible;
+import fmt;
 import doc;
+import notices;
 from diag import Source;
 
-const VERSION: str = "1.2.1";
+const VERSION: str = "1.3.0";
 
 // Declarations provided by the language, written in mfox (§11.1).
 // The prelude: Error (§11.1), ParseError (s.to_int(), s.to_float(), §11.6) and the standard
@@ -138,10 +140,12 @@ const PRELUDE: str = """
 const USAGE: str = """
     usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link]
            mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link] [-- program arguments]
-           mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json]   checks the file without producing anything
-           mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [C to link]   runs the tests of the *_test.mfox files (§16.5)
+           mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json] [--notices]   checks the file without producing anything
+           mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [--only <text>] [--jobs <n>] [C to link]   runs the tests of the *_test.mfox files (§16.5)
+           mfox fmt [file or directory | -] [--check]   lays out the code again: spaces, indentation, line breaks (§16.6)
            mfox doc [topic…] [--lang fr] [--url] [--list]   opens the documentation in the browser
            mfox --version
+           mfox <command> --help   the usage and the options of a command
 
       -o name         name of the executable (default: the file without .mfox)
       --emit-ll       also keeps the LLVM IR: name.ll (build), or file.ll in the current directory (run)
@@ -151,8 +155,12 @@ const USAGE: str = """
                       of the main file), then in the standard library (§12.1)
       --errors        check: one line per function that can fail, with the errors it can return (§11.6)
       --json          check, test: everything as JSON Lines on standard output, one object per line (§16.1)
+      --notices       check: shows each notice of the naming conventions (§16.7), not only their count
       --timeout <s>   test: a test that runs longer is killed, with the programs it started, and fails
                       (seconds, such as 10 or 2.5; default and 0: no limit)
+      --only <text>   test: only the tests whose name contains the text (can be repeated)
+      --jobs <n>      test: runs n test files at the same time (default 1; 0: one per processor)
+      --check         fmt: rewrites nothing, names each file that would change (exit code 1 if there is one)
       --url           doc: writes the address of the page instead of opening it
       --list          doc: lists the pages of the documentation (id, part, title)
       --lang fr       doc: the documentation in French (default: en, English)
@@ -161,6 +169,98 @@ const USAGE: str = """
       --dump-tokens   prints the tokens produced by the lexer, then stops
       --dump-ast      prints the syntax tree produced by the parser, then stops
     """;
+
+// mfox <command> --help (or -h): the usage and the options of that command, on standard output.
+static def command_usage(command: str) -> str {
+    if (command == "build") return """
+        usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link]
+          compiles the program into an executable
+
+          -o name         name of the executable (default: the file without .mfox)
+          --emit-ll       also keeps the LLVM IR: name.ll
+          --strict        the warnings become errors
+          --allow-ignored-errors   prototyping only: an ignored error no longer panics (§11.5)
+          --root <dir>    root of the project: imports are searched from it (default: the directory
+                          of the main file), then in the standard library (§12.1)
+          file.o, lib.a   C objects and archives linked with the program (§16.1)
+          -lNAME, -LDIR   a C library to link, a directory where to search for it
+        """;
+    if (command == "run") return """
+        usage: mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link] [-- program arguments]
+          compiles the program and runs it; its exit code is that of the program
+
+          --emit-ll       also keeps the LLVM IR: file.ll in the current directory
+          --strict        the warnings become errors
+          --allow-ignored-errors   prototyping only: an ignored error no longer panics (§11.5)
+          --root <dir>    root of the project: imports are searched from it (default: the directory
+                          of the main file), then in the standard library (§12.1)
+          file.o, lib.a   C objects and archives linked with the program (§16.1)
+          -lNAME, -LDIR   a C library to link, a directory where to search for it
+          -- arguments    everything after -- is passed to the program
+        """;
+    if (command == "check") return """
+        usage: mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json] [--notices]
+          checks the file and the modules it imports, without producing anything; the names that
+          break the naming conventions are notices (§16.7), counted on one line
+
+          --strict        the warnings become errors
+          --root <dir>    root of the project: imports are searched from it (default: the directory
+                          of the main file), then in the standard library (§12.1)
+          --errors        one line per function that can fail, with the errors it can return (§11.6)
+          --json          the messages as JSON Lines on standard output, one object per line (§16.1),
+                          the notices included
+          --notices       shows each notice, not only their count; a notice is never an error,
+                          even with --strict
+        """;
+    if (command == "test") return """
+        usage: mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [--only <text>] [--jobs <n>] [C to link]
+          runs the tests of the *_test.mfox files (§16.5): the given file, or those of the directory
+          and its subdirectories, except the hidden ones (default: the current directory)
+
+          --strict        the warnings become errors
+          --root <dir>    root of the project: imports are searched from it (default: the directory
+                          of each test file), then in the standard library (§12.1)
+          --json          the results as JSON Lines on standard output, one object per line (§16.1)
+          --timeout <s>   a test that runs longer is killed, with the programs it started, and fails
+                          (seconds, such as 10 or 2.5; default and 0: no limit)
+          --only <text>   only the tests whose name contains the text (can be repeated: one of them)
+          --jobs <n>      runs n test files at the same time (default 1; 0: one per processor);
+                          the output stays in the order of the files
+          file.o, lib.a   C objects and archives linked with each test file (§16.1)
+          -lNAME, -LDIR   a C library to link, a directory where to search for it
+        """;
+    if (command == "fmt") return """
+        usage: mfox fmt [file or directory | -] [--check]
+          lays out the code again (§16.6): the given file, or the .mfox files of the directory and its
+          subdirectories, except the hidden ones (default: the current directory); only the spaces,
+          the indentation and the line breaks change, and the names of a from … import are sorted;
+          names each file it rewrites
+
+          -               reads the program on the standard input and writes it laid out on the
+                          standard output, naming nothing (for editors)
+          --check         rewrites nothing: names each file that would change; exit code 1 if there
+                          is one, 0 otherwise
+        a file with a syntax error is left as it is: its error, and exit code 2 (with -: nothing on
+        the standard output)
+        """;
+    return """
+        usage: mfox doc [topic…] [--lang fr] [--url] [--list]
+          opens the documentation in the browser: its home page, or the page of a topic
+
+          --lang fr       the documentation in French (default: en, English)
+          --url           writes the address of the page instead of opening it
+          --list          lists the pages of the documentation (id, part, title)
+        """;
+}
+
+// --help or -h among the arguments of a command, before the arguments of the program (run --).
+static def asks_help(args: str[]) -> bool {
+    for (a in args) {
+        if (a == "--") return false;
+        if (a == "--help" || a == "-h") return true;
+    }
+    return false;
+}
 
 class Options {
     command: str;                  // "build", "run" or "check"
@@ -173,9 +273,12 @@ class Options {
     dump_ast: bool = false;
     errors: bool = false;          // check --errors: the errors each function can return (§11.6)
     json: bool = false;            // check --json: JSON Lines on standard output (§16.1)
+    notices: bool = false;         // check --notices: each notice, not their count (§16.7)
     root: str? = null;             // --root: where imports are searched (null: the directory of the main file)
     args: str[] = [];              // run: the arguments after "--", passed to the program
     link: str[] = [];              // the C to link: .o, .a, -lNAME, -LDIR, in the order given (§16.1)
+    only: str[] = [];              // test --only: the texts, one of which a test name contains (§16.5)
+    jobs: int = 1;                 // test --jobs: the test files run at the same time
     def __init__(self, command: str) { self.command = command; }
 }
 
@@ -308,6 +411,8 @@ static def parse_options(argv: str[]) -> Options? {
             o.errors = true;
         } else if (a == "--json") {
             o.json = true;
+        } else if (a == "--notices") {
+            o.notices = true;
         } else if (a == "--allow-ignored-errors") {
             o.allow_ignored_errors = true;
         } else if (a == "--dump-tokens") {
@@ -343,9 +448,10 @@ static def parse_options(argv: str[]) -> Options? {
         error("'-o' only applies to build (" + why + ")");
         return null;
     }
-    if ((o.errors || o.json) && o.command != "check") {
+    if ((o.errors || o.json || o.notices) && o.command != "check") {
         what := "--json";
         if (o.errors) what = "--errors";
+        if (o.notices) what = "--notices";
         error("'" + what + "' only applies to check");
         return null;
     }
@@ -533,6 +639,9 @@ static def compile(o: Options, file: str) -> int {
     // The main file and the modules it imports (§12); the parser runs even after lexer errors.
     mods := modules.load_modules(file, o.root);
     if (mods == null) return 1;
+    // the notices are read before the checker, which adds methods to the tree (§16.7)
+    found: notices.Notice[] = [];
+    if (o.command == "check") found = notices.collect(mods);
     code := 0;
     if (diag.errors == 0) {
         // Checking assumes a complete tree: it only runs without syntax errors. check stops there
@@ -552,8 +661,20 @@ static def compile(o: Options, file: str) -> int {
             }
         }
     }
+    show_notices(found, o.notices || o.json);
     if (diag.errors > 0) return 1;
     return code;
+}
+
+// check: each notice (--notices, --json), or their count; never an error, even with --strict (§16.7).
+static def show_notices(found: notices.Notice[], each: bool) {
+    if (each) {
+        for (n in found) diag.notice(n.src, n.offset, n.length, n.note, n.message);
+    } else if (found.len == 1) {
+        io.eprint("1 notice (mfox check --notices to show it)");
+    } else if (found.len > 1) {
+        io.eprint(str(found.len) + " notices (mfox check --notices to list them)");
+    }
 }
 
 // ---------- mfox test (§16.5)
@@ -581,6 +702,13 @@ static def test_files(dir: str, out: str[]) -> bool {
 // The run of a test executable, in the runtime (§16.5): it ends with mfox test, and so do its tests.
 static extern def mfox_test_run(exe: cstr, file: cstr, report: cstr, mode: cstr) -> i64;
 static extern def mfox_test_timeout(seconds: cstr);
+static extern def mfox_test_only(texts: cstr);
+static extern def mfox_test_same_output() -> i32;
+static extern def mfox_test_processors() -> int;
+static extern def mfox_test_spawn(out: cstr, err: cstr) -> int;
+static extern def mfox_test_reap() -> int;
+static extern def mfox_test_exit();
+static extern def mfox_test_copy(path: cstr, fd: i32);
 static extern def mfox_test_interrupted() -> i32;
 static extern def mfox_test_stop(sig: i32);
 static extern def mfox_io_error(path: cstr) -> cstr;
@@ -629,6 +757,107 @@ static def run_tests(o: Options, file: str, counts: int[]) -> bool {
     return done;
 }
 
+// mfox test --only: the names of the tests of a file (its functions test_…), read from its syntax
+// alone, without its imports nor the checker; null if it cannot be read or parsed (it is then
+// compiled, which reports the error at its place).
+static def test_names(file: str) -> str[]? {
+    errors := diag.errors;
+    diag.quiet = true;
+    src := modules.read_source(file);
+    names: str[] = [];
+    if (s := src) {
+        decls := parser.parse(s, lexer.lex(s));
+        for (d in decls) {
+            if (d is ast.FunctionDecl && !(d is ast.ExternDecl) && d.function.name.text.starts_with("test_")) names.push(d.function.name.text);
+        }
+    }
+    diag.quiet = false;
+    failed := src == null || diag.errors > errors;
+    diag.errors = errors;
+    if (failed) return null;
+    return names;
+}
+
+// "1 test", "23 tests".
+static def count_of(n: int, what: str) -> str {
+    if (n == 1) return "1 " + what;
+    return str(n) + " " + what + "s";
+}
+
+// mfox test --jobs <n> (§16.5): each file in a child process (a fork of mfox test), at most n at a
+// time; their outputs are kept in files and written in the order of the files, so that the output
+// is the same whatever n. false if a file did not compile or its tests could not be run.
+static def run_jobs(o: Options, files: str[], counts: int[]) -> bool {
+    dir := temp_dir();
+    if (dir == null) return false;
+    same := mfox_test_same_output() != 0;
+    n := files.len;
+    pids: int[] = [0] * n;
+    done: bool[] = [false] * n;
+    broken := false;
+    next := 0;
+    running := 0;
+    shown := 0;
+    while (shown < n) {
+        while (running < o.jobs && next < n && mfox_test_interrupted() == 0) {
+            k := next;
+            out := f"{dir}/{k}.out";
+            err := if (same) "" else f"{dir}/{k}.err";
+            pid := mfox_test_spawn(out, err);
+            if (pid == 0) {           // the child: the tests of one file, then its counts
+                c := [0, 0];
+                ok := run_tests(o, files[k], c);
+                io.write_file(f"{dir}/{k}.counts", f"{c[0]} {c[1]} {if (ok) 1 else 0}\n") catch null;
+                mfox_test_exit();
+            }
+            if (pid < 0) {
+                error("cannot start the tests of '" + files[k] + "': " + mfox_io_error(files[k]));
+                done[k] = true;
+                broken = true;
+            } else {
+                pids[k] = pid;
+                running += 1;
+            }
+            next += 1;
+        }
+        if (running > 0) {
+            pid := mfox_test_reap();
+            if (pid < 0) break;
+            running -= 1;
+            for (k, p in pids) {
+                if (p == pid) done[k] = true;
+            }
+        } else if (next >= n || mfox_test_interrupted() != 0) {
+            break;
+        }
+        while (shown < n && done[shown]) {     // in the order of the files
+            k := shown;
+            if (pids[k] > 0) {
+                if (!same) mfox_test_copy(f"{dir}/{k}.err", 2);
+                mfox_test_copy(f"{dir}/{k}.out", 1);
+                text := io.read_file(f"{dir}/{k}.counts");
+                parts: str[] = [];
+                if (!(text is Error)) parts = text.trim().split(" ");
+                if (parts.len == 3) {
+                    counts[0] += parts[0].to_int() catch 0;
+                    counts[1] += parts[1].to_int() catch 0;
+                    if (parts[2] != "1") broken = true;
+                } else if (mfox_test_interrupted() == 0) {
+                    error("the tests of '" + files[k] + "' stopped before their end");
+                    broken = true;
+                }
+                for (x in ["out", "err", "counts"]) os.remove(f"{dir}/{k}.{x}") catch null;
+            }
+            shown += 1;
+        }
+    }
+    while (running > 0 && mfox_test_reap() >= 0) running -= 1;
+    os.remove(dir) catch null;
+    sig := mfox_test_interrupted();
+    if (sig != 0) mfox_test_stop(sig);
+    return !broken;
+}
+
 // The value of --timeout, written back for the message ("2.5", "10", "0"), or null if it is not a
 // number of seconds, 0 or more.
 static def timeout_text(a: str) -> str? {
@@ -638,7 +867,7 @@ static def timeout_text(a: str) -> str? {
     return str(v);
 }
 
-// mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [C to link]: 0 if every test passes, 1 if
+// mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [--only <text>] [--jobs <n>] [C to link]: 0 if every test passes, 1 if
 // one fails, 2 if a file does not compile or the command line is wrong.
 static def test_command(args: str[]) -> int {
     o := Options("test");
@@ -665,8 +894,24 @@ static def test_command(args: str[]) -> int {
             }
             k += 1;
             mfox_test_timeout(seconds);
+        } else if (a == "--only") {
+            if (k + 1 >= args.len || args[k + 1].len == 0 || args[k + 1].contains("\n")) {
+                error("--only expects a text that the names of the tests to run contain, such as level");
+                return 2;
+            }
+            k += 1;
+            o.only.push(args[k]);
+        } else if (a == "--jobs") {
+            n := if (k + 1 < args.len) args[k + 1].to_int() catch -1 else -1;
+            if (n < 0 || n > 1024) {
+                error("--jobs expects a number of test files run at the same time, such as 4 (0: one per processor)");
+                return 2;
+            }
+            k += 1;
+            o.jobs = if (n == 0) mfox_test_processors() else n;
+            if (o.jobs > 1024) o.jobs = 1024;
         } else if (a.starts_with("-")) {
-            error("unknown option '" + a + "' (mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [C to link])");
+            error("unknown option '" + a + "' (mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [--only <text>] [--jobs <n>] [C to link])");
             return 2;
         } else if (p := path) {
             error("one file or directory at a time ('" + p + "' then '" + a + "')");
@@ -698,12 +943,44 @@ static def test_command(args: str[]) -> int {
     } else {
         files.push(where);
     }
+    if (o.only.len > 0) {       // only the files with a test that --only keeps (§16.5)
+        kept: str[] = [];
+        total := 0;
+        for (f in files) {
+            names := test_names(f);
+            if (names == null) {
+                kept.push(f);           // compiled: the error is reported in its order
+                continue;
+            }
+            total += names.len;
+            matched := false;
+            for (name in names) {
+                for (t in o.only) {
+                    if (name.contains(t)) matched = true;
+                }
+            }
+            if (matched) kept.push(f);
+        }
+        if (kept.len == 0) {
+            asked: str[] = [];
+            for (t in o.only) asked.push("--only '" + t + "'");
+            what := " or ".join(asked);
+            error(f"no test matches {what} ({count_of(total, "test")} in {count_of(files.len, "file")})");
+            return 2;
+        }
+        files = kept;
+        mfox_test_only("\n".join(o.only));
+    }
     diag.strict = o.strict;
     diag.json = o.json;
     counts := [0, 0];
     broken := false;
-    for (f in files) {
-        if (!run_tests(o, f, counts)) broken = true;
+    if (o.jobs > 1 && files.len > 1) {
+        broken = !run_jobs(o, files, counts);
+    } else {
+        for (f in files) {
+            if (!run_tests(o, f, counts)) broken = true;
+        }
     }
     if (!o.json) io.print(f"{counts[0]} passed, {counts[1]} failed");
     if (broken) return 2;
@@ -722,12 +999,18 @@ def main() -> int {
         io.print("mfox " + VERSION);
         return 0;
     }
-    if (command == "--help" || command == "-h") {
+    if (command == "--help" || command == "-h" || command == "help") {
         io.print(diag.with_doc(USAGE));
+        return 0;
+    }
+    known := command == "build" || command == "run" || command == "check" || command == "test" || command == "doc" || command == "fmt";
+    if (known && asks_help(argv[2..])) {
+        io.print(diag.with_doc(command_usage(command)));
         return 0;
     }
     if (command == "doc") return doc.main(argv[2..]);
     if (command == "test") return test_command(argv[2..]);
+    if (command == "fmt") return fmt.command(argv[2..]);
     if (command == "build" || command == "run" || command == "check") {
         o := parse_options(argv);
         if (o == null) return 2;

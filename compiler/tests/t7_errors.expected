@@ -148,11 +148,11 @@ error: enumeration Suit has no value 'Nope'
    |
 51 |     z := Suit.Nope;
    |               ^^^^
-error: enumeration Suit has no method 'values'
+error: enumeration Suit has no method 'items'
   --> tests/t7_errors.mfox:52:15
    |
-52 |     y := Suit.values();
-   |               ^^^^^^ an enumeration has from_int(n); its values are written E.Value
+52 |     y := Suit.items();
+   |               ^^^^^ an enumeration has from_int(n) and values(); its values are written E.Value
 error: argument of from_int: expected an int, but this value has type str
   --> tests/t7_errors.mfox:53:24
    |
@@ -282,7 +282,7 @@ error: type {str: int} has no method 'pop'
   --> tests/t7_errors.mfox:88:7
    |
 88 |     d.pop("a");
-   |       ^^^ members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
+   |       ^^^ members: .len; t[a..b], .push(x), .pop(), .insert(index, value), .remove(i), .clear(), .extend(other), .sort(), .sort(less), .reverse(), .contains(x), .find(x) and .copy() for an array; .get(k), .contains(k), .remove(k), .keys(), .clear() and .copy() for a dictionary; the methods of a str (mfox doc ref-types); .to_bits() for a float; .checked_add(b) and the others for an int
 error: '==' compares two {str: StrBuilder[]} cell by cell, and does not compare two StrBuilder
   --> tests/t7_errors.mfox:89:31
    |

@@ -6,16 +6,16 @@ import diag;
 import math;
 import ast;
 from diag import Source;
-from lexer import Token, TokenKind, Category;
-from ast import Name, TypeSyntax, NamedType, ArrayType, OptionType, ResultType, FunctionType, DictType, TupleType, TupleExpr, DestructStmt, ReadonlyType;
-from ast import LambdaExpr, FunctionStmt;
-from ast import Expr, ErrorExpr, IntExpr, FloatExpr, StringExpr, CharExpr, TrueExpr, FalseExpr, NullExpr;
-from ast import SelfExpr, SuperExpr, NameExpr, ArrayExpr, DictExpr, UnaryExpr, BinaryExpr, IsExpr, CallExpr, IfExpr, SliceExpr;
-from ast import IndexExpr, MemberExpr, FStringExpr, FPart;
-from ast import Stmt, BlockStmt, VarStmt, ConstStmt, IfStmt, WhileStmt, ForStmt, ForInStmt, MatchStmt, MatchArm, Pattern, ReturnStmt, BreakStmt;
-from ast import ContinueStmt, AssignStmt, ExprStmt;
-from ast import Decl, TypeParam, Param, Function, Field, EnumValue, ImportedName, ImportDecl, FunctionDecl, ExternDecl;
-from ast import ClassDecl, EnumDecl, AliasDecl, VarDecl, ConstDecl;
+from lexer import Category, Token, TokenKind;
+from ast import ArrayType, DestructStmt, DictType, FunctionType, Name, NamedType, OptionType, ReadonlyType, ResultType, TupleExpr, TupleType, TypeSyntax;
+from ast import FunctionStmt, LambdaExpr;
+from ast import CharExpr, ErrorExpr, Expr, FalseExpr, FloatExpr, IntExpr, NullExpr, StringExpr, TrueExpr;
+from ast import ArrayExpr, BinaryExpr, CallExpr, DictExpr, IfExpr, IsExpr, NameExpr, SelfExpr, SliceExpr, SuperExpr, UnaryExpr;
+from ast import FPart, FStringExpr, IndexExpr, MemberExpr;
+from ast import BlockStmt, BreakStmt, ConstStmt, ForInStmt, ForStmt, IfStmt, MatchArm, MatchStmt, Pattern, ReturnStmt, Stmt, VarStmt, WhileStmt;
+from ast import AssignStmt, ContinueStmt, ExprStmt;
+from ast import Decl, EnumValue, ExternDecl, Field, Function, FunctionDecl, ImportDecl, ImportedName, Param, TypeParam;
+from ast import AliasDecl, ClassDecl, ConstDecl, EnumDecl, VarDecl;
 
 // Binding powers of the operators, from the weakest (table of §7.1).
 const P_NONE: int = 0;
@@ -548,7 +548,7 @@ class Parser {
             return self.done_type(TupleType(names, params), start);
         }
         self.type_error(start, end, "write '(" + ", ".join(texts) + ") -> Null' for a function that returns nothing",
-                   "a function type has an arrow (§4.3)");
+                        "a function type has an arrow (§4.3)");
         return self.done_type(FunctionType(params, NamedType([Name("Null", end)], TokenKind.TNull)), start);
     }
 
@@ -1581,6 +1581,7 @@ class Parser {
         }
         if (!self.enter_bracket()) return null;
         opening := self.advance();
+        opening.role = lexer.ROLE_BLOCK;
         arms: MatchArm[] = [];
         while (!self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) {
             if (self.decl_start_at_col_1(self.cur())) break;
@@ -1796,6 +1797,7 @@ class Parser {
     def block(self) -> Stmt? {
         if (!self.enter_bracket()) return null;
         opening := self.advance();     // {
+        opening.role = lexer.ROLE_BLOCK;
         stmts: Stmt[] = [];
         while (!self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) {
             if (self.decl_start_at_col_1(self.cur())) break;     // a closing brace was forgotten
@@ -1974,6 +1976,7 @@ class Parser {
         }
         self.panic = false;
         opening := self.advance();
+        opening.role = lexer.ROLE_BLOCK;
         fields: Field[] = [];
         methods: Function[] = [];
         while (!self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) {
@@ -2029,6 +2032,7 @@ class Parser {
             return null;
         }
         n := self.name_of(self.advance());
+        if (self.is_(TokenKind.LBrace)) self.cur().role = lexer.ROLE_ENUM;
         if (!self.expect(TokenKind.LBrace)) return null;
         values: EnumValue[] = [];
         while (!self.is_(TokenKind.RBrace) && !self.is_(TokenKind.Eof)) {

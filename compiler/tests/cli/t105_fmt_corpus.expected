@@ -1,0 +1,8 @@
+[fmt tests: 2]
+[fmt doc: 0]
+tokens: the same in every file
+the files with a syntax error: untouched
+second pass: nothing more to change
+the same messages, in another order (sorted import names): tests/t6_errors.mfox
+the same messages, in another order (sorted import names): tests/t74_moved_names.mfox
+outputs: the same for every test program it changed

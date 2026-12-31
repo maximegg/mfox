@@ -6,7 +6,7 @@ import diag;
 import lexer;
 import parser;
 import os;
-from ast import Decl, ImportDecl, Name, FunctionDecl, ClassDecl;
+from ast import ClassDecl, Decl, FunctionDecl, ImportDecl, Name;
 from types import Symbol;
 from diag import Source;
 

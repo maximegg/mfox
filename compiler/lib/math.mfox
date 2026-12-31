@@ -1,10 +1,12 @@
 // mfox standard library: the math module (§13.2).
 //
-// max, min, abs, floor, ceil and round are by decree: the compiler checks them for each type and
+// max, min, clamp, abs, floor, ceil and round are by decree: the compiler checks them for each type and
 // compiles them in place, so that a panic shows the place of the call (§13.2).
 //   math.max(a, b), math.min(a, b): two int, two float or two values of a Comparable type. On
 //     floats they follow C (fmax, fmin): a NaN argument is ignored and the other one is returned;
 //     the result is NaN only if both are. Between 0.0 and -0.0, either may be returned.
+//   math.clamp(x, low, high): three int or three float; x brought back between low and high.
+//     Panic when low > high, or when low or high is NaN; for a NaN x, the result is NaN.
 //   math.abs(x): an int (panic for the smallest int, whose opposite is not an int) or a float.
 //   math.floor(x), math.ceil(x), math.round(x): a float to an int; round takes the halves away from
 //     zero (2.5 gives 3, -2.5 gives -3). Panic on NaN or outside the range of an int.
@@ -35,7 +37,7 @@ const NAN: float = 0.0 / 0.0;
 const INT_MIN: int = -9223372036854775808;      // the smallest int: -2^63
 const INT_MAX: int = 9223372036854775807;       // the largest int: 2^63 - 1
 
-// NOT the definitions of max, min, abs, floor, ceil and round. These six declarations only exist so
+// NOT the definitions of max, min, clamp, abs, floor, ceil and round. These seven declarations only exist so
 // that the names are found in the module (math.max, from math import max). Every call is checked
 // and compiled by the compiler itself, for the type of its arguments (types.math_decree, then
 // math_call in src/sema.mfox and src/codegen.mfox): max(1, 2) is an int, max("a", "b") a str.
@@ -43,6 +45,7 @@ const INT_MAX: int = 9223372036854775807;       // the largest int: 2^63 - 1
 // their signatures: the rules are those of the compiler, written above.
 def max(a: float, b: float) -> float { return fmax(a, b); }
 def min(a: float, b: float) -> float { return fmin(a, b); }
+def clamp(x: float, low: float, high: float) -> float { return fmax(low, fmin(x, high)); }
 def abs(x: float) -> float { return fabs(x); }
 def floor(x: float) -> int { return int(c_floor(x)); }
 def ceil(x: float) -> int { return int(c_ceil(x)); }

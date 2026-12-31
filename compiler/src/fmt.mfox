@@ -1,0 +1,755 @@
+// mfox fmt (§16.6): lays out mfox files again. Only the spaces, the indentation and the line breaks
+// change, and the names of one "from m import a, b" are sorted; the import lines keep their order,
+// which is that of the initialization of the modules. Before a file is written, its tokens,
+// comments included, are compared with those of the original: a difference is an internal error,
+// and the file is left as it is.
+import io;
+import os;
+import text;
+import diag;
+import lexer;
+import parser;
+import modules;
+from diag import Source;
+from lexer import Token, TokenKind;
+
+// A piece of the layout: a token, a whole f-string (written as it is), or a comment.
+class Item {
+    kind: TokenKind = TokenKind.Eof;
+    text: str = "";
+    column: int = 0;           // in the original: the column of its start (in characters, from 1)
+    end_column: int = 0;       // …and the column after its end, on its last line
+    breaks: int = 0;           // the line breaks, in the original, between the previous piece and this one
+    role: int = 0;             // a '{': lexer.ROLE_BLOCK, lexer.ROLE_ENUM, or 0
+    other: int = -1;           // a bracket: the index of the matching one
+    exploded: bool = false;    // an opening bracket whose list ends with a comma: one element per line
+}
+
+static def chars(s: str) -> int { return text.utf8_count(s, 0, s.len); }
+
+// The text without the spaces at the end of each of its lines.
+static def trim_end(s: str) -> str {
+    if (!s.contains("\n")) return trim_line(s);
+    lines := s.split("\n");
+    out: str[] = [];
+    for (l in lines) out.push(trim_line(l));
+    return "\n".join(out);
+}
+
+static def trim_line(s: str) -> str {
+    e := s.len;
+    while (e > 0) {
+        c := int(s[e - 1]);
+        if (c != int(' ') && c != int('\t') && c != int('\r')) break;
+        e -= 1;
+    }
+    return s[..e];
+}
+
+static def is_opener(k: TokenKind) -> bool { return k == TokenKind.LParen || k == TokenKind.LBracket || k == TokenKind.LBrace; }
+static def is_closer(k: TokenKind) -> bool { return k == TokenKind.RParen || k == TokenKind.RBracket || k == TokenKind.RBrace; }
+static def is_line_comment(t: Item) -> bool { return t.kind == TokenKind.Comment && t.text.starts_with("//"); }
+
+// The pieces of a file lexed with its comments.
+def pieces(src: Source, tokens: Token[]) -> Item[] {
+    out: Item[] = [];
+    s := src.text;
+    prev_end := 0;
+    k := 0;
+    while (k < tokens.len) {
+        t := tokens[k];
+        if (t.kind == TokenKind.Eof) break;
+        start := t.offset;
+        end := t.offset + t.length;
+        kind := t.kind;
+        if (kind == TokenKind.FStringStart) {        // the whole f-string, up to its end
+            depth := 0;
+            while (k < tokens.len && tokens[k].kind != TokenKind.Eof) {
+                u := tokens[k];
+                if (u.kind == TokenKind.FStringStart) depth += 1;
+                if (u.kind == TokenKind.FStringEnd) {
+                    depth -= 1;
+                    if (depth == 0) {
+                        end = u.offset + u.length;
+                        break;
+                    }
+                }
+                k += 1;
+            }
+            kind = TokenKind.String;
+        }
+        it := Item();
+        it.kind = kind;
+        it.text = s[start..end];
+        if (kind == TokenKind.Comment) it.text = trim_end(it.text);
+        it.column = t.column;
+        it.role = t.role;
+        if (nl := it.text.find("\n")) {
+            last := nl;
+            for (j := nl; j < it.text.len; j += 1) {
+                if (int(it.text[j]) == 10) last = j;
+            }
+            it.end_column = chars(it.text[last + 1..]) + 1;
+        } else {
+            it.end_column = t.column + chars(it.text);
+        }
+        for (j := prev_end; j < start; j += 1) {
+            if (int(s[j]) == 10) it.breaks += 1;
+        }
+        out.push(it);
+        prev_end = end;
+        k += 1;
+    }
+    return out;
+}
+
+// from m import b, a as c;  →  from m import a as c, b;  (a list without comments)
+static def sort_imports(items: Item[]) -> Item[] {
+    out: Item[] = [];
+    depth := 0;
+    i := 0;
+    while (i < items.len) {
+        t := items[i];
+        if (is_opener(t.kind)) depth += 1;
+        if (is_closer(t.kind)) depth -= 1;
+        if (depth == 0 && t.kind == TokenKind.Ident && t.text == "from" && i + 1 < items.len && items[i + 1].kind == TokenKind.Ident) {
+            j := i + 1;
+            while (j < items.len && items[j].kind != TokenKind.Import && items[j].kind != TokenKind.Semicolon) j += 1;
+            if (j < items.len && items[j].kind == TokenKind.Import) {
+                if (sorted := sorted_names(items, j + 1)) {
+                    for (k := i; k <= j; k += 1) out.push(items[k]);
+                    for (x in sorted) out.push(x);
+                    i = j + 1 + sorted.len;
+                    continue;
+                }
+            }
+        }
+        out.push(t);
+        i += 1;
+    }
+    return out;
+}
+
+// The order of isort: the names in UPPER_CASE first, then those that start with a capital,
+// then the others, each group in alphabetical order.
+static def before_name(a: str, b: str) -> bool {
+    ka := name_group(a);
+    kb := name_group(b);
+    if (ka != kb) return ka < kb;
+    return a < b;
+}
+
+// 0: UPPER_CASE (two characters or more, no lowercase letter), 1: Capitalized, 2: the others.
+static def name_group(name: str) -> int {
+    lower := false;
+    upper := false;
+    for (b in name.bytes()) {
+        c := int(b);
+        if (c >= int('a') && c <= int('z')) lower = true;
+        if (c >= int('A') && c <= int('Z')) upper = true;
+    }
+    if (upper && !lower && name.len > 1) return 0;
+    first := int(name.bytes()[0]);
+    if (first >= int('A') && first <= int('Z')) return 1;
+    return 2;
+}
+
+// The names after "import", from items[start] up to the ';', sorted; null when the list holds
+// anything but names, "as" and commas.
+static def sorted_names(items: Item[], start: int) -> Item[]? {
+    groups: Item[][] = [];
+    slots: int[] = [];             // the breaks before the first item of each group
+    k := start;
+    while (true) {
+        if (k >= items.len || items[k].kind != TokenKind.Ident) return null;
+        g: Item[] = [items[k]];
+        slots.push(items[k].breaks);
+        k += 1;
+        if (k + 1 < items.len && items[k].kind == TokenKind.Ident && items[k].text == "as" && items[k + 1].kind == TokenKind.Ident) {
+            g.push(items[k]);
+            g.push(items[k + 1]);
+            k += 2;
+        }
+        groups.push(g);
+        if (k >= items.len) return null;
+        if (items[k].kind == TokenKind.Semicolon) break;
+        if (items[k].kind != TokenKind.Comma) return null;
+        k += 1;
+    }
+    commas: Item[] = [];
+    for (c := start; c < k; c += 1) {
+        if (items[c].kind == TokenKind.Comma) commas.push(items[c]);
+    }
+    // insertion sort, stable: the order of isort
+    order: int[] = [];
+    for (g := 0; g < groups.len; g += 1) {
+        p := order.len;
+        while (p > 0 && before_name(groups[g][0].text, groups[order[p - 1]][0].text)) p -= 1;
+        order.insert(p, g);
+    }
+    out: Item[] = [];
+    for (slot := 0; slot < order.len; slot += 1) {
+        g := groups[order[slot]];
+        for (q := 0; q < g.len; q += 1) {
+            x := g[q];
+            if (q == 0) {
+                y := Item();
+                y.kind = x.kind;
+                y.text = x.text;
+                y.column = x.column;
+                y.end_column = x.end_column;
+                y.breaks = slots[slot];
+                x = y;
+            }
+            out.push(x);
+        }
+        if (slot < commas.len) out.push(commas[slot]);
+    }
+    return out;
+}
+
+// The matching brackets, and the lists that end with a comma.
+static def match_brackets(items: Item[]) {
+    stack: int[] = [];
+    for (i := 0; i < items.len; i += 1) {
+        k := items[i].kind;
+        if (is_opener(k)) stack.push(i);
+        if (is_closer(k) && stack.len > 0) {
+            o := stack.pop();
+            items[o].other = i;
+            items[i].other = o;
+            j := i - 1;
+            while (j > o && items[j].kind == TokenKind.Comment) j -= 1;
+            items[o].exploded = j > o && items[j].kind == TokenKind.Comma && items[o].role == 0;
+        }
+    }
+}
+
+class Frame {
+    opener: int = -1;          // the index of its opening bracket (-1: the file)
+    kind: TokenKind = TokenKind.LBrace;
+    role: int = lexer.ROLE_BLOCK;
+    indent: int = 0;           // the indentation of its closing bracket
+    inner: int = 0;            // a block: the indentation of its statements
+    stmt: int = 0;             // a block: the indentation of the current statement
+    column: int = 0;           // the column after the opening bracket
+    follows: int = -1;         // 1: the contents start on the line of the opening bracket, 0: on the next one
+    exploded: bool = false;
+    control: bool = false;     // the ( of if, while, for or match
+    def is_block(readonly self) -> bool { return self.kind == TokenKind.LBrace && self.role != 0; }
+}
+
+class Layout {
+    items: Item[];
+    nl: bool[] = [];           // the piece starts a line
+    blank: bool[] = [];        // …after a blank line
+    decl: int[] = [];          // the first piece of a declaration of the file: its number, else -1
+    multi: bool[] = [];        // for each declaration of the file: it takes several lines
+    unary: bool[] = [];
+    header_end: bool[] = [];   // the ')' of if (…), while (…), for (…)
+    lines: str[] = [];
+    parts: str[] = [];
+    started: bool = false;
+    col: int = 0;
+    line_indent: int = 0;
+    delta: int = 0;            // the indentation of the line minus its indentation in the original
+    frames: Frame[] = [];
+    pending: int[] = [];       // the comments on their own line, written with the line that follows
+    last: int = -1;            // the last piece that is not a comment
+
+    def __init__(self, items: Item[]) {
+        self.items = items;
+        root := Frame();
+        root.indent = -4;
+        self.frames.push(root);
+    }
+
+    // The line breaks and the blank lines (first pass).
+    def breaks(self) {
+        items := self.items;
+        stack: int[] = [];
+        force := false;
+        for (i := 0; i < items.len; i += 1) {
+            t := items[i];
+            comment := t.kind == TokenKind.Comment;
+            b := i > 0 && t.breaks > 0;
+            if (i > 0 && is_line_comment(items[i - 1])) b = true;
+            // { after its header (K&R), } else
+            if (b && t.kind == TokenKind.LBrace && t.role == lexer.ROLE_BLOCK && items[i - 1].kind != TokenKind.Comment && !self.starts_statement(i - 1))
+                b = false;
+            if (b && t.kind == TokenKind.Else && items[i - 1].kind == TokenKind.RBrace && self.nl[i - 1] && self.closes_if(i - 1)) b = false;
+            closer := is_closer(t.kind);
+            if (closer && t.other >= 0 && items[t.other].exploded) b = true;
+            if (force && (!comment || t.breaks > 0)) b = true;
+            if (!comment) force = false;
+            if (is_opener(t.kind)) {
+                if (t.exploded) force = true;
+                stack.push(i);
+            }
+            if (closer && stack.len > 0) stack.pop();
+            if (t.kind == TokenKind.Comma && stack.len > 0 && items[stack[stack.len - 1]].exploded) force = true;
+            self.nl.push(b);
+            self.blank.push(b && t.breaks >= 2 && !is_opener(items[i - 1].kind) && !closer);
+            self.header_end.push(false);
+            self.unary.push(false);
+        }
+        // the declarations of the file
+        depth := 0;
+        expecting := true;
+        current := -1;
+        for (i := 0; i < items.len; i += 1) {
+            t := items[i];
+            self.decl.push(-1);
+            if (t.kind == TokenKind.Comment) {
+                if (current >= 0 && self.nl[i]) self.multi[current] = true;
+                continue;
+            }
+            if (depth == 0 && expecting) {
+                current = self.multi.len;
+                self.decl[i] = current;
+                self.multi.push(false);
+                expecting = false;
+                // an import on several lines does not take blank lines around it
+                if (t.kind == TokenKind.Import || (t.kind == TokenKind.Ident && t.text == "from")) current = -1;
+            } else if (current >= 0 && self.nl[i]) {
+                self.multi[current] = true;
+            }
+            if (is_opener(t.kind)) depth += 1;
+            if (is_closer(t.kind)) depth -= 1;
+            if (depth == 0 && (t.kind == TokenKind.Semicolon || (t.kind == TokenKind.RBrace && t.other >= 0 && items[t.other].role != 0))) {
+                expecting = true;
+                current = -1;
+            }
+        }
+    }
+
+    // Does a statement start after the piece j: a ';', a '{' or a '}' of a block, or nothing?
+    def starts_statement(self, j: int) -> bool {
+        if (j < 0) return true;
+        t := self.items[j];
+        if (t.kind == TokenKind.Semicolon) return true;
+        if (t.kind == TokenKind.LBrace && t.role != 0) return true;
+        return t.kind == TokenKind.RBrace && t.other >= 0 && self.items[t.other].role != 0;
+    }
+
+    // The last piece before j that is not a comment, or -1.
+    def before(self, j: int) -> int {
+        k := j - 1;
+        while (k >= 0 && self.items[k].kind == TokenKind.Comment) k -= 1;
+        return k;
+    }
+
+    // Is the piece j the '}' of the block of an if: if (…) { … }?
+    def closes_if(self, j: int) -> bool {
+        o := self.items[j].other;
+        if (o < 0) return false;
+        r := self.before(o);
+        if (r < 0 || self.items[r].kind != TokenKind.RParen || self.items[r].other < 0) return false;
+        w := self.before(self.items[r].other);
+        return w >= 0 && self.items[w].kind == TokenKind.If;
+    }
+
+    def top(self) -> Frame { return self.frames[self.frames.len - 1]; }
+
+    // Does the piece end an operand (a name, a literal, a closing bracket, a type)?
+    def operand_end(self, j: int) -> bool {
+        if (j < 0) return false;
+        t := self.items[j];
+        k := t.kind;
+        if (k == TokenKind.Ident) return !(t.text == "in" && self.top().control);
+        if (k == TokenKind.Bang) return !self.unary[j];
+        if (k == TokenKind.IntLit || k == TokenKind.FloatLit || k == TokenKind.String || k == TokenKind.CharLit) return true;
+        if (k == TokenKind.RParen) return !self.header_end[j];
+        if (k == TokenKind.QuestionQuestion) return self.suffix(j);
+        if (k == TokenKind.RBracket || k == TokenKind.RBrace || k == TokenKind.Question) return true;
+        if (k == TokenKind.Self || k == TokenKind.Super || k == TokenKind.True || k == TokenKind.False || k == TokenKind.NullLit) return true;
+        return int(k) >= int(TokenKind.TInt) && int(k) <= int(TokenKind.TF64);
+    }
+
+    // Is the ?? at j the two suffixes of a type (int??), not a ?? b? A type is followed by one of these.
+    def suffix(self, j: int) -> bool {
+        k := j + 1;
+        while (k < self.items.len && self.items[k].kind == TokenKind.Comment) k += 1;
+        if (k >= self.items.len) return true;
+        n := self.items[k].kind;
+        return n == TokenKind.RParen || n == TokenKind.Comma || n == TokenKind.Eq || n == TokenKind.Semicolon || n == TokenKind.RBracket
+            || n == TokenKind.RBrace || n == TokenKind.Bang || n == TokenKind.Question || (n == TokenKind.LBrace && self.items[k].role != 0);
+    }
+
+    // The space between two pieces on the same line.
+    def space(self, i: int) -> str {
+        p := self.items[i - 1];
+        t := self.items[i];
+        pk := p.kind;
+        k := t.kind;
+        if (pk == TokenKind.Comment) return " ";
+        if (k == TokenKind.Semicolon && pk == TokenKind.Semicolon && i >= 2 && self.items[i - 2].kind != TokenKind.LParen) return " ";   // for (a; ; c)
+        if (k == TokenKind.Comma || k == TokenKind.Semicolon || k == TokenKind.RParen || k == TokenKind.RBracket) return "";
+        if (k == TokenKind.RBrace) {
+            if (pk == TokenKind.LBrace) return "";
+            if (t.other >= 0 && self.items[t.other].role != 0) return " ";
+            return "";
+        }
+        if (pk == TokenKind.LBrace) {
+            if (p.role != 0) return " ";
+            return "";
+        }
+        if (pk == TokenKind.LParen || pk == TokenKind.LBracket) return "";
+        if (k == TokenKind.Dot || k == TokenKind.QuestionDot || pk == TokenKind.Dot || pk == TokenKind.QuestionDot) return "";
+        if (k == TokenKind.DotDot || k == TokenKind.DotDotEq || pk == TokenKind.DotDot || pk == TokenKind.DotDotEq) return "";
+        if (k == TokenKind.ColonColon || pk == TokenKind.ColonColon) return "";
+        if (k == TokenKind.Colon) return "";
+        if (pk == TokenKind.Colon) return " ";
+        if ((pk == TokenKind.Minus || pk == TokenKind.Bang || pk == TokenKind.Tilde) && self.unary[i - 1]) {
+            if (k == TokenKind.Minus && pk == TokenKind.Minus) return " ";      // - -x, not --x
+            return "";
+        }
+        if (k == TokenKind.Question) return "";
+        if (k == TokenKind.QuestionQuestion && self.suffix(i)) return "";
+        if (k == TokenKind.Bang && !self.unary[i]) return "";
+        if (k == TokenKind.LParen) {
+            if (pk == TokenKind.Ident && !(p.text == "in" && self.top().control)) return "";
+            if (pk == TokenKind.IntLit && i >= 2 && self.items[i - 2].kind == TokenKind.Dot) return "";      // t.0()
+            if (pk == TokenKind.RParen || pk == TokenKind.RBracket || pk == TokenKind.Self || pk == TokenKind.Super || pk == TokenKind.Def) return "";
+            if (int(pk) >= int(TokenKind.TInt) && int(pk) <= int(TokenKind.TF64)) return "";
+            return " ";
+        }
+        if (k == TokenKind.LBracket && self.operand_end(i - 1)) return "";
+        return " ";
+    }
+
+    // The indentation of a line that starts with the piece i (not a comment).
+    def indent_of(self, i: int) -> int {
+        f := self.top();
+        t := self.items[i];
+        if (is_closer(t.kind)) return f.indent;
+        l := self.last;
+        if (f.is_block()) {
+            if (f.role == lexer.ROLE_ENUM) return f.inner;
+            if (self.starts_statement(l)) {
+                f.stmt = f.inner;
+                return f.inner;
+            }
+            if (t.kind == TokenKind.LBrace && t.role == lexer.ROLE_BLOCK) return f.stmt;    // after a comment
+            if (self.header_end[l] || self.items[l].kind == TokenKind.Else) {       // a body without braces
+                f.stmt += 4;
+                return f.stmt;
+            }
+            return f.stmt + 4;
+        }
+        if (f.exploded) {
+            if (l == f.opener || self.items[l].kind == TokenKind.Comma) return f.indent + 4;
+            return f.indent + 8;
+        }
+        if (f.follows == 1) return f.column;
+        return f.indent + 4;
+    }
+
+    // The indentation of a comment on its own line before the piece i: that of the line of i, or,
+    // before a closing bracket, that of the contents.
+    def comment_indent(self, i: int, indent: int) -> int {
+        if (i >= self.items.len || !is_closer(self.items[i].kind)) return indent;
+        f := self.top();
+        if (f.is_block()) return f.inner;
+        if (f.exploded || f.follows != 1) return f.indent + 4;
+        return f.column;
+    }
+
+    def end_line(self) {
+        if (self.started) self.lines.push("".join(self.parts));
+        self.parts = [];
+    }
+
+    def blank_line(self) {
+        if (self.lines.len > 0 && self.lines[self.lines.len - 1] != "") self.lines.push("");
+    }
+
+    // Writes a text that may hold line breaks (a string or a comment, as they are).
+    def put(self, s: str) {
+        if (!s.contains("\n")) {
+            self.parts.push(s);
+            self.col += chars(s);
+            return;
+        }
+        segments := s.split("\n");
+        for (k := 0; k < segments.len; k += 1) {
+            if (k > 0) {
+                self.lines.push("".join(self.parts));
+                self.parts = [];
+            }
+            self.parts.push(segments[k]);
+        }
+        self.col = chars(segments[segments.len - 1]);
+        self.delta = 0;
+    }
+
+    def start_line(self, indent: int, column: int) {
+        self.parts = [" " * indent];
+        self.started = true;
+        self.col = indent;
+        self.line_indent = indent;
+        self.delta = indent - (column - 1);
+    }
+
+    // The comments waiting for the line of the piece i, then that line.
+    def flush(self, i: int, indent: int) {
+        ci := self.comment_indent(i, indent);
+        for (c in self.pending) {
+            t := self.items[c];
+            if (self.nl[c] || !self.started) {
+                self.end_line();
+                if (self.blank[c]) self.blank_line();
+                self.start_line(ci, t.column);
+            } else {
+                self.parts.push(" ");
+                self.col += 1;
+            }
+            self.put(t.text);
+        }
+        self.pending = [];
+    }
+
+    def new_line(self, i: int, indent: int) {
+        // a blank line around a declaration of the file that takes several lines
+        d := self.decl[i];
+        if (d > 0 && (self.multi[d - 1] || self.multi[d])) {
+            has_blank := self.blank[i];
+            for (c in self.pending) {
+                if (self.blank[c]) has_blank = true;
+            }
+            if (!has_blank) {
+                if (self.pending.len > 0) self.blank[self.pending[0]] = true;
+                else self.blank[i] = true;
+            }
+        }
+        self.flush(i, indent);
+        self.end_line();
+        if (self.blank[i]) self.blank_line();
+        self.start_line(indent, self.items[i].column);
+    }
+
+    // A comment at the end of a line: as far from the code as in the original, when it was aligned.
+    def trailing(self, i: int) {
+        p := self.items[i - 1];
+        t := self.items[i];
+        gap := 1;
+        if (t.column - p.end_column > 1) {
+            target := t.column - 1 + self.delta;
+            if (target - self.col > 1) gap = target - self.col;
+        }
+        self.parts.push(" " * gap);
+        self.col += gap;
+        self.put(t.text);
+    }
+
+    def run(self) -> str {
+        self.breaks();
+        items := self.items;
+        for (i := 0; i < items.len; i += 1) {
+            t := items[i];
+            if (t.kind == TokenKind.Comment) {
+                if (self.nl[i] || !self.started || self.pending.len > 0) self.pending.push(i);
+                else self.trailing(i);
+                continue;
+            }
+            k := t.kind;
+            if (k == TokenKind.Minus || k == TokenKind.Bang || k == TokenKind.Tilde) self.unary[i] = !self.operand_end(self.last);
+            f := self.top();
+            if (f.follows == -1 && f.opener >= 0) f.follows = if (self.nl[i]) 0 else 1;
+            if (self.nl[i] || !self.started) {
+                self.new_line(i, self.indent_of(i));
+            } else {
+                if (self.pending.len > 0) self.flush(i, self.line_indent);
+                s := self.space(i);
+                self.parts.push(s);
+                self.col += s.len;
+            }
+            self.put(t.text);
+            if (is_opener(k)) {
+                fr := Frame();
+                fr.opener = i;
+                fr.kind = k;
+                fr.role = t.role;
+                fr.exploded = t.exploded;
+                if (k == TokenKind.LBrace && t.role != 0) {
+                    fr.indent = if (f.is_block()) f.stmt else self.line_indent;
+                    fr.inner = fr.indent + 4;
+                    fr.stmt = fr.inner;
+                } else {
+                    fr.role = 0;
+                    fr.indent = self.line_indent;
+                    fr.column = self.col;
+                    if (k == TokenKind.LParen && self.last >= 0) {
+                        lk := items[self.last].kind;
+                        fr.control = lk == TokenKind.If || lk == TokenKind.While || lk == TokenKind.For || lk == TokenKind.Match;
+                    }
+                }
+                self.frames.push(fr);
+            } else if (is_closer(k) && self.frames.len > 1) {
+                closed := self.frames.pop();
+                if (closed.control) self.header_end[i] = true;
+            }
+            self.last = i;
+        }
+        if (self.pending.len > 0) self.flush(items.len, 0);
+        self.end_line();
+        while (self.lines.len > 0 && self.lines[self.lines.len - 1] == "") self.lines.pop();
+        if (self.lines.len == 0) return "";
+        return "\n".join(self.lines) + "\n";
+    }
+}
+
+// ---------- One file
+
+// The pieces of a text, or null if it has a syntax error. Reports its errors unless quiet.
+static def read_pieces(src: Source, quiet: bool) -> Item[]? {
+    errors := diag.errors;
+    diag.quiet = quiet;
+    tokens := lexer.lex_with_comments(src);
+    code: Token[] = [];
+    for (t in tokens) {
+        if (t.kind != TokenKind.Comment) code.push(t);
+    }
+    parser.parse(src, code);
+    diag.quiet = false;
+    failed := diag.errors > errors;
+    if (quiet) diag.errors = errors;
+    if (failed) return null;
+    return pieces(src, tokens);
+}
+
+static def same_pieces(a: Item[], b: Item[]) -> bool {
+    if (a.len != b.len) return false;
+    for (k := 0; k < a.len; k += 1) {
+        if (a[k].kind != b[k].kind || a[k].text != b[k].text) return false;
+    }
+    return true;
+}
+
+const BOM: str = "\u{FEFF}";
+
+// The text of the file laid out, or null after an error (reported).
+def format_text(src: Source) -> str? {
+    original := read_pieces(src, false);
+    if (original == null) return null;
+    items := sort_imports(original);
+    match_brackets(items);
+    out := Layout(items).run();
+    if (src.text.starts_with(BOM)) out = BOM + out;
+    if (out == src.text) return out;
+    // the proof: the same pieces, and no syntax error
+    again := read_pieces(Source(src.name, out), true);
+    if (again == null || !same_pieces(items, again)) {
+        io.eprint("error: internal error of mfox fmt: its layout of '" + src.name + "' changes the program; the file is left as it is (please report it)");
+        diag.errors += 1;
+        return null;
+    }
+    return out;
+}
+
+// 0: already laid out, 1: rewritten (or to rewrite, with --check), 2: an error.
+static def format_file(path: str, check: bool) -> int {
+    errors := diag.errors;
+    src := modules.read_source(path);
+    if (src == null || diag.errors > errors) return 2;
+    out := format_text(src);
+    if (out == null) return 2;
+    if (out == src.text) return 0;
+    if (!check) {
+        r := io.write_file(path, out);
+        if (r is Error) {
+            io.eprint("error: " + r.message);
+            return 2;
+        }
+    }
+    io.print(path);
+    return 1;
+}
+
+// The .mfox files under dir, in each directory but the hidden ones, sorted.
+static def mfox_files(dir: str, out: str[]) -> bool {
+    names := os.list_dir(dir);
+    if (names is Error) {
+        io.eprint("error: cannot read '" + dir + "': " + names.message);
+        return false;
+    }
+    names.sort();
+    for (name in names) {
+        if (name.starts_with(".")) continue;
+        path := if (dir == ".") name else if (dir.ends_with("/")) dir + name else dir + "/" + name;
+        if (os.is_dir(path)) {
+            if (!mfox_files(path, out)) return false;
+        } else if (name.ends_with(".mfox")) {
+            out.push(path);
+        }
+    }
+    return true;
+}
+
+// mfox fmt -: the program on the standard input, the result on the standard output.
+static def format_stdin() -> int {
+    input := io.stdin().read_all();
+    if (input is Error) {
+        io.eprint("error: cannot read the standard input: " + input.message);
+        return 2;
+    }
+    out := format_text(Source("<stdin>", input));
+    if (out == null) return 2;
+    io.write(out);
+    return 0;
+}
+
+const USAGE_LINE: str = "mfox fmt [file or directory | -] [--check]";
+
+// mfox fmt [file or directory | -] [--check]
+def command(args: str[]) -> int {
+    check := false;
+    path: str? = null;
+    for (a in args) {
+        if (a == "--check") {
+            check = true;
+        } else if (a.starts_with("-") && a != "-") {
+            io.eprint("error: unknown option '" + a + "' (" + USAGE_LINE + ")");
+            return 2;
+        } else if (p := path) {
+            io.eprint("error: one file or directory at a time ('" + p + "' then '" + a + "')");
+            return 2;
+        } else {
+            path = a;
+        }
+    }
+    if (path == "-") {
+        if (check) {
+            io.eprint("error: mfox fmt - writes the result on the standard output: --check does not go with it");
+            return 2;
+        }
+        return format_stdin();
+    }
+    where := path ?? ".";
+    files: str[] = [];
+    if (os.is_dir(where)) {
+        if (!mfox_files(where, files)) return 2;
+        if (files.len == 0) {
+            io.eprint("error: no .mfox file in '" + where + "'");
+            return 2;
+        }
+    } else if (!os.exists(where)) {
+        io.eprint("error: '" + where + "': no such file or directory");
+        return 2;
+    } else if (!where.ends_with(".mfox")) {
+        io.eprint("error: '" + where + "' is not an mfox file (.mfox)");
+        return 2;
+    } else {
+        files.push(where);
+    }
+    changed := false;
+    broken := false;
+    for (f in files) {
+        r := format_file(f, check);
+        if (r == 1) changed = true;
+        if (r == 2) broken = true;
+    }
+    if (broken) return 2;
+    if (check && changed) return 1;
+    return 0;
+}

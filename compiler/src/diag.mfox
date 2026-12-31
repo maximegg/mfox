@@ -9,6 +9,7 @@
 // With check --json (§16.1): one JSON object per line on standard output, for the tools:
 //   {"kind":"diagnostic","file":"main.mfox","line":47,"column":14,"end_line":47,"end_column":15,
 //    "severity":"error","message":"…","notes":["…"],"doc":"collections"}
+// A notice (§16.7): "kind":"notice", "severity":"notice", the same keys.
 // The messages of the compiler cite the spec, "(§4.9)"; what is shown names the page of the
 // documentation instead, "(mfox doc collections)", by the table doc-pages.tsv (§16.2).
 import doc_pages;
@@ -30,6 +31,7 @@ errors: int = 0;
 warnings: int = 0;
 strict: bool = false;          // --strict: warnings are errors (§16.1)
 json: bool = false;            // check --json: JSON Lines on standard output (§16.1)
+quiet: bool = false;           // counted, not shown: mfox test --only reading the names of the tests
 
 // ---------- References to the spec (§16.2)
 
@@ -176,7 +178,7 @@ def position(t: str, offset: int) -> (line: int, column: int) {
 
 // A diagnostic as a line of JSON (§16.1). The end is the position after the last character
 // marked (at least one).
-static def report_json(is_error: bool, src: Source, at: int, length: int, note: str?, message: str) {
+static def report_json(severity: str, src: Source, at: int, length: int, note: str?, message: str) {
     t := src.text;
     end := at + length;
     if (length <= 0) {
@@ -190,9 +192,12 @@ static def report_json(is_error: bool, src: Source, at: int, length: int, note: 
     notes := "";
     if (note != null) notes = json_text(article(with_doc(note)));
     b := StrBuilder();
-    b.add(f"{{\"kind\":\"diagnostic\",\"file\":{json_text(src.name)},\"line\":{p.line},\"column\":{p.column},");
-    b.add(f"\"end_line\":{q.line},\"end_column\":{q.column},\"severity\":\"{if (is_error) "error" else "warning"}\",");
-    b.add(f"\"message\":{json_text(article(with_doc(message)))},\"notes\":[{notes}]{refs_json(message, note)}}}");
+    kind := if (severity == "notice") "notice" else "diagnostic";
+    b.add(f"{{\"kind\":\"{kind}\",\"file\":{json_text(src.name)},\"line\":{p.line},\"column\":{p.column},");
+    b.add(f"\"end_line\":{q.line},\"end_column\":{q.column},\"severity\":\"{severity}\",");
+    refs := refs_json(message, note);
+    if (severity == "notice") refs = f",\"doc\":{json_text(page_of("§16.7") ?? "tools")}";
+    b.add(f"\"message\":{json_text(article(with_doc(message)))},\"notes\":[{notes}]{refs}}}");
     io.print(str(b));
 }
 
@@ -202,6 +207,7 @@ def print_line(s: str) { io.print(s); }
 // An error that has no position in a source (a file that cannot be read).
 def error_in_file(path: str, message: str) {
     errors += 1;
+    if (quiet) return;
     if (json) {
         b := StrBuilder();
         b.add(f"{{\"kind\":\"diagnostic\",\"file\":{json_text(path)},\"line\":1,\"column\":1,\"end_line\":1,\"end_column\":1,");
@@ -233,19 +239,25 @@ def warning(src: Source, offset: int, length: int, note: str?, message: str) {
     report(strict, src, offset, length, note, message);
 }
 
+// A notice of mfox check (§16.7): counted nowhere, never an error, even with --strict.
+def notice(src: Source, offset: int, length: int, note: str?, message: str) {
+    show("notice", src, offset, length, note, message);
+}
+
 static def report(is_error: bool, src: Source, offset: int, length: int, note: str?, message: str) {
-    level := "warning: ";
-    if (is_error) {
-        errors += 1;
-        level = "error: ";
-    } else {
-        warnings += 1;
-    }
+    if (is_error) errors += 1;
+    else warnings += 1;
+    show(if (is_error) "error" else "warning", src, offset, length, note, message);
+}
+
+static def show(severity: str, src: Source, offset: int, length: int, note: str?, message: str) {
+    level := severity + ": ";
+    if (quiet) return;
     t := src.text;
     size := t.len;
     at := math.min(offset, size);
     if (json) {
-        report_json(is_error, src, at, length, note, message);
+        report_json(severity, src, at, length, note, message);
         return;
     }
     // line and column (in characters) of offset

@@ -35,10 +35,12 @@ enum TokenKind {
     Dot, Comma, Semicolon, LParen, RParen, LBracket, RBracket, LBrace, RBrace, Ellipsis, DotDot, DotDotEq,
     // f"…" (§7.7): f" text { expression : format } text "
     FStringStart, FStringText, FStringOpen, FStringFormat, FStringClose, FStringEnd,
+    // only for mfox fmt (lex_with_comments): a comment, // or /* */
+    Comment,
 }
 
 // The spelling of each kind (in the order of TokenKind): used to recognize keywords and operators.
-TEXTS: str[] = [
+TEXTS: readonly str[] = [
     "end of file", "error", "identifier", "integer", "float", "string", "character",
     "if", "else", "while", "for", "return", "break", "continue", "match",
     "try", "catch", "is",
@@ -52,11 +54,12 @@ TEXTS: str[] = [
     "<<", ">>", "=", "+=", "-=", "*=", "/=", "%=", ":=", ":", "->", "?", "=>", "::", "?.", "??",
     ".", ",", ";", "(", ")", "[", "]", "{", "}", "...", "..", "..=",
     "f\"", "f-string text", "{", "format", "}", "\"",
+    "comment"
 ];
 
-CATEGORY_NAMES: str[] = [
+CATEGORY_NAMES: readonly str[] = [
     "end", "error", "identifier", "integer", "float", "string", "char", "keyword", "constant", "base type", "raw type",
-    "operator", "punctuation",
+    "operator", "punctuation"
 ];
 
 def kind_of(k: int) -> TokenKind {
@@ -67,7 +70,7 @@ def kind_of(k: int) -> TokenKind {
 
 def category(kind: TokenKind) -> Category {
     k := int(kind);
-    if (kind == TokenKind.FStringOpen || kind == TokenKind.FStringClose) return Category.Punctuation;
+    if (kind == TokenKind.FStringOpen || kind == TokenKind.FStringClose || kind == TokenKind.Comment) return Category.Punctuation;
     if (k >= int(TokenKind.FStringStart)) return Category.String;
     if (k <= int(TokenKind.CharLit)) {
         if (c := Category.from_int(k)) return c;
@@ -91,6 +94,7 @@ class Token {
     number: float = 0.0;       // FloatLit
     character: int = 0;        // CharLit: the code point
     size: int = 0;             // String: number of bytes of the decoded contents
+    role: int = 0;             // set by the parser, for mfox fmt: ROLE_BLOCK, ROLE_ENUM on a '{'
     def __init__(self, kind: TokenKind, offset: int, length: int, line: int, column: int) {
         self.kind = kind;
         self.offset = offset;
@@ -112,14 +116,21 @@ static def word_kind(w: str) -> TokenKind {
 
 static def is_digit(c: int) -> bool { return c >= int('0') && c <= int('9'); }
 static def is_hex_digit(c: int) -> bool { return is_digit(c) || (c >= int('a') && c <= int('f')) || (c >= int('A') && c <= int('F')); }
+
 static def is_hex(c: int) -> bool {
     return is_digit(c) || (c >= int('a') && c <= int('f')) || (c >= int('A') && c <= int('F'));
 }
+
 static def is_letter(c: int) -> bool { return (c >= int('a') && c <= int('z')) || (c >= int('A') && c <= int('Z')) || c == int('_'); }
 static def is_ident_continue(c: int) -> bool { return is_letter(c) || is_digit(c); }
 
 // Accented Latin letters, for a clear message on "dégâts".
 static def is_accented(cp: int) -> bool { return cp >= 0xC0 && cp <= 0x24F && cp != 0xD7 && cp != 0xF7; }
+
+// The role of a '{' (Token.role): the body of a block, a function, a class or a match, or the
+// values of an enumeration; 0 for a dictionary or a type.
+const ROLE_BLOCK: int = 1;
+const ROLE_ENUM: int = 2;
 
 const INT_MIN: int = -9223372036854775807 - 1;
 
@@ -138,6 +149,7 @@ class Lexer {
     start_column: int = 0;
     d: Decoded = Decoded();
     operators: int[][] = [];   // for each first byte, the kinds of the operators that start with it
+    keep_comments: bool = false;   // mfox fmt: each comment gives a Comment token
 
     def __init__(self, src: Source) {
         self.src = src;
@@ -970,14 +982,17 @@ class Lexer {
         }
     }
 
-    // Reads a comment (nothing is emitted); false if there is none here.
+    // Reads a comment (nothing is emitted, unless keep_comments); false if there is none here.
     def comment(self) -> bool {
         if (self.peek(0) != int('/')) return false;
+        if (self.peek(1) != int('/') && self.peek(1) != int('*')) return false;
+        if (self.keep_comments) self.begin();
         if (self.peek(1) == int('/')) {
             j := self.i;
             while (j < self.n && self.at(j) != int('\n')) j += 1;
             self.check_utf8(self.i, j);
             self.advance_to(j);
+            if (self.keep_comments) self.emit(TokenKind.Comment);
             return true;
         }
         if (self.peek(1) == int('*')) {
@@ -992,6 +1007,7 @@ class Lexer {
             }
             self.check_utf8(self.i, j);
             self.advance_to(j + 2);
+            if (self.keep_comments) self.emit(TokenKind.Comment);
             return true;
         }
         return false;
@@ -1099,6 +1115,14 @@ class Lexer {
 // ends with an Eof token.
 def lex(src: Source) -> Token[] {
     l := Lexer(src);
+    l.run();
+    return l.tokens;
+}
+
+// The same, with a Comment token for each comment (mfox fmt).
+def lex_with_comments(src: Source) -> Token[] {
+    l := Lexer(src);
+    l.keep_comments = true;
     l.run();
     return l.tokens;
 }

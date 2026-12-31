@@ -1,0 +1,37 @@
+// The small additions of 1.3 (§4.5, §4.7, §13.2): E.values(), all the values of an enumeration in
+// the order of declaration (whatever their numbers); math.clamp for int and float, and a NaN x
+// gives NaN; d.clear() on a dictionary, which empties it for every holder and keeps it usable.
+import io;
+import math;
+
+enum Season { Spring, Summer = 5, Autumn, Winter = 2 }
+enum One { Only }
+
+def main() {
+    for (s in Season.values()) io.print(f"{s} {int(s)}");
+    io.print(Season.values());
+    all := Season.values();
+    all.push(Season.Spring);              // a new array each time: it can change
+    io.print(f"{all.len} {Season.values().len} {One.values()}");
+    for (k, s in Season.values()) {
+        if (Season.from_int(int(s)) != s) io.print("from_int disagrees");
+    }
+
+    io.print([math.clamp(15, 0, 10), math.clamp(-3, 0, 10), math.clamp(4, 0, 10), math.clamp(7, 7, 7)]);
+    io.print([math.clamp(math.INT_MIN, -1, 1), math.clamp(math.INT_MAX, -1, 1)]);
+    io.print([math.clamp(1.5, 0.0, 1.0), math.clamp(-0.25, 0.0, 1.0), math.clamp(0.5, 0.0, 1.0)]);
+    io.print([math.clamp(math.INF, -1.0, 1.0), math.clamp(-math.INF, -1.0, 1.0), math.clamp(2.0, -math.INF, math.INF)]);
+    io.print(math.is_nan(math.clamp(math.NAN, 0.0, 1.0)));
+
+    d: {str: int} = {"a": 1, "b": 2};
+    shared := [d];
+    d.clear();
+    io.print(f"{d} {d.len} {shared[0].len} {d.get("a") ?? -1}");
+    d.clear();                            // an empty dictionary: nothing to do
+    for (i in 0..20) d[str(i)] = i;       // usable again, and it grows
+    io.print(f"{d.len} {d["19"]} {d.keys()[0]}");
+    objects: {int: int[]} = {1: [1], 2: [2, 2]};
+    kept := objects[2];
+    objects.clear();
+    io.print(f"{objects} {kept}");
+}

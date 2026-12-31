@@ -117,6 +117,24 @@ _Noreturn void mfox_panic_float_to_int(const char *file, int64_t line, int64_t c
     mfox_panic(file, line, column, message);
 }
 
+/* math.clamp(x, low, high) (§13.2): bounds in the wrong order, or a NaN bound. */
+_Noreturn void mfox_panic_clamp_int(const char *file, int64_t line, int64_t column, int64_t low, int64_t high) {
+    char message[96];
+    snprintf(message, sizeof message, "math.clamp: low (%lld) is greater than high (%lld)", (long long)low, (long long)high);
+    mfox_panic(file, line, column, message);
+}
+
+_Noreturn void mfox_panic_clamp_float(const char *file, int64_t line, int64_t column, double low, double high) {
+    if (low != low) mfox_panic(file, line, column, "math.clamp: low is NaN");
+    if (high != high) mfox_panic(file, line, column, "math.clamp: high is NaN");
+    char a[MFOX_FLOAT_TEXT], b[MFOX_FLOAT_TEXT];
+    char message[2 * MFOX_FLOAT_TEXT + 64];
+    a[mfox_format_float(low, a)] = 0;
+    b[mfox_format_float(high, b)] = 0;
+    snprintf(message, sizeof message, "math.clamp: low (%s) is greater than high (%s)", a, b);
+    mfox_panic(file, line, column, message);
+}
+
 static _Noreturn void out_of_memory(void) {
     panic_begin();
     if (test_child.name) {
@@ -1800,6 +1818,24 @@ bool mfox_dict_remove(MfoxDict *d, int64_t key, const char *file, int64_t line, 
     cell_release(d->value_refs, entry_value(e));
     d->len--;
     return true;
+}
+
+/* d.clear(): no key left (the capacity stays). A change like the others: it panics from the __eq__
+   or the __hash__ of a key (dict_changing), and the length changes for a loop or a conversion to
+   text that runs. The entries are emptied first, then released (releasing runs no program code). */
+void mfox_dict_clear(MfoxDict *d, const char *file, int64_t line, int64_t column) {
+    dict_changing(d, file, line, column);
+    int64_t n = d->count;
+    d->len = 0;
+    d->count = 0;
+    memset(d->index, 0, (size_t)(2 * d->cap) * sizeof *d->index);
+    for (int64_t i = 0; i < n; i++) {
+        DictEntry *e = entry(d, i);
+        if (!e->used) continue;
+        e->used = 0;
+        if (counted_keys(d)) mfox_release((void *)(intptr_t)e->key);
+        cell_release(d->value_refs, entry_value(e));
+    }
 }
 
 /* for (k, v in d) (§6.4): the position of the first entry in use at or after i (-1 at the
@@ -4661,6 +4697,9 @@ static struct { const char *file; int64_t line; } test_site;   /* the last try o
 static double test_timeout;
 static const char *test_timeout_text;
 static int test_groups_fd = -1;
+/* mfox test --only (§16.5): the texts, one per line; a test runs if its name contains one of them
+   (NULL: every test). */
+static const char *test_only;
 
 static void json_text(FILE *out, const char *s, size_t n) {
     fputc('"', out);
@@ -4722,8 +4761,24 @@ void mfox_test_begin(void) {
     }
     if (arg_count >= 5 && test_timeout > 0) {
         test_groups_fd = atoi(arguments[4]);
-        if (fcntl(test_groups_fd, F_SETFD, FD_CLOEXEC) < 0) test_groups_fd = -1;   /* not for os.run */
+        if (test_groups_fd >= 0 && fcntl(test_groups_fd, F_SETFD, FD_CLOEXEC) < 0) test_groups_fd = -1;   /* not for os.run */
     }
+    if (arg_count >= 6 && arguments[5][0]) test_only = arguments[5];
+}
+
+/* The name of the test contains one of the texts of --only (each on its own line). */
+static bool test_selected(const char *name) {
+    if (!test_only) return true;
+    const char *p = test_only;
+    while (*p) {
+        const char *end = strchr(p, '\n');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        for (const char *q = name; *q; q++)
+            if (strncmp(q, p, n) == 0) return true;
+        if (!end) break;
+        p = end + 1;
+    }
+    return false;
 }
 
 static void test_group_note(pid_t pid) {
@@ -4783,6 +4838,7 @@ void mfox_test_site(const char *file, int64_t line, int64_t column) {
 /* true in the process of the test, which then runs it; false in the parent, once it has ended. */
 bool mfox_test_start(const char *name, const char *file, int64_t line, int64_t column) {
     (void)column;
+    if (!test_selected(name)) return false;    /* left out by --only: not counted */
     fflush(NULL);
     pid_t parent = getpid();
     pid_t pid = fork();
@@ -4870,6 +4926,7 @@ _Noreturn void mfox_test_end(const void *error) {
 static volatile sig_atomic_t test_signal;
 static volatile pid_t test_running;
 static const char *run_timeout;     /* --timeout, as written by mfox (NULL: none) */
+static const char *run_only = "";   /* --only, the texts one per line ("": none) */
 static volatile int run_groups = -1; /* the read end of the pipe of the test pids (--timeout) */
 
 /* The process group of the test running, from the pipe where the executable writes its pid (0
@@ -4890,6 +4947,11 @@ static void on_test_signal(int sig) {
 /* mfox test --timeout <seconds>: given to each executable that follows; "0" or NULL: no limit. */
 void mfox_test_timeout(const char *seconds) {
     run_timeout = seconds && strcmp(seconds, "0") != 0 ? strdup(seconds) : NULL;
+}
+
+/* mfox test --only: the texts, one per line, given to each executable that follows. */
+void mfox_test_only(const char *texts) {
+    run_only = strdup(texts ? texts : "");
 }
 
 int64_t mfox_test_run(const char *exe, const char *file, const char *report, const char *mode) {
@@ -4927,7 +4989,8 @@ int64_t mfox_test_run(const char *exe, const char *file, const char *report, con
         prctl(PR_SET_PDEATHSIG, SIGKILL);    /* kept by execv */
         if (getppid() != parent) _exit(127);
         if (groups[1] >= 0) fcntl(groups[1], F_SETFD, 0);   /* kept by execv: the executable writes there */
-        char *argv[] = {(char *)file, (char *)report, (char *)mode, (char *)run_timeout, groups[1] >= 0 ? fd_text : NULL, NULL};
+        /* file report mode timeout groups only: each in its place ("0", "-1", "" when absent) */
+        char *argv[] = {(char *)file, (char *)report, (char *)mode, (char *)(run_timeout ? run_timeout : "0"), fd_text, (char *)run_only, NULL};
         execv(exe, argv);
         int e = errno;
         if (write(failure[1], &e, sizeof e) < 0) {}
@@ -4988,6 +5051,131 @@ _Noreturn void mfox_test_stop(int32_t sig) {
     sigprocmask(SIG_UNBLOCK, &s, NULL);
     raise(sig);
     _exit(128 + sig);
+}
+
+/* mfox test --jobs <n> (§16.5): each test file in a process of its own, a fork of mfox test, whose
+   output goes into files; mfox test writes them in the order of the files. The children end with
+   mfox test (PR_SET_PDEATHSIG). On SIGINT or SIGTERM, mfox test sends the signal to each child,
+   which stops its tests as mfox test does, then mfox_test_interrupted gives it. */
+#define MAX_JOBS 1024
+static volatile pid_t jobs_running[MAX_JOBS];
+static bool jobs_handled;
+
+static void on_jobs_signal(int sig) {
+    test_signal = sig;
+    for (int k = 0; k < MAX_JOBS; k++)
+        if (jobs_running[k] > 0) kill(jobs_running[k], sig);
+}
+
+/* Standard output and standard error are the same file (a terminal, or 2>&1): the output of a
+   child then goes into a single file, in the order it was written. */
+int32_t mfox_test_same_output(void) {
+    struct stat a, b;
+    if (fstat(1, &a) < 0 || fstat(2, &b) < 0) return 0;
+    return a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+}
+
+/* The number of processors online (--jobs 0). */
+int64_t mfox_test_processors(void) {
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? n : 1;
+}
+
+/* A child for one file: 0 in the child, whose standard output goes to out and its standard error
+   to err (to out when err is ""); its pid in mfox test; -1 if it cannot be started. */
+int64_t mfox_test_spawn(const char *out, const char *err) {
+    static const int stops[2] = {SIGINT, SIGTERM};
+    if (!jobs_handled) {
+        jobs_handled = true;
+        struct sigaction handler, previous;
+        memset(&handler, 0, sizeof handler);
+        handler.sa_handler = on_jobs_signal;
+        sigemptyset(&handler.sa_mask);
+        for (int k = 0; k < 2; k++) {
+            sigaction(stops[k], NULL, &previous);
+            if (previous.sa_handler != SIG_IGN) sigaction(stops[k], &handler, NULL);
+        }
+    }
+    int slot = -1;
+    for (int k = 0; k < MAX_JOBS && slot < 0; k++)
+        if (jobs_running[k] == 0) slot = k;
+    if (slot < 0) return -1;
+    fflush(NULL);
+    sigset_t block, mask;
+    sigemptyset(&block);
+    for (int k = 0; k < 2; k++) sigaddset(&block, stops[k]);
+    sigprocmask(SIG_BLOCK, &block, &mask);   /* the handler sees the pid of the child, or no child */
+    pid_t parent = getpid();
+    pid_t pid = fork();
+    if (pid == 0) {
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        if (getppid() != parent) _exit(127);
+        for (int k = 0; k < 2; k++) {
+            struct sigaction previous;
+            sigaction(stops[k], NULL, &previous);
+            if (previous.sa_handler != SIG_IGN) signal(stops[k], SIG_DFL);
+        }
+        for (int k = 0; k < MAX_JOBS; k++) jobs_running[k] = 0;
+        sigprocmask(SIG_SETMASK, &mask, NULL);
+        int o = open(out, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        int e = err[0] ? open(err, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600) : o;
+        if (o < 0 || e < 0) _exit(127);
+        dup2(o, 1);
+        dup2(e, 2);
+        return 0;
+    }
+    if (pid > 0) jobs_running[slot] = pid;
+    sigprocmask(SIG_SETMASK, &mask, NULL);
+    if (pid < 0) {
+        io_errno = errno;
+        return -1;
+    }
+    if (test_signal) kill(pid, test_signal);
+    return pid;
+}
+
+/* Waits for a child of mfox_test_spawn: its pid (-1: none is left). */
+int64_t mfox_test_reap(void) {
+    for (;;) {
+        bool any = false;
+        for (int k = 0; k < MAX_JOBS; k++)
+            if (jobs_running[k] > 0) any = true;
+        if (!any) return -1;
+        int status;
+        pid_t pid = waitpid(-1, &status, 0);
+        if (pid < 0 && errno == EINTR) continue;
+        if (pid < 0) return -1;
+        for (int k = 0; k < MAX_JOBS; k++) {
+            if (jobs_running[k] == pid) {
+                jobs_running[k] = 0;
+                return pid;
+            }
+        }
+    }
+}
+
+/* The end of a child of mfox_test_spawn. */
+_Noreturn void mfox_test_exit(void) {
+    fflush(NULL);
+    _exit(0);
+}
+
+/* Writes the bytes of the file at path to standard output (fd 1) or standard error (fd 2). */
+void mfox_test_copy(const char *path, int32_t fd) {
+    int in = open(path, O_RDONLY | O_CLOEXEC);
+    if (in < 0) return;
+    fflush(NULL);
+    char buffer[65536];
+    ssize_t n;
+    while ((n = read(in, buffer, sizeof buffer)) > 0 || (n < 0 && errno == EINTR)) {
+        for (ssize_t done = 0; n > 0 && done < n;) {
+            ssize_t w = write(fd, buffer + done, (size_t)(n - done));
+            if (w < 0 && errno == EINTR) continue;
+            if (w < 0) break;
+            done += w;
+        }
+    }
+    close(in);
 }
 
 int32_t mfox_test_finish(void) {

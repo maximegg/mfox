@@ -34,6 +34,8 @@ std-net	Standard library	net
 std-term	Standard library	term
 tools	Tools	The mfox command
 testing	Tools	Tests: mfox test
+fmt	Tools	Formatting: mfox fmt
+performance	Tools	Performance
 vscode	Tools	VS Code extension
 stability	Tools	What 1.0 promises
 versions	Tools	Versions

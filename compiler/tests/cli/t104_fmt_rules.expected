@@ -1,0 +1,274 @@
+--- comma.mfox before
+def total(a: int, b: int, c: int,) -> int { return a + b + c; }
+def main() {
+    long := total(1,
+                  2,
+                  3);
+    split := total(
+        1, 2,
+        3,
+    );
+    one_line := [1, 2, 3,];
+    kept := [1, 2,
+             3];
+    d := {"a": [1, 2,], "b": [3]};
+}
+enum Season {
+    Spring, Summer,
+    Autumn, Winter,
+}
+comma.mfox
+[fmt: 0]
+--- comma.mfox after
+def total(
+    a: int,
+    b: int,
+    c: int,
+) -> int { return a + b + c; }
+
+def main() {
+    long := total(1,
+                  2,
+                  3);
+    split := total(
+        1,
+        2,
+        3,
+    );
+    one_line := [
+        1,
+        2,
+        3,
+    ];
+    kept := [1, 2,
+             3];
+    d := {"a": [
+        1,
+        2,
+    ], "b": [3]};
+}
+
+enum Season {
+    Spring, Summer,
+    Autumn, Winter,
+}
+[second pass, --check: 0]
+--- imports.mfox before
+import m.b;
+import m.a;
+from m.b import z, Seen, x as first, MAX, y, Mind, LIMIT as top, w;
+from m.a import y,
+    x;
+from m.a import z, /* kept as it is */ w;
+def main() {}
+imports.mfox
+[fmt: 0]
+--- imports.mfox after
+import m.b;
+import m.a;
+from m.b import LIMIT as top, MAX, Mind, Seen, w, x as first, y, z;
+from m.a import x,
+    y;
+from m.a import z, /* kept as it is */ w;
+def main() {}
+[second pass, --check: 0]
+--- comments.mfox before
+// at the top
+class Token {
+  kind: int;          // the kind
+  offset: int;        // in bytes
+  length: int = 0; // one space: kept at one
+      // takes the indentation of the next line
+  def size(self) -> int {
+    return self.length;   /* a block comment */
+          // before the closing brace: the indentation of the contents
+  }
+}
+def main() {} // after a declaration
+// at the end
+comments.mfox
+[fmt: 0]
+--- comments.mfox after
+// at the top
+class Token {
+    kind: int;          // the kind
+    offset: int;        // in bytes
+    length: int = 0; // one space: kept at one
+    // takes the indentation of the next line
+    def size(self) -> int {
+        return self.length;   /* a block comment */
+        // before the closing brace: the indentation of the contents
+    }
+}
+
+def main() {} // after a declaration
+// at the end
+[second pass, --check: 0]
+--- layout.mfox before
+import io;
+def sign(x:int)->int
+{
+    if(x<0) return -1;
+    else if (x==0)
+        return 0;
+    if (x > 100) {
+        return 2;
+    }
+    else {
+        return 1;
+    }
+}
+def check(c: bool) {
+    if (c) { io.print("yes"); }
+    else { io.print("no"); }
+
+
+    n := 3;
+    {
+        inner := n - -1;
+        io.print(str(inner));
+    }
+}
+def main() {
+
+    t := (q: 1, r: 2);
+    f := (run: def() => 1, name: "f");
+    x: int? = null;
+    for (k := 0; ; k += 1) { if (k > 2) break; }
+    total := sign(4) + sign(-4) +
+        sign(0);
+    message := "a long text " + str(total)
+            + " on two lines";
+    values := [
+      t.q, t.r,
+      f.run()];
+    check(values.len > 2 && !(x != null));
+    io.print(message);
+}
+layout.mfox
+[fmt: 0]
+--- layout.mfox after
+import io;
+
+def sign(x: int) -> int {
+    if (x < 0) return -1;
+    else if (x == 0)
+        return 0;
+    if (x > 100) {
+        return 2;
+    } else {
+        return 1;
+    }
+}
+
+def check(c: bool) {
+    if (c) { io.print("yes"); }
+    else { io.print("no"); }
+
+    n := 3;
+    {
+        inner := n - -1;
+        io.print(str(inner));
+    }
+}
+
+def main() {
+    t := (q: 1, r: 2);
+    f := (run: def() => 1, name: "f");
+    x: int? = null;
+    for (k := 0; ; k += 1) { if (k > 2) break; }
+    total := sign(4) + sign(-4) +
+        sign(0);
+    message := "a long text " + str(total)
+        + " on two lines";
+    values := [
+        t.q, t.r,
+        f.run()];
+    check(values.len > 2 && !(x != null));
+    io.print(message);
+}
+[second pass, --check: 0]
+yes
+4
+a long text 0 on two lines
+--- types.mfox before
+def main() {
+    x: int??=null;
+    f := (run: def() => 1, name: "f");
+    n := f.0()+1;
+}
+types.mfox
+[fmt: 0]
+--- types.mfox after
+def main() {
+    x: int?? = null;
+    f := (run: def() => 1, name: "f");
+    n := f.0() + 1;
+}
+[second pass, --check: 0]
+--- the command
+[--check, formatted: 0]
+error: expected a parameter, found '{'
+ --> dir/broken.mfox:1:11
+  |
+1 | def main( {}
+  |           ^
+dir/sub/messy.mfox
+[--check, a directory: 2]
+broken.mfox: untouched
+dir/sub/messy.mfox
+[--check, unformatted: 1]
+def main(){}
+error: expected a parameter, found '{'
+ --> dir/broken.mfox:1:11
+  |
+1 | def main( {}
+  |           ^
+dir/sub/messy.mfox
+[fmt: 2]
+def main() {}
+def main(){}
+def main(){}
+broken.mfox: untouched
+[fmt again: 0]
+[fmt in the current directory: 0]
+error: no .mfox file in 'empty'
+[2]
+error: 'nothing.mfox': no such file or directory
+[2]
+error: 'dir/notes.txt' is not an mfox file (.mfox)
+[2]
+error: unknown option '--width' (mfox fmt [file or directory | -] [--check])
+[2]
+error: one file or directory at a time ('dir' then 'dir/ok.mfox')
+[2]
+--- mfox fmt -
+from m.b import MAX, Mind, y;
+
+def main() {
+    if (MAX > 1) {
+        x := [1, 2];
+    }
+}
+[fmt -: 0]
+error: expected a parameter, found '{'
+ --> <stdin>:1:11
+  |
+1 | def main( {}
+  |           ^
+[fmt -, a syntax error: 2, 0 bytes on the standard output]
+error: mfox fmt - writes the result on the standard output: --check does not go with it
+[2]
+usage: mfox fmt [file or directory | -] [--check]
+  lays out the code again (mfox doc fmt): the given file, or the .mfox files of the directory and its
+  subdirectories, except the hidden ones (default: the current directory); only the spaces,
+  the indentation and the line breaks change, and the names of a from … import are sorted;
+  names each file it rewrites
+
+  -               reads the program on the standard input and writes it laid out on the
+                  standard output, naming nothing (for editors)
+  --check         rewrites nothing: names each file that would change; exit code 1 if there
+                  is one, 0 otherwise
+a file with a syntax error is left as it is: its error, and exit code 2 (with -: nothing on
+the standard output)
+[0]

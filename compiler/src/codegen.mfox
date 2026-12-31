@@ -33,11 +33,11 @@ import sema;
 from lexer import TokenKind;
 from diag import Source;
 from modules import Module;
-from ast import Expr, ErrorExpr, IntExpr, FloatExpr, StringExpr, CharExpr, TrueExpr, FalseExpr, NullExpr, SelfExpr, SuperExpr;
-from ast import FStringExpr, FPart;
-from ast import NameExpr, ArrayExpr, DictExpr, TupleExpr, LambdaExpr, UnaryExpr, BinaryExpr, IsExpr, CallExpr, IndexExpr, MemberExpr, IfExpr, SliceExpr;
-from ast import Stmt, BlockStmt, VarStmt, DestructStmt, FunctionStmt, ConstStmt, IfStmt, WhileStmt, ForStmt, ForInStmt, MatchStmt, ReturnStmt, BreakStmt, ContinueStmt, AssignStmt, ExprStmt;
-from types import Type, TypeKind, Types, FunctionInfo, FieldInfo, ClassInfo, EnumInfo, Const, Symbol, SymbolKind;
+from ast import CharExpr, ErrorExpr, Expr, FalseExpr, FloatExpr, IntExpr, NullExpr, SelfExpr, StringExpr, SuperExpr, TrueExpr;
+from ast import FPart, FStringExpr;
+from ast import ArrayExpr, BinaryExpr, CallExpr, DictExpr, IfExpr, IndexExpr, IsExpr, LambdaExpr, MemberExpr, NameExpr, SliceExpr, TupleExpr, UnaryExpr;
+from ast import AssignStmt, BlockStmt, BreakStmt, ConstStmt, ContinueStmt, DestructStmt, ExprStmt, ForInStmt, ForStmt, FunctionStmt, IfStmt, MatchStmt, ReturnStmt, Stmt, VarStmt, WhileStmt;
+from types import ClassInfo, Const, EnumInfo, FieldInfo, FunctionInfo, Symbol, SymbolKind, Type, TypeKind, Types;
 from sema import Program;
 from cycles import Cycles;
 
@@ -654,6 +654,7 @@ static def takes_place(fn: FunctionInfo) -> bool {
     n := fn.f.link_name().text;
     return n == "mfox_file_open" || n == "mfox_net_connect";
 }
+
 // The class of the environment of a function of lib/ used as a value: {header, file, line, column},
 // nothing to release, never on a cycle.
 const PLACE_CLASS: str = "@\"mfox:place#class\"";
@@ -663,7 +664,7 @@ static def lambda_name(fn: FunctionInfo, what: str) -> str {
     return "@\"" + fn.module.name + ":lambda." + str(fn.lambda_id) + what + "\"";
 }
 
-// Functions generated for an enumeration: #str (the name of a value), #from_int (§4.7).
+// Functions generated for an enumeration: #str (the name of a value), #from_int, #values (§4.7).
 static def enum_helper(en: EnumInfo, what: str) -> str { return "@\"" + en.module.name + ":" + en.type.name + "#" + what + "\""; }
 
 static def int_comparison(op: TokenKind, is_signed: bool) -> str {
@@ -1257,9 +1258,44 @@ class Gen {
         return r;
     }
 
-    // math.max, min, abs, floor, ceil, round, compiled in place (§13.2).
+    // math.max, min, clamp, abs, floor, ceil, round, compiled in place (§13.2).
     def math_call(self, e: CallExpr, n: str) -> str {
         r := self.tmp();
+        if (n == "clamp") {        // x, low, high, then the bounds checked: low if x < low, high if x > high, else x
+            x := self.expr(e.args[0]);
+            low := self.expr(e.args[1]);
+            high := self.expr(e.args[2]);
+            below := self.tmp();
+            above := self.tmp();
+            inner := self.tmp();
+            bad := self.tmp();
+            lpanic := self.label();
+            lok := self.label();
+            if (type_of(e.args[0], self.ty).kind == TypeKind.Float) {
+                self.ins(bad + " = fcmp ole double " + low + ", " + high);       // false: low > high, or a NaN bound
+                self.terminate("br i1 " + bad + ", label %L" + str(lok) + ", label %L" + str(lpanic) + ", !prof !1");
+                self.place_label(lpanic);
+                self.ins("call void @mfox_panic_clamp_float(" + self.where(e.start) + ", double " + low + ", double " + high + ")");
+                self.terminate("unreachable");
+                self.place_label(lok);
+                self.ins(below + " = fcmp olt double " + x + ", " + low);           // a NaN x: neither, so x
+                self.ins(above + " = fcmp ogt double " + x + ", " + high);
+                self.ins(inner + " = select i1 " + above + ", double " + high + ", double " + x);
+                self.ins(r + " = select i1 " + below + ", double " + low + ", double " + inner);
+            } else {
+                self.ins(bad + " = icmp sgt i64 " + low + ", " + high);
+                self.terminate("br i1 " + bad + ", label %L" + str(lpanic) + ", label %L" + str(lok) + ", !prof !0");
+                self.place_label(lpanic);
+                self.ins("call void @mfox_panic_clamp_int(" + self.where(e.start) + ", i64 " + low + ", i64 " + high + ")");
+                self.terminate("unreachable");
+                self.place_label(lok);
+                self.ins(below + " = icmp slt i64 " + x + ", " + low);
+                self.ins(above + " = icmp sgt i64 " + x + ", " + high);
+                self.ins(inner + " = select i1 " + above + ", i64 " + high + ", i64 " + x);
+                self.ins(r + " = select i1 " + below + ", i64 " + low + ", i64 " + inner);
+            }
+            return r;
+        }
         if (n == "floor" || n == "ceil" || n == "round") {
             v := self.expr(e.args[0]);
             nan := self.tmp();
@@ -1294,7 +1330,7 @@ class Gen {
             }
             negative := self.tmp();
             minus := self.with_overflow("ssub", "i64", "0", v, e.start,
-                "math.abs: -9223372036854775808 has no positive counterpart in an int");     // the only overflow
+                                        "math.abs: -9223372036854775808 has no positive counterpart in an int");     // the only overflow
             self.ins(negative + " = icmp slt i64 " + v + ", 0");
             self.ins(r + " = select i1 " + negative + ", i64 " + minus + ", i64 " + v);
             return r;
@@ -2213,7 +2249,7 @@ class Gen {
         invalid := self.tmp();
         self.ins(invalid + " = xor i1 " + valid + ", true");
         self.panic_if(invalid, call.start, diag.with_doc("the C function " + fn.f.name.text
-                      + " returned a text that is not valid UTF-8: a str is always valid UTF-8 (§4.2)"));
+                                                         + " returned a text that is not valid UTF-8: a str is always valid UTF-8 (§4.2)"));
     }
 
     // The bytes of a str, zero-terminated: the cstr passed to C (valid during the call).
@@ -3331,7 +3367,7 @@ class Gen {
         return d;
     }
 
-    // d.get(k) -> V?, d.contains(k), d.remove(k), d.keys() (§4.5).
+    // d.get(k) -> V?, d.contains(k), d.remove(k), d.keys(), d.clear() (§4.5).
     def dict_method(self, e: CallExpr, c: MemberExpr) -> str {
         o := c.object;
         t := type_of(o, self.ty);
@@ -3348,6 +3384,11 @@ class Gen {
             self.ins(r + " = call ptr @mfox_dict_keys(ptr " + d.v + ")");
             self.give_back(d);
             return r;
+        }
+        if (m == "clear") {
+            self.ins("call void @mfox_dict_clear(ptr " + d.v + ", " + self.where(e.start) + ")");
+            self.give_back(d);
+            return "";
         }
         k := self.borrow(e.args[0]);
         key := self.key_i64(key_of(t, self.ty), k.v);
@@ -3463,7 +3504,7 @@ class Gen {
                 }
                 k = TypeKind.Float;
             } else if (k == TypeKind.Str || (!part.has_format && (k == TypeKind.Builder || k == TypeKind.Array || k == TypeKind.Dict
-                                                                     || k == TypeKind.Tuple || k == TypeKind.Fixed))) {
+                                                                  || k == TypeKind.Tuple || k == TypeKind.Fixed))) {
                 b := self.borrow(x);
                 values.push(b.v);
                 held.push(b);
@@ -3786,6 +3827,11 @@ class Gen {
         }
         if (ko == Kind.Name && o is NameExpr && o.name.text == "float" && os == null) {      // float.from_bits(n) (§4.6)
             return self.conv("bitcast", "i64", self.expr(e.args[0]), "double");
+        }
+        if (ko == Kind.Name && os != null && os.kind == SymbolKind.Enum && c.name.text == "values") {      // E.values()
+            r := self.tmp();
+            if (en := os.en) self.ins(r + " = call ptr " + enum_helper(en, "values") + "()");
+            return r;
         }
         if (ko == Kind.Name && os != null && os.kind == SymbolKind.Enum) {      // E.from_int(n)
             en := os.en;
@@ -6039,8 +6085,8 @@ class Gen {
             place := "";
             if (tracked) {
                 place = "  %pf = getelementptr i8, ptr %env, i64 16\n  %file = load ptr, ptr %pf\n"
-                        + "  %pl = getelementptr i8, ptr %env, i64 24\n  %line = load i64, ptr %pl\n"
-                        + "  %pc = getelementptr i8, ptr %env, i64 32\n  %column = load i64, ptr %pc\n";
+                    + "  %pl = getelementptr i8, ptr %env, i64 24\n  %line = load i64, ptr %pl\n"
+                    + "  %pc = getelementptr i8, ptr %env, i64 32\n  %column = load i64, ptr %pc\n";
                 if (fn.params.len > 0) args.insert(0, ", ");
                 args.insert(0, "ptr %file, i64 %line, i64 %column");
             }
@@ -6053,7 +6099,8 @@ class Gen {
 
     // ---------- Enumerations (§4.7)
 
-    // E#str: the name of a value (an immortal str); E#from_int: the value of a number, or null.
+    // E#str: the name of a value (an immortal str); E#from_int: the value of a number, or null;
+    // E#values: all the values.
     def enumeration(self, en: EnumInfo, out: str[]) {
         out.push("define internal ptr " + enum_helper(en, "str") + "(i64 %v) {\nentry:\n  switch i64 %v, label %other [");
         for (k, value in en.values) out.push("\n    i64 " + str(value) + ", label %c" + str(k));
@@ -6068,6 +6115,14 @@ class Gen {
         for (value in en.values) out.push("\n    i64 " + str(value) + ", label %present");
         out.push("\n  ]\npresent:\n  %r = insertvalue { i1, i64 } { i1 true, i64 0 }, i64 %v, 1\n  ret { i1, i64 } %r\n"
                  + "absent:\n  ret { i1, i64 } zeroinitializer\n}\n\n");
+
+        // E#values: a new E[] of the values, in the order of declaration
+        out.push("define internal ptr " + enum_helper(en, "values") + "() {\nentry:\n  %t = call ptr @mfox_array_new(i64 8, i32 0, i64 "
+                 + str(en.values.len) + ")\n");
+        for (k, value in en.values) {
+            out.push("  %c" + str(k) + " = call ptr @mfox_array_push(ptr %t)\n  store i64 " + str(value) + ", ptr %c" + str(k) + "\n");
+        }
+        out.push("  ret ptr %t\n}\n\n");
     }
 
     // Globals that are not LLVM constants (arrays, dictionaries) are filled at startup, in @.globals:
@@ -6917,7 +6972,7 @@ class Gen {
         if (self.cycles.class_cyclic(k)) refs = self.class_refs(class_name(k, "refs"), type, field_types);
         n := str(k.vtable.len);
         line := desc + " = " + internal + "constant { ptr, ptr, ptr, ptr, ptr, [" + n + " x ptr] } { ptr " + name + ", ptr " + free_name + ", ptr "
-                + parent_desc + ", ptr " + refs + ", ptr " + interfaces + ", [" + n + " x ptr] ";
+            + parent_desc + ", ptr " + refs + ", ptr " + interfaces + ", [" + n + " x ptr] ";
         if (k.vtable.len == 0) {
             globals.push(line + "zeroinitializer }\n");
         } else {
@@ -6935,6 +6990,8 @@ class Gen {
 const PRELUDE_DECLS: str = "declare void @mfox_panic(ptr, i64, i64, ptr) noreturn cold\n"
     + "declare void @mfox_panic_index(ptr, i64, i64, i64, i64) noreturn cold\n"
     + "declare void @mfox_panic_float_to_int(ptr, i64, i64, ptr, double) noreturn cold\n"
+    + "declare void @mfox_panic_clamp_int(ptr, i64, i64, i64, i64) noreturn cold\n"
+    + "declare void @mfox_panic_clamp_float(ptr, i64, i64, double, double) noreturn cold\n"
     + "declare void @mfox_retain(ptr)\n"
     + "declare void @mfox_release(ptr)\n"
     + "declare ptr @mfox_str_concat(ptr, ptr)\n"
@@ -6958,6 +7015,7 @@ const PRELUDE_DECLS: str = "declare void @mfox_panic(ptr, i64, i64, ptr) noretur
     + "declare void @mfox_array_sort(ptr, ptr, ptr, ptr, i64, i64)\n"
     + "declare void @mfox_array_reserve(ptr, i64)\n"
     + "declare ptr @mfox_array_push(ptr)\n"
+    + "declare void @mfox_dict_clear(ptr, ptr, i64, i64)\n"
     + "declare ptr @mfox_array_insert(ptr, i64, ptr, i64, i64)\n"
     + "declare void @mfox_array_pop(ptr, ptr, ptr, i64, i64)\n"
     + "declare void @mfox_array_remove(ptr, i64, ptr, ptr, i64, i64)\n"

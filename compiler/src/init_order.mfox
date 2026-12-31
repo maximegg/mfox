@@ -17,10 +17,10 @@ import types;
 import ast;
 import fallible;
 from types import ClassInfo, FunctionInfo, Symbol, SymbolKind, Type, TypeKind;
-from ast import Expr, NameExpr, MemberExpr, CallExpr, LambdaExpr, FStringExpr, TupleExpr, ArrayExpr, DictExpr;
-from ast import UnaryExpr, BinaryExpr, SliceExpr, IfExpr, IsExpr, IndexExpr;
-from ast import Stmt, BlockStmt, FunctionStmt, DestructStmt, VarStmt, ConstStmt, IfStmt, WhileStmt, MatchStmt;
-from ast import ForInStmt, ForStmt, ReturnStmt, AssignStmt, ExprStmt;
+from ast import ArrayExpr, CallExpr, DictExpr, Expr, FStringExpr, LambdaExpr, MemberExpr, NameExpr, TupleExpr;
+from ast import BinaryExpr, IfExpr, IndexExpr, IsExpr, SliceExpr, UnaryExpr;
+from ast import BlockStmt, ConstStmt, DestructStmt, FunctionStmt, IfStmt, MatchStmt, Stmt, VarStmt, WhileStmt;
+from ast import AssignStmt, ExprStmt, ForInStmt, ForStmt, ReturnStmt;
 
 // What a body or a value uses: the globals it reads or assigns, the functions it calls (or holds as
 // values), the classes it builds, and whether it calls a function value of unknown target.
@@ -562,7 +562,7 @@ def globals_of_thread(o: Order, fn: FunctionInfo) -> ThreadGlobal[] {
             text := "the code of this thread calls " + call + ", which uses a global variable (§13.5)";
             if (o.entry_ways[k] != "") {
                 text = "the code of this thread calls " + call + " " + o.entry_ways[k] + ", and " + call
-                       + " uses a global variable (§13.5)";
+                    + " uses a global variable (§13.5)";
             }
             out.push(ThreadGlobal(text, note));
             continue;

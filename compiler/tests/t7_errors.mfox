@@ -49,7 +49,7 @@ def main() {
     s := [1] * 2.0;
     w := Suit;
     z := Suit.Nope;
-    y := Suit.values();
+    y := Suit.items();
     v := Suit.from_int("1");
     if (Suit.Spades == 1) {}
     if (Suit.Spades == Other.First) {}

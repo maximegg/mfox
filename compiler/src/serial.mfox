@@ -15,7 +15,7 @@
 import ast;
 import types;
 from ast import Name;
-from types import Type, TypeKind, ClassInfo, JsonGen, Symbol, SymbolKind;
+from types import ClassInfo, JsonGen, Symbol, SymbolKind, Type, TypeKind;
 
 const J: str = "__json__.";
 

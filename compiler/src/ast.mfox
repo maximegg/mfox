@@ -5,7 +5,7 @@ import io;
 import text;
 import lexer;
 from lexer import TokenKind;
-from types import Type, Symbol, FunctionInfo, FieldInfo, ClassInfo, Const;
+from types import ClassInfo, Const, FieldInfo, FunctionInfo, Symbol, Type;
 from modules import Module;
 
 // A name as written in the source, and its position.

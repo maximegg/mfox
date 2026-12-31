@@ -7,7 +7,7 @@
 // cycle of this graph (a strongly connected component of several nodes, or an edge to itself).
 // The objects of the other kinds are never candidates of the cycle detector, nor visited by it:
 // nothing they reach can lead back to them.
-from types import Type, TypeKind, ClassInfo, Types;
+from types import ClassInfo, Type, TypeKind, Types;
 from ast import LambdaExpr;
 from sema import Program;
 

@@ -1,0 +1,25 @@
+// The refusals around the additions of 1.3: an enumeration is a type, not a value (for (s in E)
+// names E.values()); values() takes no argument; math.clamp takes three int or three float, is not a
+// value; d.clear() takes no argument and does not change a readonly dictionary.
+import math;
+
+enum Season { Spring, Summer }
+
+def look(d: readonly {str: int}) {
+    d.clear();
+}
+
+def main() {
+    for (s in Season) {}
+    t := Season.values(1);
+    u := Season.value_of(1);
+    x := 2.5;
+    a := math.clamp(x, 0, 1);
+    b := math.clamp("a", "b", "c");
+    c := math.clamp(3, 1.0, 5);
+    f := math.clamp;
+    g := math.clamp(1, 2);
+    d: {str: int} = {};
+    d.clear(1);
+    look(d);
+}

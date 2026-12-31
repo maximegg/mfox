@@ -1,0 +1,168 @@
+25 notices (mfox check --notices to list them)
+[check: 0]
+notice: methods are written in snake_case: 'Area'
+ --> shapes/geometry.mfox:2:9
+  |
+2 |     def Area(self) -> float { return 0.0; }
+  |         ^^^^ write 'area'
+notice: constants are written in UPPER_CASE: 'limit'
+ --> main.mfox:5:7
+  |
+5 | const limit: int = 3;
+  |       ^^^^^ write 'LIMIT'
+notice: variables are written in snake_case: 'maxSpeed'
+ --> main.mfox:7:1
+  |
+7 | maxSpeed: float = 1.5;
+  | ^^^^^^^^ write 'max_speed'
+notice: 'NAMES' is in UPPER_CASE but its type str[] is not readonly: write 'readonly str[]', or name it in snake_case
+ --> main.mfox:9:8
+  |
+9 | static NAMES: str[] = ["a"];
+  |        ^^^^^
+notice: 'COUNT' is in UPPER_CASE but it is a variable: make it a const, or name it in snake_case
+  --> main.mfox:10:1
+   |
+10 | COUNT: int = 0;
+   | ^^^^^
+notice: 'TOTAL' is in UPPER_CASE but its type is not readonly: give it a readonly type, or name it in snake_case
+  --> main.mfox:11:1
+   |
+11 | TOTAL := 4;
+   | ^^^^^
+notice: enumerations are written in PascalCase: 'mood'
+  --> main.mfox:13:6
+   |
+13 | enum mood { Calm, Angry }
+   |      ^^^^ write 'Mood'
+notice: classes are written in PascalCase: 'my_point'
+  --> main.mfox:15:7
+   |
+15 | class my_point(Printable) {
+   |       ^^^^^^^^ write 'MyPoint'
+notice: fields are written in snake_case: 'X'
+  --> main.mfox:16:5
+   |
+16 |     X: int = 0;
+   |     ^ write 'x'
+notice: methods are written in snake_case: 'Norm'
+  --> main.mfox:18:9
+   |
+18 |     def Norm(self) -> int { return self.X; }
+   |         ^^^^ write 'norm'
+notice: interfaces are written in PascalCase: 'drawable'
+  --> main.mfox:30:11
+   |
+30 | interface drawable {
+   |           ^^^^^^^^ write 'Drawable'
+notice: methods are written in snake_case: 'drawIt'
+  --> main.mfox:31:9
+   |
+31 |     def drawIt(self);
+   |         ^^^^^^ write 'draw_it'
+notice: functions are written in snake_case: 'countItems'
+  --> main.mfox:36:5
+   |
+36 | def countItems(itemList: int[]) -> int {
+   |     ^^^^^^^^^^ write 'count_items'
+notice: parameters are written in snake_case: 'itemList'
+  --> main.mfox:36:16
+   |
+36 | def countItems(itemList: int[]) -> int {
+   |                ^^^^^^^^ write 'item_list'
+notice: variables are written in snake_case: 'totalCount'
+  --> main.mfox:37:5
+   |
+37 |     totalCount := 0;
+   |     ^^^^^^^^^^ write 'total_count'
+notice: constants are written in UPPER_CASE: 'localMax'
+  --> main.mfox:38:11
+   |
+38 |     const localMax: int = 9;
+   |           ^^^^^^^^ write 'LOCAL_MAX'
+notice: variables are written in snake_case: 'oneItem'
+  --> main.mfox:39:10
+   |
+39 |     for (oneItem in itemList) totalCount += oneItem;
+   |          ^^^^^^^ write 'one_item'
+notice: parameters are written in snake_case: 'xVal'
+  --> main.mfox:40:14
+   |
+40 |     f := def(xVal: int) => xVal + 1;
+   |              ^^^^ write 'x_val'
+notice: functions are written in snake_case: 'innerFn'
+  --> main.mfox:41:9
+   |
+41 |     def innerFn(a: int) -> int { return a; }
+   |         ^^^^^^^ write 'inner_fn'
+notice: variables are written in snake_case: 'lowPart'
+  --> main.mfox:42:5
+   |
+42 |     lowPart, highPart := (1, 2);
+   |     ^^^^^^^ write 'low_part'
+notice: variables are written in snake_case: 'highPart'
+  --> main.mfox:42:14
+   |
+42 |     lowPart, highPart := (1, 2);
+   |              ^^^^^^^^ write 'high_part'
+notice: variables are written in snake_case: 'gotIt'
+  --> main.mfox:43:9
+   |
+43 |     if (gotIt := find()) totalCount += gotIt;
+   |         ^^^^^ write 'got_it'
+notice: types are written in PascalCase: 'vec'
+  --> main.mfox:49:6
+   |
+49 | type vec = (x: float, y: float);
+   |      ^^^ write 'Vec'
+notice: types are written in PascalCase: 'elem'
+  --> main.mfox:52:14
+   |
+52 | def first_of[elem](items: elem[]) -> elem { return items[0]; }
+   |              ^^^^ write 'Elem'
+notice: types are written in PascalCase: 'item_type'
+  --> main.mfox:58:11
+   |
+58 | class Box[item_type] {
+   |           ^^^^^^^^^ write 'ItemType'
+[--notices: 0]
+25 notices (mfox check --notices to list them)
+[--strict: 0]
+25
+{"kind":"notice","file":"shapes/geometry.mfox","line":2,"column":9,"end_line":2,"end_column":13,"severity":"notice","message":"methods are written in snake_case: 'Area'","notes":["write 'area'"],"doc":"tools"}
+{"kind":"notice","file":"main.mfox","line":5,"column":7,"end_line":5,"end_column":12,"severity":"notice","message":"constants are written in UPPER_CASE: 'limit'","notes":["write 'LIMIT'"],"doc":"tools"}
+{"kind":"notice","file":"main.mfox","line":7,"column":1,"end_line":7,"end_column":9,"severity":"notice","message":"variables are written in snake_case: 'maxSpeed'","notes":["write 'max_speed'"],"doc":"tools"}
+25
+25
+--- only mfox check
+1.0016121.5
+[run: 0]
+error: '--notices' only applies to check
+[2]
+error: '--notices' only applies to check
+[2]
+error: unknown option '--notices' (mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [--only <text>] [--jobs <n>] [C to link])
+[2]
+--- one notice, none, with an error
+1 notice (mfox check --notices to show it)
+[0]
+[0]
+error: declaration: expected an int, but this value has type str
+ --> broken.mfox:2:20
+  |
+2 |     badName: int = "x";
+  |                    ^^^
+1 notice (mfox check --notices to show it)
+[1]
+usage: mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json] [--notices]
+  checks the file and the modules it imports, without producing anything; the names that
+  break the naming conventions are notices (mfox doc tools), counted on one line
+
+  --strict        the warnings become errors
+  --root <dir>    root of the project: imports are searched from it (default: the directory
+                  of the main file), then in the standard library (mfox doc modules)
+  --errors        one line per function that can fail, with the errors it can return (mfox doc errors)
+  --json          the messages as JSON Lines on standard output, one object per line (mfox doc tools),
+                  the notices included
+  --notices       shows each notice, not only their count; a notice is never an error,
+                  even with --strict

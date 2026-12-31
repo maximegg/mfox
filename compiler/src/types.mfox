@@ -4,7 +4,7 @@
 import ast;
 import lexer;
 import modules;
-from ast import Name, Function, ClassDecl, Decl, Expr;
+from ast import ClassDecl, Decl, Expr, Function, Name;
 from lexer import TokenKind;
 from modules import Module;
 
@@ -38,8 +38,8 @@ enum TypeKind {
 
 // Empty lists shared by the many types, functions and classes that are not generic (§4.5): they are
 // replaced, never filled.
-NO_TYPES: Type[] = [];
-NO_CLASSES: ClassInfo[] = [];
+no_types: Type[] = [];
+no_classes: ClassInfo[] = [];
 const INTERSECTION_KEY: int = 1000;        // the kind of the key of an intersection in Types.composed
 const READONLY_KEY: int = 2000;            // added to the kind of a readonly T[] or {K: V} in Types.composed
 
@@ -57,12 +57,12 @@ class Type {
     cls: ClassInfo? = null;        // Class
     en: EnumInfo? = null;          // Enum
     iface: ClassInfo? = null;      // Interface, SelfType: the interface
-    bounds: ClassInfo[] = NO_CLASSES;  // Param: the interfaces that constrain it (its own array, made with it)
+    bounds: ClassInfo[] = no_classes;  // Param: the interfaces that constrain it (its own array, made with it)
     // Intersection, after "x is I" (§7.4): `base` is the type of x, `also` the interfaces added. The
     // type has the kind, the representation and the members of its base; the members of `also` are
     // reached through the value seen as one of them. A Param adds them to its bounds.
     base: Type? = null;
-    also: ClassInfo[] = NO_CLASSES;
+    also: ClassInfo[] = no_classes;
     ll: str = "";                  // LLVM type of a T? or a T!, once computed (codegen.mfox)
     // A readonly view (§4.9): of an array, a dictionary, an object (Class, Interface, Self) or a
     // StrBuilder. Deep: what is read through it is a view too, through the containers and the
@@ -724,7 +724,7 @@ def math_decree(fn: FunctionInfo) -> str {
     m := fn.module;
     if (!m.in_library || m.name != "math" || fn.cls != null) return "";
     n := fn.f.name.text;
-    if (n == "max" || n == "min" || n == "abs" || n == "floor" || n == "ceil" || n == "round") return n;
+    if (n == "max" || n == "min" || n == "abs" || n == "floor" || n == "ceil" || n == "round" || n == "clamp") return n;
     return "";
 }
 
@@ -753,10 +753,10 @@ class FunctionInfo {
     // Generics (§4.5). A generic function has its type parameters, and is checked once with them;
     // each instance is a function of its own, with its type arguments (its own tree, read again).
     // `abstract`: checked but never compiled (a generic, or a method of a class that has a T).
-    type_params: Type[] = NO_TYPES;         // shared while empty: never pushed into
+    type_params: Type[] = no_types;         // shared while empty: never pushed into
     instances: {int: FunctionInfo}? = null; // by the list of type arguments (Types.type_list)
     generic: FunctionInfo? = null;          // an instance: its generic
-    type_args: Type[] = NO_TYPES;
+    type_args: Type[] = no_types;
     link_suffix: str = "";                  // an instance: "[int]" in its LLVM name
     depth: int = 0;                         // an instance: how many instances led to it
     abstract: bool = false;
@@ -825,10 +825,10 @@ class ClassInfo {
     defaults: FunctionInfo[] = []; // class: the default methods compiled for it
     // Generics (§4.5): like the functions. An instance is a class of its own (fields, vtable,
     // description), named Pile[int]; `link_name` tells apart Pile[a.Joueur] and Pile[b.Joueur].
-    type_params: Type[] = NO_TYPES;
+    type_params: Type[] = no_types;
     instances: {int: ClassInfo}? = null;
     generic: ClassInfo? = null;
-    type_args: Type[] = NO_TYPES;
+    type_args: Type[] = no_types;
     link_name: str = "";
     depth: int = 0;
     abstract: bool = false;        // a generic, or an instance with a T in its arguments: never compiled

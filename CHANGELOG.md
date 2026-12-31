@@ -4,6 +4,79 @@ mfox follows `MAJOR.MINOR.PATCH`: **minor** for new features, **patch** for bug 
 **major** for a change that could break code. Each version has a git tag `vX.Y.Z`. What 1.x
 promises is described in `mfox doc stability`.
 
+## [1.3.0] — 2026-12-29
+
+Comfort: new features, added without breaking anything. Every program that compiles with 1.2
+compiles with 1.3 and does the same thing.
+
+### Added
+
+- **`mfox fmt [file or directory]`** lays out mfox code again. It changes only the spaces, the
+  indentation and the line breaks, and the order of the names of a `from m import …`; it never
+  changes the meaning of a program, and checks that the tokens, comments included, are the same
+  before it writes a file. The rules: 4 spaces, `{` at the end of its line, `} else {`, no maximum
+  width; a list, a call or parameters that end with a comma get one element per line; comments
+  stay in place; the `import` lines are never reordered (their order is that of the
+  initialization of the modules), and the names of one `from m import …` are sorted as isort
+  does: UPPER_CASE first, then Capitalized, then the others.
+  - It names each file it rewrites. `--check` rewrites nothing, names each file that would change
+    and gives the exit code 1 if there is one, 0 otherwise.
+  - `mfox fmt -` reads the program on the standard input and writes the result on the standard
+    output, naming nothing: this is for editors.
+  - A file with a syntax error is left as it is: its error, and the exit code 2 (with `-`, nothing
+    on the standard output).
+  - See `mfox doc fmt`.
+- **Notices in `mfox check`**: a third level below the warning, for the naming conventions.
+  `PascalCase` for classes, enumerations, interfaces, type aliases and type parameters
+  (`[T]`); `snake_case` for functions, methods, variables, parameters and fields; `UPPER_CASE`
+  for constants, and for a global whose type is `readonly` (`NAMES: readonly str[] = […]`, a
+  table that a `const` cannot hold).
+  - A notice is never an error, even with `--strict`, and never changes the exit code. Only
+    `mfox check` gives them, never `build`, `run` or `test`.
+  - `mfox check` prints their count: `3 notices (mfox check --notices to list them)`.
+    `--notices` shows each one, at the declaration of the name, with the name to write
+    (`notice: constants are written in UPPER_CASE: 'limit'`, `write 'LIMIT'`).
+  - With `--json`, each notice is a line with `"kind":"notice"` and the keys of a diagnostic
+    (`"severity":"notice"`).
+  - Exempt: the names of `extern` functions and of their parameters (they come from C), the names
+    that start with `_`, the values of an enumeration (they have their own rule), the names given
+    with `as`, and a method that overrides one of the project.
+- **`mfox test --only <text>`** runs only the tests whose name contains the text; it can be
+  repeated. When no test matches, it is an error (exit code 2) that says how many tests there
+  are: `no test matches --only 'save' (12 tests in 3 files)`.
+- **`mfox test --jobs <n>`** runs `n` test files at the same time (`0`: one per processor; the
+  default stays 1). The output is the same as with `--jobs 1`, byte for byte, in the same order;
+  `--timeout` and `--json` work as before.
+- **`--help` for each command**: `mfox build --help` (or `-h`), and the same for `run`, `check`,
+  `test`, `fmt` and `doc`, prints the usage and the options of the command, with the exit code 0.
+  `mfox help` prints the general usage, like `mfox --help`.
+- **`E.values()`**: all the values of an enumeration, in the order of declaration, as a new `E[]`
+  (`for (s in Season.values())`). `for (s in Season)` is still refused, and its message now says
+  `use 'Season.values()'`.
+- **`math.clamp(x, low, high)`**, for three `int` or three `float`. It panics when `low > high`
+  (`math.clamp: low (5) is greater than high (3)`) and when a bound is NaN; a NaN `x` gives NaN.
+- **`d.clear()`** on a dictionary, as on an array: every key is removed, for everyone who holds the
+  dictionary. It is a change like the others: it panics in a loop over the dictionary, and from the
+  `__eq__`, `__hash__` or `__str__` of a key or a value while the dictionary is in use.
+- **A Performance page** in the documentation (`mfox doc performance`): how to find where a
+  program spends its time with callgrind, which needs no special rights, and with perf, with a real
+  example, how to read the names of mfox functions, and the traps of perf on Debian.
+
+### Changed
+
+- **What 1.x promises** (`mfox doc stability`) now covers the additions of 1.3: `E.values()`,
+  `math.clamp`, `d.clear()`, `--help` for each command, `mfox test --only` and `--jobs` with
+  their exit codes, `mfox fmt` with its exit codes 0, 1 and 2, and the notices. Two things are
+  not promised: the layout that `mfox fmt` produces can change in a later 1.x, so
+  `mfox fmt --check` can fail after an update (the meaning of a program never changes); and
+  which notices exist can change, which breaks nothing since a notice never blocks.
+- The compiler and the standard library are laid out by `mfox fmt`, and `make test` checks that
+  they stay so, with the programs of the documentation.
+- The Tests page says how to keep a folder out of `mfox test`: hidden folders are never searched,
+  so a backup copy of the code goes in a folder such as `.backup/`.
+- The "On Windows" section of the documentation and the README say that WSL needs an x86-64 PC:
+  on a Windows PC with an ARM processor, WSL runs an aarch64 Linux, which mfox does not support.
+
 ## [1.2.1] — 2026-12-27
 
 Security fixes. No change to the language or the library's names: a program that compiles with

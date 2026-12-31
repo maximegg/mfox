@@ -1,0 +1,23 @@
+mfox build --help: [exit code: 0], 11 lines, stderr 0 bytes
+usage: mfox build <file.mfox> [-o name] [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link]
+  compiles the program into an executable
+mfox run --help: [exit code: 0], 11 lines, stderr 0 bytes
+usage: mfox run <file.mfox> [--emit-ll] [--strict] [--allow-ignored-errors] [--root <dir>] [C to link] [-- program arguments]
+  compiles the program and runs it; its exit code is that of the program
+mfox check --help: [exit code: 0], 12 lines, stderr 0 bytes
+usage: mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json] [--notices]
+  checks the file and the modules it imports, without producing anything; the names that
+mfox test --help: [exit code: 0], 15 lines, stderr 0 bytes
+usage: mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [--only <text>] [--jobs <n>] [C to link]
+  runs the tests of the *_test.mfox files (mfox doc testing): the given file, or those of the directory
+mfox doc --help: [exit code: 0], 6 lines, stderr 0 bytes
+usage: mfox doc [topic…] [--lang fr] [--url] [--list]
+  opens the documentation in the browser: its home page, or the page of a topic
+usage: mfox check <file.mfox> [--strict] [--root <dir>] [--errors] [--json] [--notices]
+usage: mfox test [file or directory] [--strict] [--root <dir>] [--json] [--timeout <seconds>] [--only <text>] [--jobs <n>] [C to link]
+[exit code: 0]
+mfox --help: [exit code: 0], usage: mfox build <file.mfox> [-o name] 
+mfox -h: [exit code: 0], usage: mfox build <file.mfox> [-o name] 
+mfox help: [exit code: 0], usage: mfox build <file.mfox> [-o name] 
+["--help"]
+[exit code: 0]

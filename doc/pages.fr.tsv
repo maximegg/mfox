@@ -34,6 +34,8 @@ std-net	Bibliothèque standard	net
 std-term	Bibliothèque standard	term
 tools	Outils	La commande mfox
 testing	Outils	Tests : mfox test
+fmt	Outils	Mise en forme : mfox fmt
+performance	Outils	Performances
 vscode	Outils	Extension VS Code
 stability	Outils	Ce que la 1.0 promet
 versions	Outils	Versions

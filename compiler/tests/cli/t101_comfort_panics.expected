@@ -1,0 +1,27 @@
+math.clamp(5, 10, 3):
+clamp.mfox:5:14: panic: math.clamp: low (10) is greater than high (3)
+[exit code: 101]
+math.clamp(0.5, 1.0, 0.0):
+clamp.mfox:5:14: panic: math.clamp: low (1.0) is greater than high (0.0)
+[exit code: 101]
+math.clamp(0.5, math.NAN, 1.0):
+clamp.mfox:5:14: panic: math.clamp: low is NaN
+[exit code: 101]
+math.clamp(0.5, 0.0, math.NAN):
+clamp.mfox:5:14: panic: math.clamp: high is NaN
+[exit code: 101]
+math.clamp(math.NAN, 0.0, 1.0):
+nan
+[exit code: 0]
+clear, loop:
+loop.mfox:35:9: panic: the dictionary was modified during the loop (its length changed)
+[exit code: 101]
+clear, eq:
+eq.mfox:9:13: panic: the dictionary was modified during a lookup, by the __eq__ of one of its keys
+[exit code: 101]
+clear, hash:
+hash.mfox:16:13: panic: the dictionary was modified during a lookup, by the __hash__ of one of its keys
+[exit code: 101]
+clear, str:
+str.mfox:37:18: panic: the dictionary was modified while it was converted to text
+[exit code: 101]

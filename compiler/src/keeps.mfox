@@ -10,10 +10,10 @@ import types;
 import ast;
 import fallible;
 from types import ClassInfo, FunctionInfo, Symbol, SymbolKind, TypeKind;
-from ast import Expr, NameExpr, MemberExpr, CallExpr, LambdaExpr, FStringExpr, TupleExpr, ArrayExpr, DictExpr;
-from ast import UnaryExpr, BinaryExpr, SliceExpr, IfExpr, IsExpr, IndexExpr;
-from ast import Stmt, BlockStmt, FunctionStmt, DestructStmt, VarStmt, ConstStmt, IfStmt, WhileStmt, MatchStmt;
-from ast import ForInStmt, ForStmt, ReturnStmt, AssignStmt, ExprStmt;
+from ast import ArrayExpr, CallExpr, DictExpr, Expr, FStringExpr, LambdaExpr, MemberExpr, NameExpr, TupleExpr;
+from ast import BinaryExpr, IfExpr, IndexExpr, IsExpr, SliceExpr, UnaryExpr;
+from ast import BlockStmt, ConstStmt, DestructStmt, FunctionStmt, IfStmt, MatchStmt, Stmt, VarStmt, WhileStmt;
+from ast import AssignStmt, ExprStmt, ForInStmt, ForStmt, ReturnStmt;
 from lexer import TokenKind;
 
 // A parameter of a function, and whether the function may keep the value it is given.

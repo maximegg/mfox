@@ -6,7 +6,7 @@
 import diag;
 import types;
 import modules;
-from types import ClassInfo, FunctionInfo, ErrorSources, Obligation, SymbolKind;
+from types import ClassInfo, ErrorSources, FunctionInfo, Obligation, SymbolKind;
 from modules import Module;
 
 // Is a class a or one of its subclasses?

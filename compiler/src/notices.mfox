@@ -1,0 +1,338 @@
+// The notices of mfox check (§16.7): the naming conventions. PascalCase for the classes, the
+// enumerations, the interfaces, the type aliases and the type parameters ([T]); snake_case for the
+// functions, the methods, the variables, the parameters and the fields; UPPER_CASE for the constants. One notice per name, at its declaration,
+// in the files of the project (not the standard library). Exempt: the extern functions and their
+// parameters (their names come from C), the names that start with _, the values of an enumeration
+// (they have their rule, an error), a variable of the file in UPPER_CASE with a readonly type,
+// and a method that overrides one of a class or an interface of the project (the notice is at the
+// first one). Read from the tree before the checker, which adds the generated methods (§13.4).
+import ast;
+from ast import AliasDecl, ArrayExpr, BinaryExpr, BlockStmt, CallExpr, ClassDecl, ConstDecl, ConstStmt, Decl;
+from ast import DestructStmt, DictExpr, EnumDecl, Expr, ExprStmt, ExternDecl, ForInStmt, ForStmt;
+from ast import FStringExpr, Function, FunctionDecl, FunctionStmt, IfExpr, IfStmt, IndexExpr, IsExpr;
+from ast import LambdaExpr, MatchStmt, MemberExpr, Name, NamedType, ReturnStmt, SliceExpr, Stmt;
+from ast import AssignStmt, TupleExpr, UnaryExpr, VarDecl, VarStmt, WhileStmt;
+import diag;
+import lexer;
+from diag import Source;
+import modules;
+from modules import Module;
+
+class Notice {
+    src: Source;
+    offset: int;
+    length: int;
+    message: str;
+    note: str?;
+    def __init__(self, src: Source, offset: int, length: int, message: str, note: str?) {
+        self.src = src;
+        self.offset = offset;
+        self.length = length;
+        self.message = message;
+        self.note = note;
+    }
+}
+
+// ---------- The conventions
+
+static def is_upper(c: int) -> bool { return c >= int('A') && c <= int('Z'); }
+
+static def is_lower(c: int) -> bool { return c >= int('a') && c <= int('z'); }
+
+static def has(name: str, upper: bool) -> bool {
+    for (b in name.bytes()) {
+        c := int(b);
+        if (if (upper) is_upper(c) else is_lower(c)) return true;
+    }
+    return false;
+}
+
+static def snake_ok(name: str) -> bool { return !has(name, true); }
+
+static def upper_ok(name: str) -> bool { return !has(name, false); }
+
+static def pascal_ok(name: str) -> bool { return is_upper(int(name.bytes()[0])) && !name.contains("_"); }
+
+// The words of a name: "maxSize" → max, size; "HTTPServer" → http, server; "MY_LIST" → my, list.
+static def words(name: str) -> str[] {
+    out: str[] = [];
+    bytes := name.bytes();
+    start := 0;
+    for (k := 0; k <= bytes.len; k += 1) {
+        cut := k == bytes.len || int(bytes[k]) == int('_');
+        if (!cut && k > start) {
+            c := int(bytes[k]);
+            p := int(bytes[k - 1]);
+            next_lower := k + 1 < bytes.len && is_lower(int(bytes[k + 1]));
+            if (is_upper(c) && (!is_upper(p) || next_lower)) {
+                out.push(name[start..k].lower());
+                start = k;
+                continue;
+            }
+        }
+        if (cut) {
+            if (k > start) out.push(name[start..k].lower());
+            start = k + 1;
+        }
+    }
+    return out;
+}
+
+static def snake_case(name: str) -> str { return "_".join(words(name)); }
+
+static def upper_case(name: str) -> str { return snake_case(name).upper(); }
+
+static def pascal_case(name: str) -> str {
+    parts: str[] = [];
+    for (w in words(name)) parts.push(w[0..1].upper() + w[1..]);
+    return "".join(parts);
+}
+
+// ---------- The pass
+
+class Pass {
+    src: Source;
+    out: Notice[];
+    def __init__(self, src: Source, out: Notice[]) {
+        self.src = src;
+        self.out = out;
+    }
+
+    // A notice when the name breaks the convention of what it names.
+    def name(self, n: Name, what: str) {
+        text := n.text;
+        if (text.len == 0 || text.starts_with("_")) return;
+        convention := "snake_case";
+        ok := true;
+        better := "";
+        if (what == "classes" || what == "interfaces" || what == "enumerations" || what == "types") {
+            convention = "PascalCase";
+            ok = pascal_ok(text);
+            if (!ok) better = pascal_case(text);
+        } else if (what == "constants") {
+            convention = "UPPER_CASE";
+            ok = upper_ok(text);
+            if (!ok) better = upper_case(text);
+        } else {
+            ok = snake_ok(text);
+            if (!ok) better = snake_case(text);
+        }
+        if (ok) return;
+        note: str? = null;
+        if (better.len > 0 && better != text) note = "write '" + better + "'";
+        self.out.push(Notice(self.src, n.offset, text.len, what + " are written in " + convention + ": '" + text + "'", note));
+    }
+
+    def function(self, f: Function, what: str) {
+        self.name(f.name, what);
+        for (tp in f.type_params) self.name(tp.name, "types");
+        for (p in f.params) {
+            if (!p.is_self) self.name(p.name, "parameters");
+            if (v := p.default_value) self.expr(v);
+        }
+        if (body := f.body) self.stmt(body);
+    }
+
+    def stmt(self, s: Stmt) {
+        if (s is BlockStmt) {
+            for (x in s.stmts) self.stmt(x);
+        } else if (s is VarStmt) {
+            self.var(s);
+        } else if (s is ConstStmt) {
+            self.name(s.name, "constants");
+            if (v := s.value) self.expr(v);
+        } else if (s is DestructStmt) {
+            if (s.declare) {
+                for (n in s.names) self.name(n, "variables");
+            }
+            self.expr(s.value);
+        } else if (s is FunctionStmt) {
+            self.function(s.lambda.f, "functions");
+        } else if (s is IfStmt) {
+            if (d := s.decl) self.var(d);
+            else self.expr(s.cond);
+            if (t := s.then) self.stmt(t);
+            if (o := s.otherwise) self.stmt(o);
+        } else if (s is WhileStmt) {
+            if (d := s.decl) self.var(d);
+            else self.expr(s.cond);
+            if (b := s.body) self.stmt(b);
+        } else if (s is ForStmt) {
+            if (i := s.init) self.stmt(i);
+            if (c := s.cond) self.expr(c);
+            if (st := s.step) self.stmt(st);
+            if (b := s.body) self.stmt(b);
+        } else if (s is ForInStmt) {
+            self.name(s.first, "variables");
+            if (n := s.second) self.name(n, "variables");
+            self.expr(s.iterable);
+            if (b := s.body) self.stmt(b);
+        } else if (s is MatchStmt) {
+            if (d := s.decl) self.var(d);
+            else self.expr(s.subject);
+            for (arm in s.arms) {
+                if (b := arm.body) self.stmt(b);
+            }
+        } else if (s is ReturnStmt) {
+            if (v := s.value) self.expr(v);
+        } else if (s is AssignStmt) {
+            self.expr(s.value);
+        } else if (s is ExprStmt) {
+            self.expr(s.expr);
+        }
+    }
+
+    // A variable of the file (static ones included) may be in UPPER_CASE when its type is readonly:
+    // TEXTS: readonly str[] = […], a table that a const cannot hold (§5.2).
+    def global(self, d: VarDecl) {
+        text := d.name.text;
+        if (text.starts_with("_") || !upper_ok(text) || !has(text, true)) {
+            self.name(d.name, "variables");
+            return;
+        }
+        t := d.type;
+        if (t is ast.ReadonlyType) return;
+        what := "it is a variable: name it in snake_case";
+        if (t == null) {
+            what = "its type is not readonly: give it a readonly type, or name it in snake_case";
+        } else if (t is NamedType && t.keyword != lexer.TokenKind.Ident) {
+            what = "it is a variable: make it a const, or name it in snake_case";
+        } else if (t is ast.ArrayType || t is ast.DictType || t is NamedType) {
+            written := self.src.text[t.start..t.end];
+            what = "its type " + written + " is not readonly: write 'readonly " + written + "', or name it in snake_case";
+        }
+        self.out.push(Notice(self.src, d.name.offset, text.len, "'" + text + "' is in UPPER_CASE but " + what, null));
+    }
+
+    def var(self, v: VarStmt) {
+        self.name(v.name, "variables");
+        if (x := v.value) self.expr(x);
+    }
+
+    // The lambdas, wherever they are.
+    def expr(self, e: Expr) {
+        if (e is LambdaExpr) {
+            for (p in e.f.params) self.name(p.name, "parameters");
+            if (x := e.expr_body) self.expr(x);
+            else if (b := e.f.body) self.stmt(b);
+        } else if (e is CallExpr) {
+            self.expr(e.callee);
+            for (a in e.args) self.expr(a);
+        } else if (e is BinaryExpr) {
+            self.expr(e.left);
+            self.expr(e.right);
+        } else if (e is UnaryExpr) {
+            self.expr(e.operand);
+        } else if (e is IfExpr) {
+            self.expr(e.cond);
+            self.expr(e.then);
+            self.expr(e.otherwise);
+        } else if (e is IsExpr) {
+            self.expr(e.expr);
+        } else if (e is IndexExpr) {
+            self.expr(e.object);
+            self.expr(e.index);
+        } else if (e is SliceExpr) {
+            self.expr(e.object);
+            if (l := e.low) self.expr(l);
+            if (h := e.high) self.expr(h);
+        } else if (e is MemberExpr) {
+            self.expr(e.object);
+        } else if (e is ArrayExpr) {
+            for (x in e.elems) self.expr(x);
+        } else if (e is TupleExpr) {
+            for (x in e.elems) self.expr(x);
+        } else if (e is DictExpr) {
+            for (x in e.keys) self.expr(x);
+            for (x in e.values) self.expr(x);
+        } else if (e is FStringExpr) {
+            for (part in e.parts) {
+                if (x := part.expr) self.expr(x);
+            }
+        }
+    }
+}
+
+// The last name of a parent: "shapes.Shape" → "Shape".
+static def parent_name(t: ast.TypeSyntax) -> str? {
+    if (t is NamedType && t.segments.len > 0) return t.segments[t.segments.len - 1].text;
+    return null;
+}
+
+// Whether a parent of c, or a parent of a parent, declared in the project, has a method of that name.
+static def inherited(c: ClassDecl, method: str, classes: {str: ClassDecl}, depth: int) -> bool {
+    if (depth > 64) return false;
+    for (t in c.parents) {
+        if (p := parent_name(t)) {
+            if (parent := classes.get(p)) {
+                for (m in parent.methods) {
+                    if (m.name.text == method) return true;
+                }
+                if (inherited(parent, method, classes, depth + 1)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+// The notices of the modules of the project, in the order of the modules, each sorted by position.
+def collect(mods: Module[]) -> Notice[] {
+    project: Module[] = [];
+    for (m in mods) {
+        if (!m.builtin && !m.in_library) project.push(m);
+    }
+    classes: {str: ClassDecl} = {};
+    for (m in project) {
+        for (d in m.decls) {
+            if (d is ClassDecl) classes[d.name.text] = d;
+        }
+    }
+    all: Notice[] = [];
+    for (m in project) {
+        found: Notice[] = [];
+        p := Pass(m.src, found);
+        for (d in m.decls) {
+            if (d is ExternDecl) continue;
+            if (d is FunctionDecl) {
+                p.function(d.function, "functions");
+            } else if (d is ClassDecl) {
+                p.name(d.name, if (d.is_interface) "interfaces" else "classes");
+                for (tp in d.type_params) p.name(tp.name, "types");
+                for (f in d.fields) {
+                    p.name(f.name, "fields");
+                    if (v := f.default_value) p.expr(v);
+                }
+                for (method in d.methods) {
+                    if (inherited(d, method.name.text, classes, 0)) {
+                        // the name is that of the parent: only the parameters and the body
+                        for (prm in method.params) {
+                            if (!prm.is_self) p.name(prm.name, "parameters");
+                        }
+                        if (b := method.body) p.stmt(b);
+                    } else {
+                        p.function(method, "methods");
+                    }
+                }
+            } else if (d is AliasDecl) {
+                p.name(d.name, "types");
+            } else if (d is EnumDecl) {
+                p.name(d.name, "enumerations");
+            } else if (d is ConstDecl) {
+                p.name(d.name, "constants");
+                if (v := d.value) p.expr(v);
+            } else if (d is VarDecl) {
+                p.global(d);
+                if (v := d.value) p.expr(v);
+            }
+        }
+        // insertion sort by position: the fields and the methods of a class come apart
+        sorted: Notice[] = [];
+        for (n in found) {
+            k := sorted.len;
+            while (k > 0 && sorted[k - 1].offset > n.offset) k -= 1;
+            sorted.insert(k, n);
+        }
+        for (n in sorted) all.push(n);
+    }
+    return all;
+}

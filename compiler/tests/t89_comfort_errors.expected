@@ -1,0 +1,56 @@
+error: d is a readonly {str: int}: clear would change it
+ --> tests/t89_comfort_errors.mfox:9:5
+  |
+9 |     d.clear();
+  |     ^^^^^^^^^ change a copy: 'd.copy()' (mfox doc collections)
+error: 'Season' is a type, not a value
+  --> tests/t89_comfort_errors.mfox:13:15
+   |
+13 |     for (s in Season) {}
+   |               ^^^^^^ use 'Season.values()'
+error: values() takes no argument
+  --> tests/t89_comfort_errors.mfox:14:10
+   |
+14 |     t := Season.values(1);
+   |          ^^^^^^^^^^^^^^^^
+error: enumeration Season has no method 'value_of'
+  --> tests/t89_comfort_errors.mfox:15:17
+   |
+15 |     u := Season.value_of(1);
+   |                 ^^^^^^^^ an enumeration has from_int(n) and values(); its values are written E.Value
+error: math.clamp: low must be a float like x, not an int
+  --> tests/t89_comfort_errors.mfox:17:24
+   |
+17 |     a := math.clamp(x, 0, 1);
+   |                        ^ write float(…) to convert it
+error: math.clamp: high must be a float like x, not an int
+  --> tests/t89_comfort_errors.mfox:17:27
+   |
+17 |     a := math.clamp(x, 0, 1);
+   |                           ^ write float(…) to convert it
+error: math.clamp takes an int or a float, not a str
+  --> tests/t89_comfort_errors.mfox:18:21
+   |
+18 |     b := math.clamp("a", "b", "c");
+   |                     ^^^
+error: math.clamp: low must be an int like x, not a float
+  --> tests/t89_comfort_errors.mfox:19:24
+   |
+19 |     c := math.clamp(3, 1.0, 5);
+   |                        ^^^ x is an int: write float(x) to clamp a float
+error: math.clamp is compiled for each type: it is not a value (mfox doc std-math)
+  --> tests/t89_comfort_errors.mfox:20:10
+   |
+20 |     f := math.clamp;
+   |          ^^^^^^^^^^ write a lambda: def(x, low, high) => math.clamp(x, low, high)
+error: math.clamp takes three arguments: math.clamp(x, low, high)
+  --> tests/t89_comfort_errors.mfox:21:10
+   |
+21 |     g := math.clamp(1, 2);
+   |          ^^^^^^^^^^^^^^^^
+error: clear() takes no argument
+  --> tests/t89_comfort_errors.mfox:23:5
+   |
+23 |     d.clear(1);
+   |     ^^^^^^^^^^
+[exit code: 1]
